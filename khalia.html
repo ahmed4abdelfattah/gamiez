@@ -123,7 +123,7 @@ function path(owner,n,t){
 const online=i=>i===me||Date.now()-S.p[i].seen<15000;
 function newBoard(){
  let l=shuffle(LETTERS);while(l.length<S.size*S.size)l=l.concat(shuffle(LETTERS));
- S.cells=l.slice(0,S.size*S.size);S.owner=S.cells.map(()=>null);S.cur=null;S.won=null;S.line=[];S.phase='pick';
+ S.cells=l.slice(0,S.size*S.size);S.owner=S.cells.map(()=>null);S.cur=null;S.won=null;S.line=[];S.phase='pick';S.first=true;
 }
 const LEVELS=['','سهل 🟢','متوسط 🟡','صعب 🔴'];
 const any=a=>a[Math.random()*a.length|0];
@@ -158,7 +158,7 @@ function handle(a){
  if(!p&&!host)return;
  const c=S.cur,idx=Number.isInteger(a.i)&&S.owner&&a.i>=0&&a.i<S.owner.length;
  if(p&&a.type==='team'&&S.phase==='lobby')p.t=p.t?0:1;
- if(p&&a.type==='pick'&&S.phase==='pick'&&p.t===S.turn&&idx&&S.owner[a.i]===null)pick(a.i);
+ if(p&&a.type==='pick'&&S.phase==='pick'&&p.t===S.turn&&!S.first&&idx&&S.owner[a.i]===null)pick(a.i);
  if(p&&a.type==='buzz'&&S.phase==='ask'&&c.open&&!c.buzz&&!c.out.includes(p.t)&&a.k===c.i+':'+c.k)c.buzz=a.id;
  if(host){
   if(a.type==='settings'&&S.phase==='lobby'){
@@ -172,8 +172,8 @@ function handle(a){
    if(a.type==='right'&&c.buzz&&S.p[c.buzz])a={type:'give',t:S.p[c.buzz].t};
    if(a.type==='wrong'&&c.buzz&&S.p[c.buzz]){c.out.push(S.p[c.buzz].t);c.buzz=null}
    if(a.type==='reopen'){c.out=[];c.buzz=null;c.open=true}
-   if(a.type==='give'&&[0,1].includes(a.t)){S.owner[c.i]=a.t;S.turn=a.t;S.cur=null;S.phase='pick';check()}
-   else if(a.type==='nobody'){S.cur=null;S.turn=1-S.turn;S.phase='pick'}
+   if(a.type==='give'&&[0,1].includes(a.t)){S.owner[c.i]=a.t;S.turn=a.t;S.first=false;S.cur=null;S.phase='pick';check()}
+   else if(a.type==='nobody'){S.cur=null;if(!S.first)S.turn=1-S.turn;S.phase='pick'}
   }
   if(a.type==='paint'&&(S.phase==='pick'||S.phase==='ask')&&idx){
    S.owner[a.i]=S.owner[a.i]===null?0:S.owner[a.i]===0?1:null;if(c&&c.i===a.i){S.cur=null;S.phase='pick'}check()}
@@ -186,7 +186,7 @@ function handle(a){
 }
 function viewFor(id){
  const host=id===me,c=S.cur,g=S.phase!=='lobby';
- return {you:id,isHost:host,phase:S.phase,title:S.title,size:S.size,rounds:S.rounds,auto:S.auto,theme:S.theme,level:S.level||0,
+ return {you:id,isHost:host,phase:S.phase,title:S.title,size:S.size,rounds:S.rounds,auto:S.auto,first:!!S.first,theme:S.theme,level:S.level||0,
   players:S.order.map(i=>({id:i,n:S.p[i].n,t:S.p[i].t,on:online(i)})),
   cells:g?S.cells:null,owner:g?S.owner:null,score:g?S.score:null,turn:g?S.turn:0,round:g?S.round:0,won:g?S.won:null,line:g?S.line:[],
   cur:g&&c?{i:c.i,lv:c.lv,k:c.i+':'+c.k,open:c.open,buzz:c.buzz,out:c.out,q:host||c.open?c.q:null,a:host?c.a:null}:null};
@@ -315,11 +315,11 @@ function render(){
    el('div',{class:'winner',style:'--c:'+T.c[v.won]},team(v.won)+(end?' كسب المسابقة':' كسب الجولة')),board(),teams(),
    H?B(end?'🔄 مسابقة جديدة':'الجولة اللي بعدها ⬅',()=>send({type:end?'lobby':'next'}),'big'):P('مستنيين المقدّم'));
  }
- const c=v.cur,canPick=v.phase==='pick'&&(H||mine.t===v.turn);
+ const c=v.cur,canPick=v.phase==='pick'&&(H||(!v.first&&mine.t===v.turn));
  const tap=H&&edit?i=>send({type:'paint',i}):canPick?i=>send({type:'pick',i}):null;
  const top=el('div',{class:'top'},el('span',{class:'ttl'},v.title+' · جولة '+v.round),mute());
  const kids=[top,teams(),
-  v.phase==='pick'&&el('div',{class:'turn',style:'--c:'+T.c[v.turn]},!H&&mine.t===v.turn?'🎯 دور فريقك: اختاروا حرف':'دور '+team(v.turn)+' في اختيار الحرف')];
+  v.phase==='pick'&&el('div',{class:'turn',style:'--c:'+T.c[v.turn]},v.first?(H?'🎤 اختار أول حرف: اللي يجاوب عليه ياخد الخلية':'🎤 المقدّم بيختار أول حرف، واللي يجاوب صح ياخد الخلية'):!H&&mine.t===v.turn?'🎯 دور فريقك: اختاروا حرف':'دور '+team(v.turn)+' في اختيار الحرف')];
  let panel=null,dock=null;
  if(c){
   const l=show_l(v.cells[c.i]),buzzer=v.players.find(p=>p.id===c.buzz);
@@ -342,7 +342,7 @@ function render(){
  show(kids,panel,board(tap),H&&el('div',{class:'box'},
   B(edit?'✔ خلصت تعديل الألوان':'🎨 عدّل ألوان الخلايا',()=>{edit=!edit;render()},edit?'alt':'ghost sm'),
   edit&&P('دوس على أي خلية: أبيض ← لون أول ← لون تاني'),
-  v.phase==='pick'&&B('بدّل الدور',()=>send({type:'turn'}),'ghost sm'),
+  v.phase==='pick'&&!v.first&&B('بدّل الدور',()=>send({type:'turn'}),'ghost sm'),
   !v.auto&&el('div',{class:'row'},[0,1].map(t=>B(T.n[t]+' كسب',()=>send({type:'declare',t}),'ghost sm'))),
   B('رجوع للإعدادات (الجولة هتتلغي)',b=>{if(b.currentTarget.dataset.s)send({type:'lobby'});else{b.currentTarget.dataset.s=1;b.currentTarget.textContent='دوس تاني للتأكيد'}},'ghost sm')),dock);
 }
