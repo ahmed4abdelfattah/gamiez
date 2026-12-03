@@ -323,7 +323,8 @@ function host(name,saved){
  setInterval(()=>S.m[me]&&tick(),150);
 }
 function join(name,c){
- code=c;const hello=()=>pub('up',{type:'hello',id:me,name});
+ code=c;store.set('f7-join',JSON.stringify({code:c}));
+ const hello=()=>pub('up',{type:'hello',id:me,name});
  connect(PREFIX+code+'/to/'+me,v=>{lastSeen=Date.now();if(v.full)return net('الأوضة مليانة');net('');update(v)},hello);
  const t0=Date.now();
  setInterval(()=>{hello();if(Date.now()-(lastSeen||t0)>12000)net('مفيش رد من صاحب القعدة. اتأكد من الكود وإن صفحته مفتوحة')},4000);
@@ -359,10 +360,12 @@ function home(){
  const room=el('input',{maxlength:5,placeholder:'كود القعدة','aria-label':'كود القعدة'});room.value=location.hash.slice(1).toUpperCase();
  const need=f=>()=>{const n=name.value.trim();if(!n){name.focus();return net('اكتب اسمك الأول')}store.set('tr-name',n);screen(P('لحظة…'));f(n)};
  let saved=null;try{saved=JSON.parse(store.get('f7-room'))}catch(e){}
+ let joined=null;try{joined=JSON.parse(store.get('f7-join'))}catch(e){}
  screen(title(),el('div',{class:'fan'},[{t:'n',v:3},{t:'a',v:'flip3'},{t:'n',v:7},{t:'m',v:'x2'},{t:'n',v:12}].map(c=>card(c))),P('اسحب كمان ولا تقف؟ أوعى تتحرق!'),name,
   B('اعمل قعدة جديدة 🃏',need(n=>host(n)),'gold big'),room,
   B('خش القعدة',()=>{const c=room.value.trim().toUpperCase();if(c.length!==5)return net('الكود 5 حروف');need(n=>join(n,c))()},'big'),
-  saved&&saved.S&&B('🔄 ارجع لقعدتي ('+saved.code+')',need(n=>host(n,saved)),'ghost'),rules());
+  saved&&saved.S&&B('🔄 ارجع لقعدتي ('+saved.code+')',need(n=>host(n,saved)),'ghost'),
+  joined&&joined.code&&B('🔄 ارجع للقعدة ('+joined.code+')',need(n=>join(n,joined.code)),'ghost'),rules());
 }
 
 /* ───── الحركة والمؤثرات ───── */
