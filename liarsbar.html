@@ -105,6 +105,14 @@ input:focus{border-color:var(--gold)}.codein{text-align:center;letter-spacing:6p
 .gunov.boom{animation:boom .9s both}@keyframes boom{0%{background:#fff}12%{background:#ff3b2f}100%{background:radial-gradient(ellipse at 50% 55%,#3a0707ee,#000 80%)}}
 .gunov.boom .gtxt{color:#ff5b4f;font-size:2.4rem}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.picks{grid-template-columns:repeat(4,1fr)}
+.sets{display:flex;flex-direction:column;gap:8px}.srow2{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.88rem;background:#0004;border:1px solid #ffffff1a;border-radius:12px;padding:6px 10px}.srow2>b{color:var(--gold)}
+.pc.d{background:linear-gradient(160deg,#2a0a0e,#0b0305);color:#ff5a5a;border-color:#ff5a5a88}.pc.d small{color:#ff9a9a}.pc.d.bad,.pc.d.sel{box-shadow:0 0 0 3px #ff2b2b,0 0 20px #ff2b2b}
+.stage.dense{min-height:540px;height:min(580px,74vh)}
+.dense .seat{width:78px}.dense .seat .cwrap{width:58px}.dense .seat.me .cwrap{width:72px}.dense .np b{font-size:.68rem;max-width:72px}.dense .dots i{width:5px;height:5px}.dense .dots{gap:2px;flex-wrap:wrap;justify-content:center;max-width:70px}.dense .mh .pc.mini{width:14px;height:20px;margin-inline-start:-8px}.dense .bubble{font-size:.68rem;top:-26px}
+.dense .center{max-width:50%}.dense .sign .pc{transform:scale(.9) rotate(-6deg)}.dense .revrow .pc{width:44px;height:64px}
+.dots{flex-wrap:wrap;justify-content:center;max-width:100px}
 </style>
 </head>
 <body>
@@ -117,14 +125,22 @@ input:focus{border-color:var(--gold)}.codein{text-align:center;letter-spacing:6p
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-const BROKER=window.TEST_BROKER||'wss://broker.emqx.io:8084/mqtt', PREFIX='kazzab-d9f2/', MAXP=4;
-const FAST=!!window.TEST_FAST, TURN_MS=45000, REVEAL_MS=FAST?900:2800, GUN_MS=FAST?1200:5600, AFTER_MS=FAST?400:1800;
+const BROKER=window.TEST_BROKER||'wss://broker.emqx.io:8084/mqtt', PREFIX='kazzab-d9f2/', MAXP=8;
+const FAST=!!window.TEST_FAST, REVEAL_MS=FAST?900:2800, GUN_MS=FAST?1200:5600, GUN_MULTI=FAST?900:3000, AFTER_MS=FAST?400:1800;
+const DEFSET={devil:0,turn:45,chambers:6,hand:5};
+const LIMS={devil:[0,3,1],turn:[20,120,5],chambers:[3,10,1],hand:[3,6,1]};
+const normSet=o=>{const r={};for(const k in DEFSET){const[a,b]=LIMS[k],v=Math.round(+(o||{})[k]);r[k]=Number.isFinite(v)?Math.max(a,Math.min(b,v)):DEFSET[k]}return r};
+const turnMs=()=>S.g.cfg.turn*1000;
 const CH=[
  {n:'الديب',fur:'#8b93a1',fur2:'#d3d8e0',ear:'tri',hat:'bowler',shirt:'#8c2f39'},
  {n:'أبو الحصين',fur:'#e8832c',fur2:'#fff0dc',ear:'tri',hat:'cowboy',shirt:'#2b5c8a'},
  {n:'دبدوب',fur:'#8a5a34',fur2:'#d9b48a',ear:'round',hat:'beanie',shirt:'#3b7a4a'},
- {n:'نطنوط',fur:'#58b368',fur2:'#d7f0c8',ear:'frog',hat:'top',shirt:'#6b3fa0'}];
-const CARD={K:{ar:'ملك',e:'👑',c:'k'},Q:{ar:'ملكة',e:'👸',c:'q'},A:{ar:'آس',e:'♠️',c:'a'},J:{ar:'جوكر',e:'🃏',c:'j'}};
+ {n:'نطنوط',fur:'#58b368',fur2:'#d7f0c8',ear:'frog',hat:'top',shirt:'#6b3fa0'},
+ {n:'سمرة',fur:'#3a3a46',fur2:'#8a8a99',ear:'tri',hat:'fez',shirt:'#b8862b'},
+ {n:'نونو',fur:'#f1e9e1',fur2:'#ffffff',ear:'long',hat:'none',shirt:'#d35d8a'},
+ {n:'بوبو',fur:'#f3f3f3',fur2:'#ffffff',ear:'round',earc:'#222',hat:'cap',shirt:'#2f7d86'},
+ {n:'رمرم',fur:'#c79a63',fur2:'#f0dcc0',ear:'floppy',earc:'#7b5230',hat:'beret',shirt:'#7a4c2b'}];
+const CARD={K:{ar:'ملك',e:'👑',c:'k'},Q:{ar:'ملكة',e:'👸',c:'q'},A:{ar:'آس',e:'♠️',c:'a'},J:{ar:'جوكر',e:'🃏',c:'j'},D:{ar:'الشيطان',e:'😈',c:'d'}};
 const NUM=['٠','١','٢','٣'];
 
 const Sound={ctx:null,muted:false,
@@ -182,20 +198,20 @@ const aliveIdx=()=>S.g.players.map((p,i)=>p.alive?i:-1).filter(i=>i>=0);
 function nextAlive(i){const g=S.g,n=g.players.length;for(let k=1;k<=n;k++){const j=(i+k)%n;if(g.players[j].alive)return j}return i}
 function ev(type,o={}){const g=S.g;g.ev={n:++g.seq,type,...o}}
 function log(x){const g=S.g;g.log.push(x);if(g.log.length>40)g.log.shift()}
-function deck(){const d=[];for(const c of'KQA')for(let i=0;i<6;i++)d.push(c);d.push('J','J');return shuffle(d)}
+function deck(){const g=S.g,m=Math.max(1,Math.ceil(g.players.length*g.cfg.hand/20)),d=[];for(const c of'KQA')for(let i=0;i<6*m;i++)d.push(c);for(let i=0;i<2*m;i++)d.push('J');for(let i=0;i<g.cfg.devil;i++)d.push('D');return shuffle(d)}
 function startGame(){
  const ids=S.order.filter(online).slice(0,MAXP);if(ids.length<2)return;
- S.g={gid:rid(),seq:0,round:0,table:'K',phase:'play',turn:0,last:null,pile:0,reveal:null,shot:null,shotAt:0,winner:-1,dl:0,next:0,ev:{n:0},log:[],
-  players:ids.map(u=>({u,name:S.m[u].n,c:S.m[u].c,hand:[],alive:true,bullet:Math.random()*6|0,pulls:0}))};
+ S.g={gid:rid(),cfg:{...S.set},seq:0,round:0,table:'K',phase:'play',turn:0,last:null,pile:0,reveal:null,shots:null,shotAt:0,shotMs:0,winner:-1,dl:0,next:0,ev:{n:0},log:[],
+  players:ids.map(u=>({u,name:S.m[u].n,c:S.m[u].c,hand:[],alive:true,bullet:Math.random()*S.set.chambers|0,pulls:0}))};
  newRound(Math.random()*ids.length|0);
 }
 function newRound(starter){
  const g=S.g,d=deck();
  g.round++;g.table='KQA'[Math.random()*3|0];
- g.players.forEach(p=>p.hand=p.alive?d.splice(0,5):[]);
- g.last=null;g.pile=0;g.phase='play';g.reveal=null;g.shot=null;
+ g.players.forEach(p=>p.hand=p.alive?d.splice(0,g.cfg.hand):[]);
+ g.last=null;g.pile=0;g.phase='play';g.reveal=null;g.shots=null;
  g.turn=g.players[starter]&&g.players[starter].alive?starter:nextAlive(starter);
- g.dl=Date.now()+TURN_MS;
+ g.dl=Date.now()+turnMs();
  ev('round',{table:g.table});log(`🎴 جولة ${g.round}: الطاولة «${CARD[g.table].ar}» · يبدأ ${g.players[g.turn].name}`);
 }
 function doPlay(a){
@@ -206,25 +222,30 @@ function doPlay(a){
  const cards=idx.map(i=>p.hand[i]);p.hand=p.hand.filter((_,i)=>!idx.includes(i));
  g.last={p:g.turn,cards};g.pile+=cards.length;
  ev('play',{p:g.turn,count:cards.length,table:g.table});log(`🂠 ${p.name} نزّل ${cards.length} وقال «${CARD[g.table].ar}»`);
- g.turn=nextAlive(g.turn);g.dl=Date.now()+TURN_MS;
+ g.turn=nextAlive(g.turn);g.dl=Date.now()+turnMs();
 }
 function doLiar(a){
  const g=S.g,ci=g.turn,c=g.players[ci];
  if(!c||c.u!==a.id||g.phase!=='play'||!g.last)return;
- const L=g.last,liar=L.cards.some(x=>x!=='J'&&x!==g.table),loser=liar?L.p:ci,lp=g.players[loser];
- const k=lp.pulls++,dead=k===lp.bullet;
- g.reveal={cards:L.cards,p:L.p,caller:ci,liar};
- g.shot={n:++g.seq,p:loser,k,dead};g.shotAt=Date.now();
- g.phase='reveal';g.next=Date.now()+REVEAL_MS+GUN_MS+AFTER_MS;
- ev('liar',{p:ci,t:L.p});
- log(`🫵 ${c.name} نادى كذّاب على ${g.players[L.p].name}.. ${liar?'وطلع كذّاب فعلاً':'وطلع صادق'}! ${lp.name} سحب الزناد ${dead?'وخرج 💀':'ونجا 😮‍💨'}`);
+ const L=g.last,liar=L.cards.some(x=>x!=='J'&&x!==g.table),devil=liar&&L.cards.includes('D');
+ const victims=devil?aliveIdx().filter(i=>i!==L.p):[liar?L.p:ci];
+ const shots=victims.map(i=>{const lp=g.players[i],k=lp.pulls++;return{p:i,k,dead:k===lp.bullet,of:g.cfg.chambers}});
+ g.reveal={cards:L.cards,p:L.p,caller:ci,liar,devil};
+ g.shots=shots;g.shotAt=Date.now();g.shotMs=shots.length>1?GUN_MULTI:GUN_MS;
+ g.phase='reveal';g.next=Date.now()+REVEAL_MS+shots.length*g.shotMs+AFTER_MS;
+ ev('liar',{p:ci,t:L.p,devil});
+ const dn=shots.filter(x=>x.dead).map(x=>g.players[x.p].name);
+ log(devil?`😈 ${g.players[L.p].name} نزّل ورقة الشيطان واتكشف! كل الباقيين سحبوا الزناد${dn.length?': خرج '+dn.join(' ، ')+' 💀':' ونجوا كلهم 😮‍💨'}`
+  :`🫵 ${c.name} نادى كذّاب على ${g.players[L.p].name}.. ${liar?'وطلع كذّاب فعلاً':'وطلع صادق'}! ${g.players[shots[0].p].name} سحب الزناد ${shots[0].dead?'وخرج 💀':'ونجا 😮‍💨'}`);
 }
 function finishShot(){
- const g=S.g,s=g.shot;if(!s)return;
- if(s.dead)g.players[s.p].alive=false;
+ const g=S.g,ss=g.shots;if(!ss)return;
+ ss.forEach(s=>{if(s.dead)g.players[s.p].alive=false});
  const al=aliveIdx();
  if(al.length<=1){g.phase='over';g.winner=al[0]??-1;g.reveal=null;log(`🏆 ${g.players[g.winner]?g.players[g.winner].name:'محدش'} هو الفايز!`);return}
- newRound(s.dead?nextAlive(s.p):s.p);
+ const R_=g.reveal;
+ if(R_.devil)return newRound(g.players[R_.p].alive?R_.p:nextAlive(R_.p));
+ const s=ss[0];newRound(s.dead?nextAlive(s.p):s.p);
 }
 function dropPlayer(u){
  const g=S.g,i=g.players.findIndex(p=>p.u===u);
@@ -232,7 +253,7 @@ function dropPlayer(u){
  g.players[i].alive=false;log(`🚪 ${g.players[i].name} سابنا واتحسب خرج!`);
  if(g.phase==='over')return;
  const al=aliveIdx();
- if(al.length<=1){g.phase='over';g.winner=al[0]??-1;g.reveal=null;g.shot=null;return}
+ if(al.length<=1){g.phase='over';g.winner=al[0]??-1;g.reveal=null;g.shots=null;return}
  if(g.phase==='play')newRound(nextAlive(i));
 }
 function handle(a){
@@ -242,9 +263,9 @@ function handle(a){
   let name=String(a.name||'').trim().slice(0,12)||'لاعب';
   if(!m){
    if(S.g&&S.g.phase!=='over'&&!S.g.players.some(p=>p.u===a.id))return pub('to/'+a.id,{busy:'اللعبة شغالة بالفعل. استنى لما تخلص'});
-   if(S.order.length>=MAXP)return pub('to/'+a.id,{busy:'الترابيزة مليانة (4 لاعبين بالكتير)'});
+   if(S.order.length>=MAXP)return pub('to/'+a.id,{busy:'الترابيزة مليانة (8 لاعبين بالكتير)'});
    const base=name;for(let n=2;S.order.some(u=>S.m[u].n===name);n++)name=base+' '+n;
-   const used=S.order.map(u=>S.m[u].c),free=[0,1,2,3].find(c=>!used.includes(c));
+   const used=S.order.map(u=>S.m[u].c),free=[0,1,2,3,4,5,6,7].find(c=>!used.includes(c));
    m=S.m[a.id]={n:name,c:free};S.order.push(a.id);
   }
  }
@@ -255,7 +276,8 @@ function handle(a){
  }else if(a.type==='kick'&&host&&a.t!==me){
   if(!g||g.phase==='over'){S.order=S.order.filter(u=>u!==a.t);delete S.m[a.t]}else dropPlayer(a.t);
  }else if(!g){
-  if(a.type==='char'&&[0,1,2,3].includes(a.c)&&!S.order.some(u=>u!==a.id&&S.m[u].c===a.c))m.c=a.c;
+  if(host&&a.type==='set'&&a.set)S.set=normSet(a.set);
+  if(a.type==='char'&&[0,1,2,3,4,5,6,7].includes(a.c)&&!S.order.some(u=>u!==a.id&&S.m[u].c===a.c))m.c=a.c;
   if(host&&a.type==='start')startGame();
  }else{
   if(host&&a.type==='lobby'){S.g=null;return sync()}
@@ -271,7 +293,7 @@ function tick(){
    const p=g.players[g.turn];
    if(g.last&&!p.hand.length)doLiar({id:p.u});
    else if(p.hand.length)doPlay({id:p.u,i:[Math.random()*p.hand.length|0]});
-   else{g.dl=now+TURN_MS}
+   else{g.dl=now+turnMs()}
    return sync();
   }
   if(g.phase==='reveal'&&now>=g.next){finishShot();return sync()}
@@ -279,14 +301,14 @@ function tick(){
  if(now-(S.beat||0)>3500){S.beat=now;sync()}
 }
 function viewFor(u){
- const now=Date.now(),v={isHost:u===me,members:S.order.map(x=>({u:x,n:S.m[x].n,c:S.m[x].c,on:online(x),me:x===u,host:x===me}))};
+ const now=Date.now(),v={isHost:u===me,set:S.set,members:S.order.map(x=>({u:x,n:S.m[x].n,c:S.m[x].c,on:online(x),me:x===u,host:x===me}))};
  const g=S.g;if(!g)return{...v,tm:{}};
  const seat=g.players.findIndex(p=>p.u===u);
  v.g={gid:g.gid,round:g.round,table:g.table,phase:g.phase,turn:g.turn,seat,winner:g.winner,pile:g.pile,
   last:g.last?{p:g.last.p,n:g.last.cards.length}:null,
-  reveal:g.reveal,shot:g.shot,ev:g.ev,log:g.log.slice(-25),hand:seat>=0?g.players[seat].hand:[],
+  reveal:g.reveal,shots:g.shots,shotMs:g.shotMs,cfg:g.cfg,ev:g.ev,log:g.log.slice(-25),hand:seat>=0?g.players[seat].hand:[],
   players:g.players.map(p=>({u:p.u,name:p.name,c:p.c,alive:p.alive,n:p.hand.length,pulls:p.pulls,on:online(p.u)}))};
- v.tm={left:g.phase==='play'?Math.max(0,g.dl-now):0,shotAge:g.shot?now-g.shotAt:1e9};
+ v.tm={left:g.phase==='play'?Math.max(0,g.dl-now):0,shotAge:g.shots?now-g.shotAt:1e9};
  return v;
 }
 function sync(){
@@ -297,7 +319,8 @@ function sync(){
 const newCode=()=>String(1000+Math.random()*9000|0);
 function host(name,saved){
  isHost=true;
- if(saved){code=saved.code;S=saved.S}else{code=newCode();S={m:{},order:[],g:null}}
+ if(saved){code=saved.code;S=saved.S}else{code=newCode();S={m:{},order:[],g:null,set:{...DEFSET}}}
+ if(!S.set)S.set={...DEFSET};
  connect(PREFIX+code+'/up',handle,()=>handle({type:'hello',id:me,name}));
  setInterval(()=>S.m[me]&&tick(),250);
 }
@@ -310,12 +333,14 @@ function join(name,c){
 
 /* ───── الشخصيات (SVG) ───── */
 function charSvg(ci,pulls){
- const c=CH[ci%4],s=sv('svg',{viewBox:'0 0 120 150',class:'chr'});
+ const c=CH[ci%8],s=sv('svg',{viewBox:'0 0 120 150',class:'chr'});
  const ink='#1b1410';
  s.append(sv('path',{d:'M10 150C10 114 34 102 60 102C86 102 110 114 110 150Z',fill:c.shirt}),sv('path',{d:'M47 103L60 120L73 103Z',fill:'#f4efe6'}),sv('path',{d:'M60 120L55 150H65Z',fill:'#222',opacity:.35}));
  const head=sv('g',{class:'head'});
  if(c.ear==='tri')head.append(sv('path',{d:'M27 46L31 8L56 30Z',fill:c.fur}),sv('path',{d:'M93 46L89 8L64 30Z',fill:c.fur}),sv('path',{d:'M33 36L35 18L47 30Z',fill:'#f1a7b0'}),sv('path',{d:'M87 36L85 18L73 30Z',fill:'#f1a7b0'}));
- if(c.ear==='round')head.append(sv('circle',{cx:30,cy:32,r:13,fill:c.fur}),sv('circle',{cx:90,cy:32,r:13,fill:c.fur}),sv('circle',{cx:30,cy:32,r:7,fill:c.fur2}),sv('circle',{cx:90,cy:32,r:7,fill:c.fur2}));
+ if(c.ear==='long')head.append(sv('ellipse',{cx:42,cy:6,rx:10,ry:30,fill:c.fur}),sv('ellipse',{cx:78,cy:6,rx:10,ry:30,fill:c.fur}),sv('ellipse',{cx:42,cy:8,rx:5,ry:22,fill:'#f1a7b0'}),sv('ellipse',{cx:78,cy:8,rx:5,ry:22,fill:'#f1a7b0'}));
+ if(c.ear==='floppy')head.append(sv('ellipse',{cx:27,cy:56,rx:12,ry:26,fill:c.earc,transform:'rotate(12 27 56)'}),sv('ellipse',{cx:93,cy:56,rx:12,ry:26,fill:c.earc,transform:'rotate(-12 93 56)'}));
+ if(c.ear==='round')head.append(sv('circle',{cx:30,cy:32,r:13,fill:c.earc||c.fur}),sv('circle',{cx:90,cy:32,r:13,fill:c.earc||c.fur}),sv('circle',{cx:30,cy:32,r:7,fill:c.fur2}),sv('circle',{cx:90,cy:32,r:7,fill:c.fur2}));
  if(c.ear==='frog')head.append(sv('circle',{cx:38,cy:30,r:14,fill:c.fur}),sv('circle',{cx:82,cy:30,r:14,fill:c.fur}));
  head.append(sv('ellipse',{cx:60,cy:64,rx:37,ry:35,fill:c.fur}));
  if(c.ear==='frog')head.append(sv('path',{d:'M26 78Q60 98 94 78',stroke:'#2f7a3d',fill:'none','stroke-width':3,'stroke-linecap':'round',opacity:.6}));
@@ -342,25 +367,29 @@ function charSvg(ci,pulls){
  if(c.hat==='cowboy')hat.append(sv('path',{d:'M36 36C36 10 52 6 60 14C68 6 84 10 84 36Z',fill:'#a9763a'}),sv('path',{d:'M8 38C30 48 90 48 112 38C100 28 20 28 8 38Z',fill:'#8d5f2b'}),sv('rect',{x:37,y:27,width:46,height:5,fill:'#5a3a1c'}));
  if(c.hat==='beanie')hat.append(sv('path',{d:'M26 40C26 4 94 4 94 40Z',fill:'#d6403f'}),sv('rect',{x:24,y:34,width:72,height:9,rx:4,fill:'#a82d2d'}),sv('circle',{cx:60,cy:7,r:7,fill:'#f4efe6'}));
  if(c.hat==='top')hat.append(sv('rect',{x:38,y:-4,width:44,height:40,rx:3,fill:'#1d1d1d'}),sv('ellipse',{cx:60,cy:37,rx:42,ry:6,fill:'#111'}),sv('rect',{x:38,y:24,width:44,height:7,fill:'#c9a23c'}));
+ if(c.hat==='fez')hat.append(sv('path',{d:'M38 36L42 8L78 8L82 36Z',fill:'#c1272d'}),sv('ellipse',{cx:60,cy:36,rx:23,ry:4,fill:'#a01d22'}),sv('path',{d:'M60 8Q82 4 84 28',stroke:'#222',fill:'none','stroke-width':3}),sv('circle',{cx:84,cy:30,r:4,fill:'#222'}));
+ if(c.hat==='cap')hat.append(sv('path',{d:'M30 38C30 8 90 8 90 38Z',fill:'#2f6fd0'}),sv('path',{d:'M26 38Q60 48 100 36L96 32Q60 40 30 32Z',fill:'#1e4f9c'}),sv('circle',{cx:60,cy:12,r:4,fill:'#fff'}));
+ if(c.hat==='beret')hat.append(sv('ellipse',{cx:56,cy:22,rx:36,ry:14,fill:'#3a3a8c',transform:'rotate(-8 56 22)'}),sv('circle',{cx:70,cy:8,r:4,fill:'#3a3a8c'}));
  head.append(hat);s.append(head);
  return s;
 }
 function lookVec(from,to){const dx=to.x-from.x,dy=to.y-from.y,l=Math.hypot(dx,dy)||1;return[(dx/l).toFixed(2),(dy/l).toFixed(2)]}
 
 /* ───── الورق ───── */
-function card(c,cls=''){const d=CARD[c];return el('div',{class:`pc ${d.c} ${cls}`,'data-c':c},T('i',c==='J'?'🃏':c),T('b',d.e),T('small',d.ar))}
+function card(c,cls=''){const d=CARD[c];return el('div',{class:`pc ${d.c} ${cls}`,'data-c':c},T('i',c==='J'?'🃏':c==='D'?'😈':c),T('b',d.e),T('small',d.ar))}
 const back=(cls='')=>el('div',{class:'pc back '+cls},T('b','🂠'));
 
 /* ───── الشاشات ───── */
 const screen=(...k)=>$('view').replaceChildren(...k.flat(9).filter(Boolean));
 function title(){return el('div',{class:'hero'},T('div','🥃🃏🔫','emb'),T('h1','بار الكذّابين','gold'),P_('ورق وكدب وروليت.. آخر واحد واقف هو الفايز'))}
 function rules(){const d=el('details',{class:'panel'},el('summary',{},'📖 القواعد'),
- P_('الرزمة 20 ورقة: 6 ملك و6 ملكة و6 آس وجوكرين. كل لاعب بياخد 5 ورق، وكل جولة الطاولة بتطلب نوع (ملك مثلاً).'),
+ P_('الرزمة 20 ورقة: 6 ملك و6 ملكة و6 آس وجوكرين (بتتضاعف لما اللاعبين يزيدوا عن 4). كل لاعب بياخد 5 ورق، وكل جولة الطاولة بتطلب نوع (ملك مثلاً).'),
  P_('في دورك نزّل من 1 لـ3 ورق مقلوبين وقول إنهم من نوع الطاولة (حتى لو بتكدب).'),
  P_('اللي بعدك يا يكمّل وينزّل ورقه، يا يقول «كذّاب!» ويقلب ورق اللي قبله.'),
  P_('لو كان كذّاب (ورقة واحدة مش من النوع وملهاش جوكر) الكذّاب يسحب الزناد. لو صادق، اللي اتهمه هو اللي يسحب.'),
- P_('المسدس 6 خانات فيهم رصاصة واحدة بس، والخانات بتخلص مع كل سحبة لنفس اللاعب. الجوكر دايماً صادق.'),
- P_('لو ورقك خلص ودورك جه لازم تقول «كذّاب!». آخر واحد يفضل حي هو الفايز. من 2 لـ4 لاعبين.'));
+ P_('المسدس فيه رصاصة واحدة في خانة عشوائية (الافتراضي 6 خانات)، والخانات بتخلص مع كل سحبة لنفس اللاعب. الجوكر دايماً صادق.'),
+ P_('😈 ورقة الشيطان (اختيارية من الإعدادات): لو نزّلتها واتكشفت، كل اللاعبين التانيين يسحبوا الزناد بدالك. وهي عمرها ما تطابق ورقة الطاولة.'),
+ P_('لو ورقك خلص ودورك جه لازم تقول «كذّاب!». آخر واحد يفضل حي هو الفايز. من 2 لـ8 لاعبين.'));
  d.open=rulesOpen;d.ontoggle=()=>rulesOpen=d.open;return d}
 function home(){
  document.body.className='';
@@ -380,7 +409,12 @@ function lobby(v){
   link&&B('📨 انسخ لينك الدعوة',b=>navigator.clipboard.writeText(link).then(()=>b.textContent='اتنسخ ✅',()=>b.textContent=link),'ghost sm')),
   el('div',{class:'panel'},T('h3','اختار شخصيتك'),el('div',{class:'picks'},CH.map((c,i)=>{const t=takenBy(i),mine=mineM&&mineM.c===i;
    return el('button',{type:'button',class:'pick'+(mine?' on':'')+(t&&!mine?' taken':''),onclick:()=>send({type:'char',c:i}),disabled:t&&!mine?'disabled':null},el('div',{class:'pcv','data-s':'idle'},charSvg(i)),T('small',c.n+(t&&!mine?' ('+t.n+')':'')))}))),
-  el('div',{class:'panel'},T('h3',`على الترابيزة (${n}/4)`),el('div',{class:'lobby'},v.members.map(m=>el('div',{class:'guest'+(m.on?'':' off')},el('div',{class:'pcv sm','data-s':'idle'},charSvg(m.c)),T('b',m.n),T('small',m.host?'👑 صاحب الترابيزة':m.me?'انت':m.on?'جاهز':'💤'),H&&!m.me&&B('طرد ❌',()=>send({type:'kick',t:m.u}),'sm x'))))),
+  el('div',{class:'panel'},T('h3',`على الترابيزة (${n}/8)`),el('div',{class:'lobby'},v.members.map(m=>el('div',{class:'guest'+(m.on?'':' off')},el('div',{class:'pcv sm','data-s':'idle'},charSvg(m.c)),T('b',m.n),T('small',m.host?'👑 صاحب الترابيزة':m.me?'انت':m.on?'جاهز':'💤'),H&&!m.me&&B('طرد ❌',()=>send({type:'kick',t:m.u}),'sm x'))))),
+  el('div',{class:'panel'},T('h3','⚙️ إعدادات اللعبة'),(()=>{
+   const set=v.set||DEFSET,upd=(k,d)=>send({type:'set',set:{...set,[k]:set[k]+d}});
+   const rows=[['devil','😈 ورق الشيطان',x=>x?x+' ورقة':'مقفول'],['turn','⏱️ وقت الدور',x=>x+' ث'],['chambers','🔫 خانات المسدس',x=>x+' (رصاصة واحدة)'],['hand','🂠 ورق كل لاعب',x=>x+' ورقات']];
+   return [el('div',{class:'sets'},rows.map(([k,l,f])=>el('div',{class:'srow2'},T('span',l),H?el('div',{class:'step'},B('−',()=>upd(k,-LIMS[k][2]),'sm'),T('b',f(set[k])),B('+',()=>upd(k,LIMS[k][2]),'sm')):T('b',f(set[k]))))),
+    set.devil>0&&P_('😈 الشيطان: لو لاعب نزّل ورقة الشيطان واتكشف، كل اللاعبين التانيين يسحبوا الزناد بدله!')]})()),
   H?[B('🎬 ابدأ اللعبة',()=>send({type:'start'}),'gold big',n<2),P_(n<2?'محتاج لاعبين على الأقل':'يلا نبدأ!')]:P_('مستنيين صاحب الترابيزة يبدأ…'),rules());
 }
 
@@ -423,39 +457,48 @@ function update(v){
   if(g.round&&(!og||og.round!==g.round||og.gid!==g.gid))sel=[];
   if(og&&og.turn!==g.turn&&g.phase==='play'&&g.players[g.turn].u===me){Sound.play('turn');buzz([150])}
   if(g.phase==='over'&&(!og||og.phase!=='over')){Sound.play(g.players[g.winner]&&g.players[g.winner].u===me?'win':'lose');confetti()}
-  if(g.shot&&String(g.shot.n)!==sess.get('lb-shot')){
-   sess.set('lb-shot',String(g.shot.n));
-   if(v.tm.shotAge<4000)startShot(g);else anim={n:g.shot.n,stage:'done'};
+  if(g.shots&&g.shotAt!==undefined){
+   const sk=g.gid+':'+g.round+':'+(g.reveal?g.reveal.caller:'');
+   if(sk!==sess.get('lb-shot')){
+    sess.set('lb-shot',sk);
+    if(v.tm.shotAge<4000)startShot(g,sk);else anim={n:sk,stage:'done'};
+   }
   }
  }else{sess.set('lb-gid','');lastEv=-1;sel=[];anim=null}
  render();
 }
-function startShot(g){
- const s=g.shot,sn=s.n,pname=g.players[s.p].name;
- anim={n:sn,stage:'reveal'};
- setTimeout(()=>{
-  if(!anim||anim.n!==sn)return;
-  anim.stage='gun';render();
-  const k=s.k,dead=s.dead;
-  runGun(k,dead,pname,()=>{if(anim&&anim.n===sn){anim.stage='done';if(dead){feel(s.p,'dead',99999)}else{feel(s.p,'relief',2200);say(s.p,'نجيت! 😮‍💨',2200)}render()}});
- },REVEAL_MS);
+function startShot(g,sk){
+ const shots=g.shots,ms=g.shotMs,multi=shots.length>1;
+ anim={n:sk,stage:'reveal',idx:-1};
+ const next=i=>{
+  if(!anim||anim.n!==sk)return;
+  if(i>=shots.length){anim.stage='done';render();return}
+  const s=shots[i],pname=g.players[s.p].name;
+  anim.stage='gun';anim.idx=i;render();
+  runGun(s.k,s.dead,pname,ms,multi?`(${i+1}/${shots.length}) `:'',()=>{
+   if(!anim||anim.n!==sk)return;
+   if(s.dead)feel(s.p,'dead',99999);else{feel(s.p,'relief',2200);say(s.p,'نجيت! 😮‍💨',1800)}
+   render();setTimeout(()=>next(i+1),multi?250:0);
+  });
+ };
+ setTimeout(()=>next(0),REVEAL_MS);
 }
 
 /* ───── المسدس 3D ───── */
-function runGun(k,dead,pname,done){
- const ov=el('div',{class:'gunov'}),txt=T('div',pname+' بيسحب الزناد…','gtxt'),sub=T('div','','gsub');
+function runGun(k,dead,pname,dur,pre,done){
+ const ov=el('div',{class:'gunov'}),txt=T('div',pre+pname+' بيسحب الزناد…','gtxt'),sub=T('div','','gsub');
  ov.append(txt,sub);$('fx').append(ov);
  let finished=false;const end=()=>{if(finished)return;finished=true;ov.classList.add('out');setTimeout(()=>ov.remove(),400);done()};
  let ok=false;
- if(typeof THREE!=='undefined'&&!REDUCE){try{ok=gun3d(ov,k,dead,txt,sub,end,pname)}catch(e){console.error(e);ok=false}}
+ if(typeof THREE!=='undefined'&&!REDUCE){try{ok=gun3d(ov,k,dead,txt,sub,end,pname,dur)}catch(e){console.error(e);ok=false}}
  if(!ok){
   ov.append(T('div','🔫','emojigun'));
-  setTimeout(()=>Sound.play('beat'),300);setTimeout(()=>Sound.play('cock'),GUN_MS*.55);
-  setTimeout(()=>{if(dead){Sound.play('bang');ov.classList.add('boom');sub.textContent='💥 بانج!'}else{Sound.play('click');sub.textContent='كليك.. نجا 😮‍💨'}},GUN_MS*.65);
-  setTimeout(end,GUN_MS);
+  setTimeout(()=>Sound.play('beat'),300);setTimeout(()=>Sound.play('cock'),dur*.55);
+  setTimeout(()=>{if(dead){Sound.play('bang');ov.classList.add('boom');sub.textContent='💥 بانج!'}else{Sound.play('click');sub.textContent='كليك.. نجا 😮‍💨'}},dur*.65);
+  setTimeout(end,dur);
  }
 }
-function gun3d(ov,k,dead,txt,sub,end,pname){
+function gun3d(ov,k,dead,txt,sub,end,pname,GUN_MS){
  const W=innerWidth,H=innerHeight,r=new THREE.WebGLRenderer({antialias:true,alpha:true});
  r.setSize(W,H);r.setPixelRatio(Math.min(devicePixelRatio||1,2));ov.prepend(r.domElement);r.domElement.className='gcv';
  const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(W/H<.8?46:34,W/H,.1,60);
@@ -519,15 +562,12 @@ function gun3d(ov,k,dead,txt,sub,end,pname){
 }
 
 /* ───── الترابيزة ───── */
-function pos(n,r){
- const P={2:[[50,86],[50,13]],3:[[50,86],[14,34],[86,34]],4:[[50,86],[11,52],[50,13],[89,52]]};
- return P[n][r];
-}
+function pos(n,r){const th=r*2*Math.PI/n;return[50-40*Math.sin(th),53+33*Math.cos(th)]}
 function render(){
  const v=V,g=v.g;
  if(!g){document.body.className='';return lobby(v)}
  document.body.className='playing';
- const n=g.players.length,seat=g.seat,H=v.isHost,tbl=CARD[g.table],over=g.phase==='over';
+ const n=g.players.length,dense=n>5,seat=g.seat,H=v.isHost,tbl=CARD[g.table],over=g.phase==='over';
  const myTurn=g.phase==='play'&&g.turn===seat&&seat>=0,mine=seat>=0?g.players[seat]:null,spect=seat<0;
  const rel=i=>seat<0?i:(i-seat+n)%n;
  const where=i=>{const[x,y]=pos(n,rel(i));return{x,y}};
@@ -536,6 +576,7 @@ function render(){
   B('خروج 🚪',b=>{if(!b.dataset.s){b.dataset.s=1;b.textContent='دوس تاني';return}
    if(H){isHost=false;location.reload()}else{send({type:'leave'});sess.set('lb-gid','');location.reload()}},'ghost sm x')));
  /* المقاعد */
+ const sk_=()=>g.gid+':'+g.round+':'+(g.reveal?g.reveal.caller:'');
  const showReveal=g.phase==='reveal'&&g.reveal;
  const seats=g.players.map((p,i)=>{
   const{x,y}=where(i);
@@ -545,11 +586,11 @@ function render(){
   else if(bub[i])st='talk';
   else if(g.phase==='play'&&g.turn===i)st='think';
   else if(p.pulls>=3)st='sweat';
-  if(anim&&anim.stage!=='done'&&g.shot&&g.shot.p===i&&anim.n===g.shot.n)st=anim.stage==='gun'?'shock':'sweat';
-  let tgt=g.turn;if(g.phase!=='play')tgt=g.shot?g.shot.p:g.turn;if(tgt===i)tgt=(i+1)%n;
+  if(anim&&anim.stage!=='done'&&g.shots&&anim.n===sk_()&&g.shots.some((x,q)=>x.p===i&&q>=Math.max(0,anim.idx)))st=anim.stage==='gun'&&g.shots[anim.idx]&&g.shots[anim.idx].p===i?'shock':'sweat';
+  let tgt=g.turn;if(g.phase!=='play')tgt=g.shots&&g.shots[Math.max(0,anim?anim.idx:0)]?g.shots[Math.max(0,anim?anim.idx:0)].p:g.turn;if(tgt===i)tgt=(i+1)%n;
   const[lx,ly]=lookVec(where(i),where(tgt));
   const c=charSvg(p.c);c.style.setProperty('--lx',lx);c.style.setProperty('--ly',ly);
-  const dots=el('div',{class:'dots','aria-label':`${p.pulls} من 6`},Array.from({length:6},(_,k)=>el('i',{class:k<p.pulls?'used':''})));
+  const dots=el('div',{class:'dots','aria-label':`${p.pulls} من ${g.cfg.chambers}`},Array.from({length:g.cfg.chambers},(_,k)=>el('i',{class:k<p.pulls?'used':''})));
   const hand=p.alive&&el('div',{class:'mh'},Array.from({length:Math.min(5,p.n)},(_,k)=>back('mini')),p.n>0&&T('small',NUM[p.n]||p.n));
   const s=el('div',{class:`seat ${g.phase==='play'&&g.turn===i?'turn ':''}${!p.alive?'out ':''}${i===seat?'me ':''}`,'data-i':i,'data-s':st,style:`left:${x}%;top:${y}%`},
    bub[i]&&el('div',{class:'bubble'},bub[i].t),el('div',{class:'cwrap'},c),
@@ -561,17 +602,17 @@ function render(){
  if(showReveal){
   const R=g.reveal;
   center=el('div',{class:'center'},el('div',{class:'revrow'},R.cards.map((c,k)=>{const bad=c!=='J'&&c!==g.table;const cd=card(c,'flip '+(bad?'bad':'good'));cd.style.animationDelay=k*.35+'s';return cd})),
-   el('div',{class:'verdict '+(R.liar?'bad':'good')},R.liar?`${g.players[R.p].name} كان بيكدب! 🤥`:`${g.players[R.p].name} كان صادق ✅`));
+   el('div',{class:'verdict '+(R.liar?'bad':'good')},R.devil?`😈 ورقة الشيطان! كله يسحب الزناد إلا ${g.players[R.p].name}`:R.liar?`${g.players[R.p].name} كان بيكدب! 🤥`:`${g.players[R.p].name} كان صادق ✅`));
  }else{
   center=el('div',{class:'center'},el('div',{class:'sign'},card(g.table),T('small','الطاولة')),
    el('div',{class:'pile'},g.pile>0?Array.from({length:Math.min(6,g.pile)},(_,k)=>{const c=back('stack');c.style.transform=`translate(${(k%3-1)*5}px,${-k*3}px) rotate(${(k*37%21)-10}deg)`;return c}):T('small','مفيش ورق لسه','dim'),g.pile>0&&T('em',NUM[g.pile]||g.pile,'cnt')));
  }
- const stage=el('div',{class:'stage'},el('div',{class:'felt'}),center,seats);
+ const stage=el('div',{class:'stage'+(dense?' dense':'')},el('div',{class:'felt'}),center,seats);
  /* الحالة والتحكم */
  const hand=g.hand||[];sel=sel.filter(i=>i<hand.length);
  let status;
  if(over)status=g.players[g.winner]?`🏆 ${g.players[g.winner].name} هو آخر واحد واقف!`:'انتهت اللعبة';
- else if(g.phase==='reveal')status=anim&&anim.stage==='done'&&g.shot?(g.shot.dead?`💀 ${g.players[g.shot.p].name} خرج من اللعبة`:`😮‍💨 ${g.players[g.shot.p].name} نجا (سحب ${g.shot.k+1} من 6)`):'🫵 بنكشف الورق…';
+ else if(g.phase==='reveal'){const ss=g.shots||[],dd=ss.filter(x=>x.dead).map(x=>g.players[x.p].name);status=anim&&anim.stage==='done'?(dd.length?`💀 خرج: ${dd.join(' ، ')}`:ss.length>1?'😮‍💨 الكل نجا':`😮‍💨 ${g.players[ss[0].p].name} نجا (سحب ${ss[0].k+1} من ${ss[0].of})`):'🫵 بنكشف الورق…'}
  else if(spect)status='بتتفرج على اللعبة';
  else if(mine&&!mine.alive)status='💀 خرجت.. بتتفرج دلوقتي';
  else if(myTurn)status=g.last?(hand.length?'دورك! نزّل ورق أو قول «كذّاب!»':'ورقك خلص! لازم تقول «كذّاب!»'):'دورك! نزّل من 1 لـ3 ورق وقول إنهم «'+tbl.ar+'»';
