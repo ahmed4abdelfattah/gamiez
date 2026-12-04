@@ -457,17 +457,17 @@ function update(v){
   if(g.round&&(!og||og.round!==g.round||og.gid!==g.gid))sel=[];
   if(og&&og.turn!==g.turn&&g.phase==='play'&&g.players[g.turn].u===me){Sound.play('turn');buzz([150])}
   if(g.phase==='over'&&(!og||og.phase!=='over')){Sound.play(g.players[g.winner]&&g.players[g.winner].u===me?'win':'lose');confetti()}
-  if(g.shots&&g.shotAt!==undefined){
+  if(g.shots){
    const sk=g.gid+':'+g.round+':'+(g.reveal?g.reveal.caller:'');
    if(sk!==sess.get('lb-shot')){
     sess.set('lb-shot',sk);
-    if(v.tm.shotAge<4000)startShot(g,sk);else anim={n:sk,stage:'done'};
+    if(v.tm.shotAge<REVEAL_MS+g.shots.length*g.shotMs)startShot(g,sk,Math.max(0,REVEAL_MS-v.tm.shotAge));else anim={n:sk,stage:'done'};
    }
   }
  }else{sess.set('lb-gid','');lastEv=-1;sel=[];anim=null}
  render();
 }
-function startShot(g,sk){
+function startShot(g,sk,delay){
  const shots=g.shots,ms=g.shotMs,multi=shots.length>1;
  anim={n:sk,stage:'reveal',idx:-1};
  const next=i=>{
@@ -481,7 +481,7 @@ function startShot(g,sk){
    render();setTimeout(()=>next(i+1),multi?250:0);
   });
  };
- setTimeout(()=>next(0),REVEAL_MS);
+ setTimeout(()=>next(0),delay);
 }
 
 /* ───── المسدس 3D ───── */
