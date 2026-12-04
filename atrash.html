@@ -169,7 +169,7 @@ function host(name,saved){
  let beat=0;setInterval(()=>{if(!S.p[me])return;const before=S.phase;advance();if(S.phase!==before||++beat%4===0)sync()},1000);
 }
 function join(name,c){
- code=c;const hello=()=>pub('up',{type:'hello',id:me,name});
+ code=c;store.set('at-join',JSON.stringify({code:c}));const hello=()=>pub('up',{type:'hello',id:me,name});
  connect(PREFIX+code+'/to/'+me,v=>{lastSeen=Date.now();if(v.full)return net('القعدة كاملة (١٠ لاعيبة)');net('');update(v)},hello);
  const t0=Date.now();
  setInterval(()=>{hello();if(Date.now()-(lastSeen||t0)>12000)net('مفيش رد من صاحب القعدة. اتأكد من الكود وإن صفحته مفتوحة')},4000);
@@ -186,10 +186,11 @@ function home(){
  const room=el('input',{maxlength:5,placeholder:'كود القعدة','aria-label':'كود القعدة'});room.value=location.hash.slice(1).toUpperCase();
  const go=f=>{const n=name.value.trim();if(!n){name.focus();return net('اكتب اسمك الأول')}store.set('tr-name',n);show(P('لحظة…'));f(n)};
  let saved=null;try{saved=JSON.parse(store.get('at-room'))}catch(e){}
+ let joined=null;try{joined=JSON.parse(store.get('at-join'))}catch(e){}
  show(el('h1',{},'الأطرش في الزفة'),P('كل واحد من موبايله، من ٣ لـ ١٠ لاعيبة'),name,
   B('افتح قعدة جديدة',()=>go(n=>host(n))),room,
   B('خش على القعدة',()=>{const c=room.value.trim().toUpperCase();if(c.length<4)return net('الكود 4 أرقام');go(n=>join(n,c))},'alt'),
-  saved&&saved.S&&B('ارجع لقعدتي ('+saved.code+')',()=>go(n=>host(n,saved))),how());
+  saved&&saved.S&&B('ارجع لقعدتي ('+saved.code+')',()=>go(n=>host(n,saved))),joined&&joined.code&&B('🔄 ارجع للقعدة ('+joined.code+')',()=>go(n=>join(n,joined.code))),how());
 }
 function update(v){
  endAt=Date.now()+v.left;

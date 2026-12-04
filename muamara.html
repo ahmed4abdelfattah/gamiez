@@ -488,7 +488,7 @@ function host(name,saved){
  setInterval(()=>{if(S.m[me]){S.m[me].seen=Date.now();sync()}},4000);
 }
 function join(name,c){
- code=c;const hello=()=>pub('up',{type:'hello',id:me,name});
+ code=c;store.set('mu-join',JSON.stringify({code:c}));const hello=()=>pub('up',{type:'hello',id:me,name});
  connect(PREFIX+code+'/to/'+me,v=>{lastSeen=Date.now();if(v.full)return net('الغرفة ممتلئة (16 لاعبًا)');net('');update(v)},hello);
  const t0=Date.now();
  setInterval(()=>{hello();if(Date.now()-(lastSeen||t0)>12000)net('لا يوجد رد من صاحب الغرفة. تأكد من الكود وأن صفحته مفتوحة')},4000);
@@ -506,10 +506,11 @@ function home(){
  const room=el('input',{class:'input-field',maxlength:5,placeholder:'كود الغرفة','aria-label':'كود الغرفة'});room.value=location.hash.slice(1).toUpperCase();
  const need=f=>()=>{const n=name.value.trim();if(!n){name.focus();return net('اكتب اسمك أولًا')}store.set('tr-name',n);screen(P('لحظة…'));f(n)};
  let saved=null;try{saved=JSON.parse(store.get('mu-room'))}catch(e){}
+ let joined=null;try{joined=JSON.parse(store.get('mu-join'))}catch(e){}
  screen(T('div','🕵️','huge'),T('h1','المؤامرة'),P('خداع · تحليل · إدارة ثقة · من 5 إلى 16 لاعبًا'),name,
   B('إنشاء غرفة جديدة 🎮',need(n=>host(n)),'btn-primary btn-lg btn-block'),room,
   B('دخول الغرفة',()=>{const c=room.value.trim().toUpperCase();if(c.length<4)return net('الكود 4 أرقام');need(n=>join(n,c))()},'btn-ghost btn-block'),
-  saved&&saved.S&&B('🔄 العودة لغرفتي ('+saved.code+')',need(n=>host(n,saved)),'btn-ghost btn-sm'),rules());
+  saved&&saved.S&&B('🔄 العودة لغرفتي ('+saved.code+')',need(n=>host(n,saved)),'btn-ghost btn-sm'),joined&&joined.code&&B('🔄 ارجع للقعدة ('+joined.code+')',need(n=>join(n,joined.code)),'btn-ghost btn-sm'),rules());
 }
 function update(v){
  const j=JSON.stringify(v);if(j===last)return;last=j;

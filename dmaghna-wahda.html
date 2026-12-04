@@ -161,7 +161,7 @@ function host(name, saved){
   setInterval(()=>{if(S.players[me]) sync()},4000);
 }
 function join(name,c){
-  code=c;
+  code=c;store.set('tr-join',JSON.stringify({code:c}));
   const hello=()=>pub('up',{type:'hello',id:me,name});
   connect(PREFIX+code+'/to/'+me, v=>{lastSeen=Date.now();net('');show(v)}, hello);
   const started=Date.now();
@@ -184,10 +184,11 @@ function home(){
   const room=el('input',{placeholder:'كود القعدة',maxLength:5,value:location.hash.slice(1).toUpperCase()});
   const go=fn=>()=>{const n=name.value.trim();if(!n){name.focus();net('اكتب اسمك الأول');return}store.set('tr-name',n);screen(P('لحظة…'));fn(n)};
   let saved=null;try{saved=JSON.parse(store.get('tr-room'))}catch(e){}
+  let joined=null;try{joined=JSON.parse(store.get('tr-join'))}catch(e){}
   screen(el('h1',{textContent:'دماغنا واحدة ☕'}),P('ارمي تلميحة… ونشوف صحابك فاهمينك ولا لأ'),name,
     btn('افتح قعدة جديدة',go(n=>host(n))),room,
     btn('خش على القعدة',()=>{const c=room.value.trim().toUpperCase();if(c.length<4){net('الكود 4 أرقام');return}go(n=>join(n,c))()},'alt'),
-    saved&&saved.S&&btn('ارجع لقعدتي ('+saved.code+')',go(n=>host(n,saved)),'alt'),list(RULES));
+    saved&&saved.S&&btn('ارجع لقعدتي ('+saved.code+')',go(n=>host(n,saved)),'alt'),joined&&joined.code&&btn('🔄 ارجع للقعدة ('+joined.code+')',go(n=>join(n,joined.code)),'alt'),list(RULES));
 }
 
 function dial({target=null,markers=[],needle=null,onDrag=null}){

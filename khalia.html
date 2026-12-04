@@ -204,7 +204,7 @@ function host(saved){
  setInterval(sync,4000);
 }
 function join(name,c){
- code=c;const hello=()=>pub('up',{type:'hello',id:me,name});
+ code=c;store.set('kh-join',JSON.stringify({code:c}));const hello=()=>pub('up',{type:'hello',id:me,name});
  connect(PREFIX+code+'/to/'+me,v=>{lastSeen=Date.now();if(v.full)return net('القعدة كاملة');net('');update(v)},hello);
  const t0=Date.now();
  setInterval(()=>{hello();if(Date.now()-(lastSeen||t0)>12000)net('مفيش رد من المقدّم. اتأكد من الكود وإن صفحته مفتوحة')},4000);
@@ -240,10 +240,11 @@ function home(){
  const name=el('input',{maxlength:14,placeholder:'اسمك (للاعبين)','aria-label':'اسمك'});name.value=store.get('tr-name')||'';
  const room=el('input',{maxlength:5,placeholder:'كود القعدة','aria-label':'كود القعدة'});room.value=location.hash.slice(1).toUpperCase();
  let saved=null;try{saved=JSON.parse(store.get('kh-room'))}catch(e){}
+ let joined=null;try{joined=JSON.parse(store.get('kh-join'))}catch(e){}
  document.body.classList.remove('playing');
  show(logo('خلية الحروف'),P('جاوب، لوّن الخلية، ووصّل طريقك'),
   B('🎤 أنا المقدّم: افتح قعدة',()=>{show(P('لحظة…'));host()},'big'),
-  saved&&saved.S&&B('🔄 ارجع لقعدتي كمقدّم ('+saved.code+')',()=>{show(P('لحظة…'));host(saved)},'ghost'),
+  saved&&saved.S&&B('🔄 ارجع لقعدتي كمقدّم ('+saved.code+')',()=>{show(P('لحظة…'));host(saved)},'ghost'),joined&&joined.code&&B('🔄 ارجع للقعدة ('+joined.code+')',()=>{const n=name.value.trim();if(!n){name.focus();return net('اكتب اسمك الأول')}store.set('tr-name',n);show(P('لحظة…'));join(n,joined.code)},'ghost'),
   el('div',{class:'or'},'أو'),name,room,
   B('خش كلاعب',()=>{const n=name.value.trim(),c=room.value.trim().toUpperCase();if(!n){name.focus();return net('اكتب اسمك الأول')}if(c.length<4)return net('الكود 4 أرقام');store.set('tr-name',n);show(P('لحظة…'));join(n,c)},'alt big'),how());
 }
