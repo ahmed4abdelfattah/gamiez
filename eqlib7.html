@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>اقلب ٧ - لعبة الكروت والمجازفة</title>
+ Flip 7- لعبة الكروت والمجازفة</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
 <style>*{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Cairo',Tahoma,sans-serif;background:radial-gradient(ellipse at 50% 25%,#1b9a74,#0c5c4c 45%,#052a28);background-attachment:fixed;color:#fff;min-height:100dvh;-webkit-tap-highlight-color:transparent;overflow-x:hidden}
@@ -318,13 +318,12 @@ function sync(){
 function host(name,saved){
  isHost=true;
  if(saved){code=saved.code;S=saved.S}
- else{code=Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');S={m:{},order:[],g:null,set:{target:200}}}
+ else{code=String(1000+Math.floor(Math.random()*9000));S={m:{},order:[],g:null,set:{target:200}}}
  connect(PREFIX+code+'/up',handle,()=>handle({type:'hello',id:me,name}));
  setInterval(()=>S.m[me]&&tick(),150);
 }
 function join(name,c){
- code=c;store.set('f7-join',JSON.stringify({code:c}));
- const hello=()=>pub('up',{type:'hello',id:me,name});
+ code=c;const hello=()=>pub('up',{type:'hello',id:me,name});
  connect(PREFIX+code+'/to/'+me,v=>{lastSeen=Date.now();if(v.full)return net('الأوضة مليانة');net('');update(v)},hello);
  const t0=Date.now();
  setInterval(()=>{hello();if(Date.now()-(lastSeen||t0)>12000)net('مفيش رد من صاحب القعدة. اتأكد من الكود وإن صفحته مفتوحة')},4000);
@@ -360,12 +359,10 @@ function home(){
  const room=el('input',{maxlength:5,placeholder:'كود القعدة','aria-label':'كود القعدة'});room.value=location.hash.slice(1).toUpperCase();
  const need=f=>()=>{const n=name.value.trim();if(!n){name.focus();return net('اكتب اسمك الأول')}store.set('tr-name',n);screen(P('لحظة…'));f(n)};
  let saved=null;try{saved=JSON.parse(store.get('f7-room'))}catch(e){}
- let joined=null;try{joined=JSON.parse(store.get('f7-join'))}catch(e){}
  screen(title(),el('div',{class:'fan'},[{t:'n',v:3},{t:'a',v:'flip3'},{t:'n',v:7},{t:'m',v:'x2'},{t:'n',v:12}].map(c=>card(c))),P('اسحب كمان ولا تقف؟ أوعى تتحرق!'),name,
   B('اعمل قعدة جديدة 🃏',need(n=>host(n)),'gold big'),room,
-  B('خش القعدة',()=>{const c=room.value.trim().toUpperCase();if(c.length!==5)return net('الكود 5 حروف');need(n=>join(n,c))()},'big'),
-  saved&&saved.S&&B('🔄 ارجع لقعدتي ('+saved.code+')',need(n=>host(n,saved)),'ghost'),
-  joined&&joined.code&&B('🔄 ارجع للقعدة ('+joined.code+')',need(n=>join(n,joined.code)),'ghost'),rules());
+  B('خش القعدة',()=>{const c=room.value.trim().toUpperCase();if(c.length<4)return net('الكود 4 أرقام');need(n=>join(n,c))()},'big'),
+  saved&&saved.S&&B('🔄 ارجع لقعدتي ('+saved.code+')',need(n=>host(n,saved)),'ghost'),rules());
 }
 
 /* ───── الحركة والمؤثرات ───── */
@@ -482,5 +479,11 @@ function render(){
 }
 home();
 </script>
+<style>#cbadge{position:fixed;left:0;top:42%;z-index:40;display:none;flex-direction:column;align-items:center;gap:0;padding:6px 8px 6px 6px;border:0;border-radius:0 14px 14px 0;background:#000a;color:#fff;font:700 11px/1.2 Cairo,Tahoma,sans-serif;cursor:pointer;box-shadow:2px 2px 10px #0006;opacity:.85;min-height:0}
+#cbadge b{font:900 20px/1.2 Cairo,Tahoma,sans-serif;letter-spacing:2px;color:#ffd54a;direction:ltr}#cbadge:active{opacity:1}</style>
+<script>(function(){var b=document.createElement('button');b.id='cbadge';b.type='button';b.setAttribute('aria-label','كود القعدة، دوس لنسخ لينك الدعوة');document.body.appendChild(b);var cur='';
+b.onclick=function(){var u=location.href.split('#')[0]+'#'+cur,t=b.firstChild;try{navigator.clipboard.writeText(u).then(function(){t.textContent='اتنسخ ✅';setTimeout(function(){t.textContent='🔑 الكود'},1500)})}catch(e){}};
+setInterval(function(){var c='';try{c=code||''}catch(e){}if(c!==cur){cur=c;b.replaceChildren();if(c){var s=document.createElement('span');s.textContent='🔑 الكود';var n=document.createElement('b');n.textContent=c;b.append(s,n)}}b.style.display=c?'flex':'none';
+document.querySelectorAll('input[placeholder="كود القعدة"]').forEach(function(i){i.inputMode='numeric';i.autocomplete='off'})},500)})();</script>
 </body>
 </html>
