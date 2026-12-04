@@ -1105,7 +1105,7 @@
             <a href="eqlib7.html"
                class="game-card group flex flex-col"
                data-id="eqlib7"
-               data-title="Flip 7"
+               data-title="اقلب ٧"
                data-icon="🃏"
                data-theme="teal"
                data-tags="online"
@@ -1141,7 +1141,7 @@
                 <div class="p-5 flex-1 flex flex-col">
                     <div class="flex items-center justify-between gap-2 mb-2">
                         <h2 class="text-2xl font-black text-yellow-300 group-hover:text-yellow-200 transition">
-                            Flip 7
+                            اقلب ٧
                         </h2>
                         <span class="text-xs font-bold text-slate-400">🎲 حظ ومجازفة</span>
                     </div>
@@ -1149,6 +1149,60 @@
                     <!-- CTA Button -->
                     <div class="play-btn w-full py-3.5 px-4 rounded-2xl bg-gradient-to-l from-amber-200 via-yellow-400 to-amber-500 text-slate-950 font-black text-base flex items-center justify-center gap-2 shadow-lg shadow-yellow-500/25 group-hover:brightness-105">
                         <span>العب دلوقتي 🃏</span>
+                        <span class="transition-transform duration-200 group-hover:-translate-x-1" aria-hidden="true">←</span>
+                    </div>
+                </div>
+            </a>
+
+
+            <!-- CARD 11: بار الكذّابين -->
+            <a href="liarsbar.html"
+               class="game-card group flex flex-col"
+               data-id="liars"
+               data-title="بار الكذّابين"
+               data-icon="🥃"
+               data-theme="red"
+               data-tags="online"
+               style="animation-delay: 0.64s">
+
+                <!-- Custom Illustrated Cover Banner -->
+                <div class="relative h-40 sm:h-44 overflow-hidden bg-gradient-to-br from-[#9a3d14] via-[#3d1a0a] to-[#0b1024] p-4 flex flex-col justify-between">
+                    <svg class="absolute inset-0 w-full h-full opacity-80 pointer-events-none" viewBox="0 0 420 180" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g transform="translate(110,95) rotate(-14)"><rect x="-32" y="-48" width="64" height="96" rx="10" fill="#fff8e7" stroke="#1565c0" stroke-width="5"/><text y="14" text-anchor="middle" font-size="38" font-weight="900" fill="#1565c0">3</text></g><g transform="translate(210,95) rotate(0)"><rect x="-32" y="-48" width="64" height="96" rx="10" fill="#fff8e7" stroke="#c62828" stroke-width="5"/><text y="14" text-anchor="middle" font-size="38" font-weight="900" fill="#c62828">7</text></g><g transform="translate(310,95) rotate(14)"><rect x="-32" y="-48" width="64" height="96" rx="10" fill="#fff8e7" stroke="#2e7d32" stroke-width="5"/><text y="14" text-anchor="middle" font-size="38" font-weight="900" fill="#2e7d32">12</text></g></svg>
+
+                    <!-- Top Badges Row -->
+                    <div class="relative z-10 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+                        <span class="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-extrabold px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-yellow-950/80 text-yellow-200 border border-yellow-400/40">
+                            🌐 أونلاين مع صحابك
+                        </span>
+                        <span class="text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 sm:py-1 rounded-full bg-black/60 text-yellow-100/90 border border-white/10">
+                            2 – 4 لاعبين
+                        </span>
+                    </div>
+
+                    <!-- Floating Game Emblem -->
+                    <div class="relative z-10 flex items-end justify-between gap-2">
+                        <div class="float-slow relative w-16 h-16 rounded-2xl bg-slate-950/80 border border-yellow-300/45 flex items-center justify-center text-4xl shadow-xl shadow-black/50" style="animation-delay: 1.4s">
+                            <span aria-hidden="true">🥃</span>
+                            <span class="absolute -top-1.5 -left-1.5 w-6 h-6 rounded-lg bg-yellow-500/25 border border-yellow-300/50 flex items-center justify-center text-xs shadow" aria-hidden="true">🔔</span>
+                        </div>
+                        <span class="text-[11px] sm:text-xs font-extrabold text-yellow-300/95 bg-black/65 px-2.5 py-1 rounded-lg border border-yellow-400/25">
+                            غرف خاصة بالكود
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Card Body -->
+                <div class="p-5 flex-1 flex flex-col">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <h2 class="text-2xl font-black text-yellow-300 group-hover:text-yellow-200 transition">
+                            بار الكذّابين
+                        </h2>
+                        <span class="text-xs font-bold text-slate-400">🔫 خداع وروليت</span>
+                    </div>
+
+                    <!-- CTA Button -->
+                    <div class="play-btn w-full py-3.5 px-4 rounded-2xl bg-gradient-to-l from-amber-200 via-yellow-400 to-amber-500 text-slate-950 font-black text-base flex items-center justify-center gap-2 shadow-lg shadow-yellow-500/25 group-hover:brightness-105">
+                        <span>العب دلوقتي 🥃</span>
                         <span class="transition-transform duration-200 group-hover:-translate-x-1" aria-hidden="true">←</span>
                     </div>
                 </div>
@@ -1697,116 +1751,4 @@
                     if (!raw) return;
                     const data = JSON.parse(raw);
                     if (data && data.title && data.href) {
-                        lastPlayedIcon.textContent = data.icon || '🎮';
-                        lastPlayedTitle.textContent = data.title;
-                        lastPlayedCard.setAttribute('href', data.href);
-                        lastPlayedCard.classList.remove('hidden');
-                        lastPlayedCard.classList.add('inline-flex');
-                    }
-                } catch (e) {}
-            }
-
-            function saveLastPlayed(card) {
-                try {
-                    const payload = {
-                        id: card.dataset.id,
-                        title: card.dataset.title,
-                        icon: card.dataset.icon,
-                        href: card.getAttribute('href')
-                    };
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-                } catch (e) {}
-            }
-
-            // Record game launches and keep UI synced on BFCache return
-            gameCards.forEach((card) => {
-                card.addEventListener('click', () => {
-                    saveLastPlayed(card);
-                    loadLastPlayed();
-                });
-            });
-
-            window.addEventListener('pageshow', loadLastPlayed);
-
-            lastPlayedCard.addEventListener('click', () => {
-                GamingAudio.playClick();
-            });
-
-            /**
-             * Category Filtering
-             */
-            function applyFilter(filter) {
-                let visibleCount = 0;
-
-                filterButtons.forEach((btn) => {
-                    const isMatch = btn.dataset.filter === filter;
-                    btn.classList.toggle('active', isMatch);
-                });
-
-                gameCards.forEach((card) => {
-                    const tags = (card.dataset.tags || '').split(/\s+/);
-                    const shouldShow = filter === 'all' || tags.includes(filter);
-                    card.classList.toggle('hidden', !shouldShow);
-                    if (shouldShow) visibleCount++;
-                });
-
-                emptyState.classList.toggle('hidden', visibleCount > 0);
-            }
-
-            filterButtons.forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    GamingAudio.playClick();
-                    applyFilter(btn.dataset.filter || 'all');
-                });
-            });
-
-            /**
-             * Music Popover & Controls Wiring
-             */
-            function toggleMusicPanel(forceState) {
-                const isHidden = musicPanel.classList.contains('hidden');
-                const shouldOpen = typeof forceState === 'boolean' ? forceState : isHidden;
-                musicPanel.classList.toggle('hidden', !shouldOpen);
-                musicSettingsBtn.setAttribute('aria-expanded', String(shouldOpen));
-            }
-
-            musicToggleBtn.addEventListener('click', () => {
-                GamingAudio.toggle();
-            });
-
-            musicSettingsBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                GamingAudio.playClick();
-                toggleMusicPanel();
-            });
-
-            closeMusicPanelBtn.addEventListener('click', () => {
-                GamingAudio.playClick();
-                toggleMusicPanel(false);
-            });
-
-            trackButtons.forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    GamingAudio.setTrack(btn.dataset.track);
-                });
-            });
-
-            volumeSlider.addEventListener('input', (e) => {
-                GamingAudio.setVolume(e.target.value);
-            });
-
-            sfxToggle.addEventListener('change', (e) => {
-                GamingAudio.setSfxEnabled(e.target.checked);
-            });
-
-            // Close music popover on outside click or Escape key
-            document.addEventListener('click', (e) => {
-                if (!musicPanel.classList.contains('hidden') &&
-                    !musicPanel.contains(e.target) &&
-                    !musicSettingsBtn.contains(e.target)) {
-                    toggleMusicPanel(false);
-                }
-            });
-
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && !musicPanel.classLis
+                        lastPlayedIcon.textContent = data.i
