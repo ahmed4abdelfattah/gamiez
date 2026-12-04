@@ -78,7 +78,7 @@ input:not([type=checkbox]){width:100%;font-family:inherit;background:#0006;borde
 <main id="view"></main>
 </div>
 <div id="fx"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script><script>/*alaab-sess*/(function(){try{var o=mqtt.connect;mqtt.connect=function(u,p){p=Object.assign({keepalive:15,connectTimeout:8000,reconnectPeriod:2000,resubscribe:true},p||{});return o.call(mqtt,u,p)}}catch(e){}})();</script>
 <script>
 const BROKER=window.TEST_BROKER||'wss://broker.emqx.io:8084/mqtt', PREFIX='warrior-dm7k/', MAXP=4;
 const DEFSET={target:100,draw:'until',teams:false,turn:45};
@@ -496,5 +496,48 @@ home();
 b.onclick=function(){var u=location.href.split('#')[0]+'#'+cur,t=b.firstChild;try{navigator.clipboard.writeText(u).then(function(){t.textContent='اتنسخ ✅';setTimeout(function(){t.textContent='🔑 الكود'},1500)})}catch(e){}};
 setInterval(function(){var c='';try{c=code||''}catch(e){}if(c!==cur){cur=c;b.replaceChildren();if(c){var s=document.createElement('span');s.textContent='🔑 الكود';var n=document.createElement('b');n.textContent=c;b.append(s,n)}}b.style.display=c?'flex':'none';
 document.querySelectorAll('input[placeholder="كود القعدة"]').forEach(function(i){i.inputMode='numeric';i.autocomplete='off'})},500)})();</script>
+<style>#netbar{position:fixed;top:0;left:0;right:0;z-index:99;display:none;padding:7px 10px;text-align:center;font:700 13px/1.4 Cairo,Tahoma,sans-serif;color:#fff;background:#c0392b;box-shadow:0 2px 10px #0006}#netbar.ok{background:#1e8e4e}#rjtoast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99;display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:12px;background:#000c;color:#fff;font:700 13px Cairo,Tahoma,sans-serif}#rjtoast button{border:0;border-radius:8px;padding:4px 10px;font:inherit;background:#ffd54a;color:#000;cursor:pointer}</style>
+<script>/*alaab-sess*/(function(){
+var KEY='alaab-sess',F=location.pathname.split('/').pop()||'index.html',tried=false,seen=false,bar=document.createElement('div');
+bar.id='netbar';bar.setAttribute('role','status');document.body.appendChild(bar);
+function rd(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
+function wr(o){try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+function clr(){try{localStorage.removeItem(KEY)}catch(e){}}
+function cur(){try{return code||''}catch(e){return ''}}
+function isH(){try{return !!isHost}catch(e){return false}}
+function cl(){try{return client}catch(e){return null}}
+/* حفظ السيشن */
+setInterval(function(){var c=cur();if(c){seen=true;wr({f:F,code:c,host:isH(),ts:Date.now()})}else if(seen){seen=false;clr()}},1000);
+/* خروج صريح: لينك الرئيسية أو زرار خروج بالتأكيد */
+document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('a,button');if(!t)return;
+if(t.tagName==='A'&&/index\.html/.test(t.getAttribute('href')||''))clr();
+else if(t.tagName==='BUTTON'&&t.dataset&&t.dataset.s&&/دوس تاني/.test(t.textContent))clr()},true);
+/* رجوع تلقائي */
+function fire(el){el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))}
+function tryRejoin(){if(tried||cur())return tried;
+var room=document.querySelector('input[placeholder="كود القعدة"],input[placeholder="كود الغرفة"]');if(!room)return false;
+tried=true;var s=rd(),h=location.hash.slice(1);
+if(!s||s.f!==F||Date.now()-s.ts>432e5||(h&&h!==s.code))return true;
+var bs=[].slice.call(document.querySelectorAll('button')),b;
+if(s.host)b=bs.filter(function(x){return /🔄|ارجع ل|العودة ل/.test(x.textContent)})[0];
+else{room.value=s.code;fire(room);b=bs.filter(function(x){return /^\s*(خش|دخول)/.test(x.textContent)})[0]}
+if(!b)return true;
+var t=document.createElement('div');t.id='rjtoast';var m=document.createElement('span');m.textContent='🔄 بنرجّعك لقعدة '+s.code;var x=document.createElement('button');x.textContent='لا';
+x.onclick=function(){clr();location.reload()};t.append(m,x);document.body.appendChild(t);setTimeout(function(){t.remove()},7000);
+b.click();return true}
+var n=0,iv=setInterval(function(){n++;if(tryRejoin()||n>40)clearInterval(iv)},250);
+/* بانر النت + إعادة الاتصال */
+var down=0,was=false;
+function poke(force){var c=cl();if(!c)return;try{if(!c.connected||force)c.reconnect()}catch(e){}}
+setInterval(function(){var c=cl(),bad=!navigator.onLine||(cur()&&c&&!c.connected);
+if(bad){down=down||Date.now();if(Date.now()-down>1200){bar.className='';bar.textContent=navigator.onLine?'📡 الاتصال فاصل… بنحاول نرجّعك تلقائي':'📵 مفيش نت… هترجع تلقائي أول ما النت يرجع';bar.style.display='block';was=true}}
+else{down=0;if(was){was=false;bar.className='ok';bar.textContent='✅ رجع الاتصال';setTimeout(function(){if(!was)bar.style.display='none'},1800)}}},1000);
+addEventListener('online',function(){poke(false)});
+var hid=0;
+document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();return}poke(hid&&Date.now()-hid>20000&&cur());wake()});
+/* منع النوم */
+var wl=null;function wake(){try{if(navigator.wakeLock&&!document.hidden&&cur())navigator.wakeLock.request('screen').then(function(l){wl=l}).catch(function(){})}catch(e){}}
+setInterval(function(){if(!wl||wl.released)wake()},5000);
+})();</script>
 </body>
 </html>
