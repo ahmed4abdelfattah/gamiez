@@ -325,7 +325,7 @@ function host(name,saved){
  setInterval(()=>S.m[me]&&tick(),250);
 }
 function join(name,c){
- code=c;const hello=()=>pub('up',{type:'hello',id:me,name});
+ code=c;store.set('lb-join',JSON.stringify({code:c}));const hello=()=>pub('up',{type:'hello',id:me,name});
  connect(PREFIX+code+'/to/'+me,v=>{lastSeen=Date.now();if(v.busy)return net(v.busy);net('');update(v)},hello);
  const t0=Date.now();
  setInterval(()=>{hello();if(Date.now()-(lastSeen||t0)>12000)net('مفيش رد من صاحب القعدة. اتأكد من الكود وإن صفحته مفتوحة')},4000);
@@ -397,10 +397,11 @@ function home(){
  const room=el('input',{maxlength:5,inputmode:'numeric',autocomplete:'off',placeholder:'كود القعدة','aria-label':'كود القعدة',class:'codein'});room.value=location.hash.slice(1).toUpperCase();
  const need=f=>()=>{const n=name.value.trim();if(!n){name.focus();return net('اكتب اسمك الأول')}store.set('tr-name',n);screen(P_('لحظة…'));f(n)};
  let saved=null;try{saved=JSON.parse(store.get('lb-room'))}catch(e){}
+ let joined=null;try{joined=JSON.parse(store.get('lb-join'))}catch(e){}
  screen(title(),el('div',{class:'fan'},['K','J','Q','A'].map(c=>card(c))),name,B('اعمل ترابيزة جديدة 🥃',need(n=>host(n)),'gold big'),
   el('div',{class:'or'},'أو اقعد مع صحابك'),room,
   B('خش الترابيزة',()=>{const c=room.value.trim().toUpperCase();if(c.length<4)return net('الكود 4 أرقام');need(n=>join(n,c))()},'big'),
-  saved&&saved.S&&B('🔄 ارجع لترابيزتي ('+saved.code+')',need(n=>host(n,saved)),'ghost'),rules());
+  saved&&saved.S&&B('🔄 ارجع لترابيزتي ('+saved.code+')',need(n=>host(n,saved)),'ghost'),joined&&joined.code&&B('🔄 ارجع للترابيزة ('+joined.code+')',need(n=>join(n,joined.code)),'ghost'),rules());
 }
 function lobby(v){
  const H=v.isHost,n=v.members.filter(m=>m.on).length,link=location.protocol.startsWith('http')?location.href.split('#')[0]+'#'+code:null;
