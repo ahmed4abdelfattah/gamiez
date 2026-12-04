@@ -1241,8 +1241,15 @@
             let code = '';
             for (let i = 0; i < 12; i++) {
                 code = String(1000 + Math.floor(Math.random() * 9000));
-                const ex = await db.ref('rooms/' + code + '/code').once('value');
-                if (!ex.exists()) break;
+                let taken = false;
+                try {
+                    const ex = await Promise.race([
+                        db.ref('rooms/' + code + '/code').once('value'),
+                        new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 2500))
+                    ]);
+                    taken = ex.exists();
+                } catch (e) { taken = false; }
+                if (!taken) break;
             }
             const initialData = {
                 code,
@@ -1622,10 +1629,4 @@
             const now = getServerTime();
 
             const bossChoices = Object.entries(actions.bossTargets || {})
-                .filter(([bossId, t]) => players[bossId] && players[bossId].isAlive && players[bossId].role === 'boss' && t && t !== 'skip' && players[t] && players[t].isAlive)
-                .map(([, t]) => t);
-            let mafiaVictim = bossChoices.length > 0 ? bossChoices[0] : null;
-
-            if (!mafiaVictim && actions.mafiaVotes) {
-                const counts = {};
-         
+                .filter(([bossId, t]) => players[bossId] && players[bossId].isAlive && play
