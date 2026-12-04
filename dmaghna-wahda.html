@@ -156,7 +156,7 @@ function sync(){
 function host(name, saved){
   isHost=true;
   if(saved){code=saved.code;S=saved.S}
-  else{code=Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[rand(31)]).join('');S=newState()}
+  else{code=String(1000+Math.floor(Math.random()*9000));S=newState()}
   connect(PREFIX+code+'/up', handle, ()=>handle({type:'hello',id:me,name}));
   setInterval(()=>{if(S.players[me]) sync()},4000);
 }
@@ -186,7 +186,7 @@ function home(){
   let saved=null;try{saved=JSON.parse(store.get('tr-room'))}catch(e){}
   screen(el('h1',{textContent:'دماغنا واحدة ☕'}),P('ارمي تلميحة… ونشوف صحابك فاهمينك ولا لأ'),name,
     btn('افتح قعدة جديدة',go(n=>host(n))),room,
-    btn('خش على القعدة',()=>{const c=room.value.trim().toUpperCase();if(c.length!==5){net('الكود 5 حروف');return}go(n=>join(n,c))()},'alt'),
+    btn('خش على القعدة',()=>{const c=room.value.trim().toUpperCase();if(c.length<4){net('الكود 4 أرقام');return}go(n=>join(n,c))()},'alt'),
     saved&&saved.S&&btn('ارجع لقعدتي ('+saved.code+')',go(n=>host(n,saved)),'alt'),list(RULES));
 }
 
@@ -305,5 +305,11 @@ function render(){
 let spun='', spinning='', spinBox=null;
 home();
 </script>
+<style>#cbadge{position:fixed;left:0;top:42%;z-index:40;display:none;flex-direction:column;align-items:center;gap:0;padding:6px 8px 6px 6px;border:0;border-radius:0 14px 14px 0;background:#000a;color:#fff;font:700 11px/1.2 Cairo,Tahoma,sans-serif;cursor:pointer;box-shadow:2px 2px 10px #0006;opacity:.85;min-height:0}
+#cbadge b{font:900 20px/1.2 Cairo,Tahoma,sans-serif;letter-spacing:2px;color:#ffd54a;direction:ltr}#cbadge:active{opacity:1}</style>
+<script>(function(){var b=document.createElement('button');b.id='cbadge';b.type='button';b.setAttribute('aria-label','كود القعدة، دوس لنسخ لينك الدعوة');document.body.appendChild(b);var cur='';
+b.onclick=function(){var u=location.href.split('#')[0]+'#'+cur,t=b.firstChild;try{navigator.clipboard.writeText(u).then(function(){t.textContent='اتنسخ ✅';setTimeout(function(){t.textContent='🔑 الكود'},1500)})}catch(e){}};
+setInterval(function(){var c='';try{c=code||''}catch(e){}if(c!==cur){cur=c;b.replaceChildren();if(c){var s=document.createElement('span');s.textContent='🔑 الكود';var n=document.createElement('b');n.textContent=c;b.append(s,n)}}b.style.display=c?'flex':'none';
+document.querySelectorAll('input[placeholder="كود القعدة"]').forEach(function(i){i.inputMode='numeric';i.autocomplete='off'})},500)})();</script>
 </body>
 </html>
