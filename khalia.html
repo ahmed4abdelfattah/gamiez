@@ -199,7 +199,7 @@ function sync(){
 function host(saved){
  isHost=true;
  if(saved){code=saved.code;S=saved.S}
- else{code=Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');S={phase:'lobby',p:{},order:[],size:5,rounds:2,auto:true,level:0,theme:0,title:'خلية الحروف',used:{}}}
+ else{code=String(1000+Math.floor(Math.random()*9000));S={phase:'lobby',p:{},order:[],size:5,rounds:2,auto:true,level:0,theme:0,title:'خلية الحروف',used:{}}}
  connect(PREFIX+code+'/up',handle,sync);
  setInterval(sync,4000);
 }
@@ -245,7 +245,7 @@ function home(){
   B('🎤 أنا المقدّم: افتح قعدة',()=>{show(P('لحظة…'));host()},'big'),
   saved&&saved.S&&B('🔄 ارجع لقعدتي كمقدّم ('+saved.code+')',()=>{show(P('لحظة…'));host(saved)},'ghost'),
   el('div',{class:'or'},'أو'),name,room,
-  B('خش كلاعب',()=>{const n=name.value.trim(),c=room.value.trim().toUpperCase();if(!n){name.focus();return net('اكتب اسمك الأول')}if(c.length!==5)return net('الكود ٥ حروف');store.set('tr-name',n);show(P('لحظة…'));join(n,c)},'alt big'),how());
+  B('خش كلاعب',()=>{const n=name.value.trim(),c=room.value.trim().toUpperCase();if(!n){name.focus();return net('اكتب اسمك الأول')}if(c.length<4)return net('الكود 4 أرقام');store.set('tr-name',n);show(P('لحظة…'));join(n,c)},'alt big'),how());
 }
 function update(v){
  const j=JSON.stringify(v);if(j===last)return;
@@ -348,5 +348,11 @@ function render(){
 }
 home();
 </script>
+<style>#cbadge{position:fixed;left:0;top:42%;z-index:40;display:none;flex-direction:column;align-items:center;gap:0;padding:6px 8px 6px 6px;border:0;border-radius:0 14px 14px 0;background:#000a;color:#fff;font:700 11px/1.2 Cairo,Tahoma,sans-serif;cursor:pointer;box-shadow:2px 2px 10px #0006;opacity:.85;min-height:0}
+#cbadge b{font:900 20px/1.2 Cairo,Tahoma,sans-serif;letter-spacing:2px;color:#ffd54a;direction:ltr}#cbadge:active{opacity:1}</style>
+<script>(function(){var b=document.createElement('button');b.id='cbadge';b.type='button';b.setAttribute('aria-label','كود القعدة، دوس لنسخ لينك الدعوة');document.body.appendChild(b);var cur='';
+b.onclick=function(){var u=location.href.split('#')[0]+'#'+cur,t=b.firstChild;try{navigator.clipboard.writeText(u).then(function(){t.textContent='اتنسخ ✅';setTimeout(function(){t.textContent='🔑 الكود'},1500)})}catch(e){}};
+setInterval(function(){var c='';try{c=code||''}catch(e){}if(c!==cur){cur=c;b.replaceChildren();if(c){var s=document.createElement('span');s.textContent='🔑 الكود';var n=document.createElement('b');n.textContent=c;b.append(s,n)}}b.style.display=c?'flex':'none';
+document.querySelectorAll('input[placeholder="كود القعدة"]').forEach(function(i){i.inputMode='numeric';i.autocomplete='off'})},500)})();</script>
 </body>
 </html>
