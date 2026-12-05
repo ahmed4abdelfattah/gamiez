@@ -93,6 +93,18 @@ input:not([type=checkbox]){width:100%;font-family:inherit;background:#0006;borde
 .rcards{--u:19px}
 
 .seat .dt{--u:8px}.tinfo .stk .dt{--u:9px}
+
+.btn{font-family:inherit;font-weight:800;border:1px solid #ffffff2a;background:#ffffff14;color:var(--tx);padding:12px 16px;border-radius:14px;font-size:.95rem;cursor:pointer;min-height:44px;transition:transform .1s}
+.btn:active{transform:scale(.96)}.btn:disabled{opacity:.4;cursor:default}.btn.big{padding:14px;font-size:1.05rem;flex:1}.btn.sm{padding:7px 12px;font-size:.78rem;min-height:36px;border-radius:11px}
+.btn.gold{background:linear-gradient(180deg,#ffbf5c,#c4561c);color:#1d0a00;border-color:#ffd9a08c;box-shadow:0 6px 18px #d9541a40}.btn.ghost{background:transparent}.btn.x{color:#ffb0a8;border-color:#e0485c66}
+
+.avw{position:relative}.cnt{position:absolute;bottom:-5px;inset-inline-end:-8px;min-width:22px;height:22px;padding:0 4px;border-radius:11px;background:linear-gradient(180deg,#ffd666,#e09a12);color:#241600;font-weight:900;font-size:.8rem;display:grid;place-items:center;border:2px solid #000a;box-shadow:0 2px 6px #000a}.cnt.low{background:linear-gradient(180deg,#ff8a7a,#d63a24);color:#fff;animation:pulse2 .9s infinite}
+.mycnt{font-size:.78rem;font-weight:900;background:#f0b24a2e;color:var(--gold);border-radius:99px;padding:4px 10px;white-space:nowrap}
+.tracker{margin-top:4px;background:#0006;border:1px solid #ffffff1f;border-radius:16px;padding:8px 8px 6px;display:flex;flex-direction:column;gap:6px}.trh{display:flex;justify-content:space-between;align-items:center}.trh b{font-size:.85rem;color:var(--gold)}
+.trs{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.tn{display:flex;flex-direction:column;align-items:center;gap:3px;background:#ffffff0d;border:1px solid transparent;border-radius:10px;padding:4px 2px}.tn b{font-size:1.15rem;line-height:1}.tn small{font-size:.58rem;text-align:center}
+.tn.end{border-color:var(--gold);background:#f0b24a26}.tn.dead{opacity:.45}
+.dots{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;max-width:36px}.d{display:inline-block;width:6px;height:6px;border-radius:50%}.d.b{background:#f6ecdf}.d.m{background:var(--gold);box-shadow:0 0 0 1px #8a5a00}.d.u{border:1.5px solid #ffffff77;width:6px;height:6px}
+.lgd{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;font-size:.65rem;color:var(--mut)}.lgd span{display:flex;align-items:center;gap:3px}
 </style>
 </head>
 <body>
@@ -370,18 +382,19 @@ function layoutChain(board,c0){
  const ct=board[c0],cd=ct.l===ct.r&&!ct.w,cx=SW/2,cy=SH/2;
  tiles.push({i:c0,x:cx,y:cy,w:cd?U:2*U,h:cd?2*U:U,hor:!cd,lo:ct.l,hi:ct.r});
  const run=(idxs,sx,dx,rev,vy,key)=>{
-  let Px=sx,Py=cy,d=[dx,0],hx=dx,pend=false;
-  const turn=()=>{const nd=d[0]!==0?[0,vy]:[-hx,0];if(nd[0])hx=nd[0];Px=Px-d[0]*U/2+nd[0]*U/2;Py=Py-d[1]*U/2+nd[1]*U/2;d=nd};
-  const place=len=>{
-   const fx=Px+d[0]*len,fy=Py+d[1]*len;
-   if(pend){turn();pend=false}else if(fx<PX||fx>SW-PX||fy<PY||fy>SH-PY){const wasH=d[0]!==0;turn();pend=wasH}
-   const c={x:Px+d[0]*len/2,y:Py+d[1]*len/2,d:[...d]};Px+=d[0]*len;Py+=d[1]*len;return c};
+  let Px=sx,Py=cy,d=[dx,0],hx=dx,pend=false,cr=U/2;
+  const turn=()=>{const nd=d[0]!==0?[0,vy]:[-hx,0];if(nd[0])hx=nd[0];Px=Px-d[0]*U/2+nd[0]*cr;Py=Py-d[1]*U/2+nd[1]*cr;d=nd};
+  const place=(len,dbl)=>{
+   const fx=Px+d[0]*len,fy=Py+d[1]*len;let corner=false;
+   if(pend){turn();pend=false}else if(fx<PX||fx>SW-PX||fy<PY||fy>SH-PY){const wasH=d[0]!==0;turn();pend=wasH;corner=wasH}
+   const c={x:Px+d[0]*len/2,y:Py+d[1]*len/2,d:[...d]},adv=corner?Math.max(len,2*U):len;
+   Px+=d[0]*adv;Py+=d[1]*adv;cr=dbl?U:U/2;return c};
   for(const i of idxs){
-   const t=board[i],dbl=t.l===t.r&&!t.w,c=place(dbl?U:2*U),hor=(c.d[0]!==0)!==dbl;
+   const t=board[i],dbl=t.l===t.r&&!t.w,c=place(dbl?U:2*U,dbl),hor=(c.d[0]!==0)!==dbl;
    const prev=rev?t.r:t.l,far=rev?t.l:t.r,pos=c.d[0]>0||c.d[1]>0;
    tiles.push({i,x:c.x,y:c.y,w:hor?2*U:U,h:hor?U:2*U,hor,lo:pos?prev:far,hi:pos?far:prev});
   }
-  const m=place(U*1.3);marks[key]={x:m.x,y:m.y};
+  const m=place(U*1.3,false);marks[key]={x:m.x,y:m.y};
  };
  const R=[],Lf=[];for(let i=c0+1;i<board.length;i++)R.push(i);for(let i=c0-1;i>=0;i--)Lf.push(i);
  run(R,cx+(cd?U/2:U),1,false,1,'r');run(Lf,cx-(cd?U/2:U),-1,true,-1,'l');
@@ -477,7 +490,8 @@ function render(){
  else{const o=[];for(let q=1;q<nP;q++)o.push((seat+q)%nP);
   if(nP===2)posOf[o[0]]='top';else if(nP===3){posOf[o[0]]='right';posOf[o[1]]='left'}else{posOf[o[0]]='right';posOf[o[1]]='top';posOf[o[2]]='left'}}
  const mkSeat=(p,i,pos)=>el('div',{class:'seat '+pos+(g.phase==='play'&&g.turn===i?' turn':'')+(p.on?'':' off'),'data-i':i,style:`--c:${COL[p.team%4]}`},
-  T('div',AV[i],'av2'),T('b',p.name),el('div',{class:'bk'},Array.from({length:Math.min(7,p.n)},()=>el('i',{class:'dt hor back'}))),T('small','🂠 '+p.n+(p.on?'':' 📵')));
+  el('div',{class:'avw'},T('div',AV[i],'av2'),T('span',p.n,'cnt'+(p.n<=2?' low':''))),T('b',p.name),
+  el('div',{class:'bk'},Array.from({length:Math.min(7,p.n)},()=>el('i',{class:'dt hor back'}))),T('small',p.n+' ورقة'+(p.on?'':' 📵')));
  const seatsAt=pos=>g.players.map((p,i)=>posOf[i]===pos?mkSeat(p,i,pos):null).filter(Boolean);
  const dirEl=T('span',g.dir>0?'↺ عكس عقارب الساعة':'↻ مع عقارب الساعة','dir');
  const Ly=layoutChain(g.board,g.c0||0);
@@ -488,9 +502,18 @@ function render(){
   z.style.left=(m.x/SW*100).toFixed(2)+'%';z.style.top=(m.y/SH*100).toFixed(2)+'%';if(can)z.onclick=()=>{send({type:'play',c:sel,end:side});sel=null};stage.append(z)});
  else stage.append(T('div',myTurn?'ابدأ: انزل أي حجر':'الطاولة فاضية','start'));
  const tinfo=el('div',{class:'tinfo'},el('span',{class:'stk'},el('i',{class:'dt hor back'}),el('i',{class:'dt hor back'}),T('b',' السوق '+g.stock)),dirEl);
+
+ const nb=Array(7).fill(0),nm=Array(7).fill(0);
+ g.board.forEach(t=>{if(!t.w){nb[t.l]++;if(t.r!==t.l)nb[t.r]++}});
+ hand.filter(isN).forEach(c=>{const a=+c[0],b=+c[1];nm[a]++;if(b!==a)nm[b]++});
+ const tracker=el('div',{class:'tracker'},el('div',{class:'trh'},T('b','📊 عداد الأرقام'),T('small','كل رقم ليه 7 أحجار')),
+  el('div',{class:'trs'},[0,1,2,3,4,5,6].map(n=>{const un=Math.max(0,7-nb[n]-nm[n]);
+   return el('div',{class:'tn'+(e&&(e.l===n||e.r===n)?' end':'')+(un===0?' dead':''),'aria-label':`الرقم ${n}: نزل ${nb[n]}، معاك ${nm[n]}، مجهول ${un}`},
+    T('b',n),el('div',{class:'dots'},[...Array(nb[n])].map(()=>el('i',{class:'d b'})),[...Array(nm[n])].map(()=>el('i',{class:'d m'})),[...Array(un)].map(()=>el('i',{class:'d u'}))),T('small',un>0?un+' مجهول':'اتحرق'))})),
+  el('div',{class:'lgd'},el('span',{},el('i',{class:'d b'}),' نزل'),el('span',{},el('i',{class:'d m'}),' معاك'),el('span',{},el('i',{class:'d u'}),' مع الباقي أو السوق')));
  const sl=seatsAt('left'),sr=seatsAt('right'),st=seatsAt('top');
  const board=el('div',{class:'cafe'},st.length>0&&el('div',{class:'seats-top'},st),
-  el('div',{class:'table'+(myTurn?' mine':'')},el('div',{class:'felt'},stage),sl,sr),tinfo);
+  el('div',{class:'table'+(myTurn?' mine':'')},el('div',{class:'felt'},stage),sl,sr),tinfo,tracker);
  /* التحكم */
  const playable=c=>myTurn&&(isN(c)?(g.board.length?fits(c,e):true):(!!g.board.length));
  let status;
@@ -536,7 +559,7 @@ function render(){
     if(L&&R){sel=sel===c?null:c;render()}else send({type:'play',c,end:R?'r':'l'});
    }else{sel=sel===c?null:c;pick={};render()}
   };return d}),!hand.length&&seat>=0&&T('small','إيدك فاضية!','dim'));
- const dock=el('div',{class:'dock panel'+(myTurn?' mine':'')},el('div',{class:'srow'},T('p',status,'ins'),myTurn&&tm),handEl,bar,el('div',{class:'ctl'},ctl));
+ const dock=el('div',{class:'dock panel'+(myTurn?' mine':'')},el('div',{class:'srow'},T('p',status,'ins'),seat>=0&&T('span',hand.length+' ورقة','mycnt'),myTurn&&tm),handEl,bar,el('div',{class:'ctl'},ctl));
  /* ملخص الجولة */
  let sheet=null;
  if(g.phase==='roundEnd'||g.phase==='over'){
