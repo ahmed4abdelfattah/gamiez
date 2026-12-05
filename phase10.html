@@ -79,15 +79,6 @@ button.pc{cursor:pointer}
 .scoret{width:100%;border-collapse:collapse;font-size:.85rem}.scoret td{padding:5px 6px;border-bottom:1px solid #ffffff14}.scoret td.tot{font-weight:900;color:var(--gold)}
 .conf{position:fixed;top:0;width:9px;height:14px;border-radius:2px;pointer-events:none}.dim{opacity:.7}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-
-.phhead{display:flex;gap:10px;align-items:stretch;background:#0004;border:1px solid var(--bd);border-radius:14px;padding:8px}
-.phnum{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:12px;background:linear-gradient(180deg,#ffd666,#e09a12);color:#241600}.phnum small{color:#241600;font-weight:800}.phnum b{font-size:2rem;line-height:1}
-.phreq{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}.phreq>b{font-size:.85rem;color:var(--gold)}
-.chips{flex-direction:column}.chip{display:flex;flex-direction:column;gap:3px;border-radius:12px;padding:6px 10px}.chip .cl{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.chip .cl b{font-size:.9rem}
-.pbar{height:6px;border-radius:99px;background:#ffffff1f;overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,#ffd666,#2fa866);border-radius:99px;transition:width .3s}
-
-.nxt{display:flex;flex-direction:column;gap:3px;background:#2fa86622;border:1px dashed #2fa866;border-radius:12px;padding:8px 10px;font-size:.85rem}.nxt b{color:#8cf0b4}.nxt .nl{font-weight:800}.nxt.last{background:#ffc94a1f;border-color:var(--gold)}.nxt.last b{color:var(--gold)}
-.chips2{display:flex;flex-wrap:wrap;gap:6px}.chip2{display:flex;flex-direction:column;background:#0004;border-radius:10px;padding:4px 8px}.chip2 b{color:var(--gold)}
 </style>
 </head>
 <body>
@@ -197,14 +188,6 @@ function candidates(sp,avail){
  else for(let s=1;s<=13-n;s++){const ns=[];for(let v=s;v<s+n;v++){const c=nat.find(x=>num(x)===v);if(c)ns.push(c)}fill(ns)}
  return out.sort((a,b)=>a.filter(isW).length-b.filter(isW).length);
 }
-function progress(sp,hand){
- const[t,n]=sp,nat=hand.filter(isNat),w=hand.filter(isW).length;let best=0;
- if(t==='set')for(let v=1;v<=12;v++)best=Math.max(best,nat.filter(c=>num(c)===v).length);
- else if(t==='color')for(const k of COLS)best=Math.max(best,nat.filter(c=>col(c)===k).length);
- else{const ns=new Set(nat.map(num));for(let a=1;a<=13-n;a++){let k=0;for(let v=a;v<a+n;v++)if(ns.has(v))k++;best=Math.max(best,k)}}
- return nat.length?Math.min(n,best+w):Math.min(n,w);
-}
-const HOW={set:'نفس الرقم',run:'أرقام ورا بعض',color:'نفس اللون'};
 function solveSlots(specs,idx,hand){
  const rec=(k,avail)=>{if(k===idx.length)return{};for(const cs of candidates(specs[idx[k]],avail)){const r=rec(k+1,avail.filter(c=>!cs.includes(c)));if(r){r[idx[k]]=cs;return r}}return null};
  return rec(0,hand.filter(c=>!isS(c)));
@@ -473,7 +456,7 @@ function update(v){
   const turnChg=!og||og.gid!==g.gid||og.round!==g.round||og.turn!==g.turn||og.step!==g.step;
   if(turnChg){sel=[];bm=null;hitq=null;skipq=false;digOpen=false;digK=-1;toast=''}
   else sel=sel.filter(c=>g.hand.includes(c));
-  if(turnChg&&g.phase==='play'&&g.turn===g.seat&&g.step==='draw'&&(!og||og.turn!==g.turn||og.round!==g.round)){Sound.play('turn');buzz([120]);const mu=g.units.find(u=>u.k===g.players[g.seat].uk);banner('🃏','دورك! المرحلة '+mu.cur+': '+phLabel(mu.cur),1800)}
+  if(turnChg&&g.phase==='play'&&g.turn===g.seat&&g.step==='draw'&&(!og||og.turn!==g.turn||og.round!==g.round)){Sound.play('turn');buzz([120])}
   if(g.phase==='over'&&(!og||og.phase!=='over')){const mine=g.seat>=0&&g.res&&g.res.winners.includes(g.players[g.seat].uk);Sound.play(mine?'win':'lose');if(mine)confetti()}
  }else{lastEv=-1;sel=[];bm=null;hitq=null;skipq=false;digOpen=false}
  render();
@@ -521,16 +504,7 @@ function render(){
  else status=`دور ${g.players[g.turn].name}…`;
  const tm=el('div',{class:'tmr',id:'tmr'},'--');
  /* مرحلتي */
- const mine=myU&&el('div',{class:'mph'},
-  el('div',{class:'phhead'},el('div',{class:'phnum'},T('small','المرحلة'),T('b',myU.cur)),
-   el('div',{class:'phreq'},T('b',g.teams?'مرحلة '+myU.name+' (انتوا الاتنين)':'مرحلتك الحالية'),
-    el('div',{class:'chips'},spec.map((sp,i)=>{const ok=filled.has(i),pr=ok?sp[1]:progress(sp,hand);
-     return el('div',{class:'chip'+(ok?' ok':'')},el('div',{class:'cl'},T('b',(ok?'✅ ':'')+specLabel(sp)),T('small',HOW[sp[0]])),
-      el('div',{class:'pbar'},el('i',{style:`width:${pr/sp[1]*100}%`})),T('small',ok?'نازلة':pr+' / '+sp[1]+' في إيدك'))})))),
-  (()=>{const rest=myU.rem.filter(x=>x!==myU.cur);
-   if(!rest.length)return el('div',{class:'nxt last'},T('b','🏁 دي آخر مرحلة ليك'),T('small','لو نزّلتها قبل ما الجولة تخلص تكون خلصت المراحل كلها'));
-   if(g.cfg.order==='any')return el('div',{class:'nxt'},T('b','⏭️ المراحل اللي فاضلة بعد دي'),el('div',{class:'chips2'},rest.map(x=>el('span',{class:'chip2'},T('b','م'+x),T('small',phLabel(x))))));
-   const nx=rest[0];return el('div',{class:'nxt'},T('b',(myU.done?'🎉 ':'⏭️ ')+'المرحلة الجاية '+nx),T('div',phLabel(nx),'nl'),T('small',myU.done?'هتبدأ بيها في الجولة الجاية':'لو نزّلت مرحلتك قبل ما الجولة تخلص'))})(),
+ const mine=myU&&el('div',{class:'mph'},el('div',{class:'chips'},spec.map((s,i)=>el('span',{class:'chip'+(filled.has(i)?' ok':'')},(filled.has(i)?'✅ ':'')+specLabel(s)))),
   g.cfg.order==='any'&&myTab.length===0&&play&&el('div',{class:'pick'},T('small','اختار مرحلتك:'),el('div',{class:'nums'},myU.rem.map(x=>B(String(x),()=>send({type:'pick',ph:x}),'sm'+(myU.cur===x?' gold':''))))));
  /* أزرار الحركة */
  let act=null;
