@@ -85,6 +85,9 @@ button.pc{cursor:pointer}
 .phreq{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}.phreq>b{font-size:.85rem;color:var(--gold)}
 .chips{flex-direction:column}.chip{display:flex;flex-direction:column;gap:3px;border-radius:12px;padding:6px 10px}.chip .cl{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.chip .cl b{font-size:.9rem}
 .pbar{height:6px;border-radius:99px;background:#ffffff1f;overflow:hidden}.pbar i{display:block;height:100%;background:linear-gradient(90deg,#ffd666,#2fa866);border-radius:99px;transition:width .3s}
+
+.nxt{display:flex;flex-direction:column;gap:3px;background:#2fa86622;border:1px dashed #2fa866;border-radius:12px;padding:8px 10px;font-size:.85rem}.nxt b{color:#8cf0b4}.nxt .nl{font-weight:800}.nxt.last{background:#ffc94a1f;border-color:var(--gold)}.nxt.last b{color:var(--gold)}
+.chips2{display:flex;flex-wrap:wrap;gap:6px}.chip2{display:flex;flex-direction:column;background:#0004;border-radius:10px;padding:4px 8px}.chip2 b{color:var(--gold)}
 </style>
 </head>
 <body>
@@ -524,6 +527,10 @@ function render(){
     el('div',{class:'chips'},spec.map((sp,i)=>{const ok=filled.has(i),pr=ok?sp[1]:progress(sp,hand);
      return el('div',{class:'chip'+(ok?' ok':'')},el('div',{class:'cl'},T('b',(ok?'✅ ':'')+specLabel(sp)),T('small',HOW[sp[0]])),
       el('div',{class:'pbar'},el('i',{style:`width:${pr/sp[1]*100}%`})),T('small',ok?'نازلة':pr+' / '+sp[1]+' في إيدك'))})))),
+  (()=>{const rest=myU.rem.filter(x=>x!==myU.cur);
+   if(!rest.length)return el('div',{class:'nxt last'},T('b','🏁 دي آخر مرحلة ليك'),T('small','لو نزّلتها قبل ما الجولة تخلص تكون خلصت المراحل كلها'));
+   if(g.cfg.order==='any')return el('div',{class:'nxt'},T('b','⏭️ المراحل اللي فاضلة بعد دي'),el('div',{class:'chips2'},rest.map(x=>el('span',{class:'chip2'},T('b','م'+x),T('small',phLabel(x))))));
+   const nx=rest[0];return el('div',{class:'nxt'},T('b',(myU.done?'🎉 ':'⏭️ ')+'المرحلة الجاية '+nx),T('div',phLabel(nx),'nl'),T('small',myU.done?'هتبدأ بيها في الجولة الجاية':'لو نزّلت مرحلتك قبل ما الجولة تخلص'))})(),
   g.cfg.order==='any'&&myTab.length===0&&play&&el('div',{class:'pick'},T('small','اختار مرحلتك:'),el('div',{class:'nums'},myU.rem.map(x=>B(String(x),()=>send({type:'pick',ph:x}),'sm'+(myU.cur===x?' gold':''))))));
  /* أزرار الحركة */
  let act=null;
