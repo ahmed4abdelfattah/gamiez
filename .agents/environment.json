@@ -1,0 +1,9 @@
+{
+  "install": "python3 --version && node --version && test -f index.html && python3 -m json.tool manifest.webmanifest >/dev/null",
+  "terminals": [
+    {
+      "name": "Dev Server",
+      "command": "python3 -m http.server 8000"
+    }
+  ]
+}
