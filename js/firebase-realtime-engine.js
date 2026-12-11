@@ -520,14 +520,17 @@
         clearInterval(this._heartbeatTimer);
         this._heartbeatTimer = null;
       }
+      var cancels = [];
       if (cancelDisconnect && this._presenceHandles.length) {
         for (var i = 0; i < this._presenceHandles.length; i++) {
           try {
-            this._presenceHandles[i].onDisconnect().cancel();
+            var p = this._presenceHandles[i].onDisconnect().cancel();
+            if (p && typeof p.then === 'function') cancels.push(p.catch(function () {}));
           } catch (e) {}
         }
       }
       this._presenceHandles = [];
+      return cancels.length ? Promise.all(cancels) : Promise.resolve();
     }
 
     _requestWakeLock() {
@@ -685,7 +688,7 @@
       var bundle = {};
       bundle['timer'] = timerPayload;
       bundle['players/' + sid] = playerRecord;
-      bundle['publicState'] = Helpers.stripUndefined(opts.initialPublicState || { ready: true });
+      bundle['publicState'] = Helpers.encodeRtdbState(opts.initialPublicState || { ready: true });
       if (opts.initialHostState !== undefined) {
         bundle['hostState'] = {
           version: 1,
@@ -818,21 +821,22 @@
       var listeners = [];
       var db = this._db;
 
-      function attach(subPath, cb) {
+      function attach(subPath, cb, decodeState) {
         if (typeof cb !== 'function') return;
         var r = db.ref(base + '/' + subPath);
         var wrapped = function (snap) {
-          cb(snap ? snap.val() : null, snap);
+          var val = snap ? snap.val() : null;
+          cb(decodeState ? Helpers.decodeRtdbState(val) : val, snap);
         };
         r.on('value', wrapped);
         listeners.push({ ref: r, event: 'value', fn: wrapped });
       }
 
-      attach('meta', handlers.onMeta);
-      attach('timer', handlers.onTimer);
-      attach('players', handlers.onPlayers);
-      attach('publicState', handlers.onPublicState);
-      attach('privateState/' + sid, handlers.onPrivateState);
+      attach('meta', handlers.onMeta, false);
+      attach('timer', handlers.onTimer, false);
+      attach('players', handlers.onPlayers, false);
+      attach('publicState', handlers.onPublicState, true);
+      attach('privateState/' + sid, handlers.onPrivateState, true);
 
       return {
         unsubscribe: function () {
@@ -948,7 +952,7 @@
       }
 
       if (bundle.publicState !== undefined) {
-        updates['publicState'] = Helpers.stripUndefined(bundle.publicState);
+        updates['publicState'] = Helpers.encodeRtdbState(bundle.publicState);
       }
 
       if (bundle.privateStates && typeof bundle.privateStates === 'object') {
@@ -956,7 +960,7 @@
           updates['privateState/' + pid] =
             bundle.privateStates[pid] === null
               ? null
-              : Helpers.stripUndefined(bundle.privateStates[pid]);
+              : Helpers.encodeRtdbState(bundle.privateStates[pid]);
         });
       }
 
@@ -1117,7 +1121,7 @@
       opts = opts || {};
       var sid = mySid || this._mySid;
       var code = roomCode || this._activeRoomCode;
-      this._clearPresenceHandles(true);
+      await this._clearPresenceHandles(true);
       this.clearSession(opts.gameType || this._gameType);
       this._clearPersistedQueue(code);
       this._activeRoomCode = null;

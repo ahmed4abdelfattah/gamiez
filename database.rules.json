@@ -49,6 +49,7 @@
           }
         },
         "actions": {
+          ".read": "auth != null && root.child('rooms').child($roomCode).child('meta').child('hostSessionId').val() === auth.uid",
           ".indexOn": ["timestamp"],
           "$actionId": {
             ".read": "auth != null && (root.child('rooms').child($roomCode).child('meta').child('hostSessionId').val() === auth.uid || data.child('playerSessionId').val() === auth.uid)",

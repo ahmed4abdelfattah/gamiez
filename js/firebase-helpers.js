@@ -51,6 +51,52 @@
     return out;
   }
 
+  function sanitizeRtdbTree(value) {
+    if (value === null || value === undefined || typeof value !== 'object') {
+      return value;
+    }
+    if (value['.sv'] === 'timestamp') {
+      return { '.sv': 'timestamp' };
+    }
+    if (Array.isArray(value)) {
+      return value.map(function (item) {
+        return sanitizeRtdbTree(item);
+      });
+    }
+    var out = {};
+    var keys = Object.keys(value);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (!k) continue;
+      var safeKey = k.replace(/[.#$\[\]\/]/g, '_');
+      if (!safeKey) continue;
+      out[safeKey] = sanitizeRtdbTree(value[k]);
+    }
+    return out;
+  }
+
+  function encodeRtdbState(obj) {
+    var clean = stripUndefined(obj);
+    if (clean === null || typeof clean !== 'object' || Array.isArray(clean)) {
+      return clean;
+    }
+    if (Object.prototype.hasOwnProperty.call(clean, '_gzJson')) {
+      delete clean._gzJson;
+    }
+    return Object.assign({}, sanitizeRtdbTree(clean), { _gzJson: JSON.stringify(clean) });
+  }
+
+  function decodeRtdbState(raw) {
+    if (raw && typeof raw === 'object' && typeof raw._gzJson === 'string') {
+      try {
+        return JSON.parse(raw._gzJson);
+      } catch (e) {
+        return raw;
+      }
+    }
+    return raw;
+  }
+
   function sanitizeRoomCode(raw) {
     return String(raw || '')
       .toUpperCase()
@@ -145,7 +191,10 @@
     var sid = sanitizeSegment(opts.playerSessionId || 'anon', 36);
     var scope = opts.dedupeScope || 'phase';
     if (scope === 'step') {
-      var step = Math.max(0, parseInt(opts.step, 10) || 0);
+      var stepStr = opts.step !== undefined && opts.step !== null ? String(opts.step) : '0';
+      var step = /^\d+$/.test(stepStr)
+        ? String(Math.max(0, parseInt(stepStr, 10) || 0))
+        : sanitizeSegment(stepStr, 24);
       return 'r' + round + '_' + phase + '_s' + step + '_' + type + '_' + sid;
     }
     if (scope === 'unique') {
@@ -352,6 +401,9 @@
   return {
     esc: esc,
     stripUndefined: stripUndefined,
+    sanitizeRtdbTree: sanitizeRtdbTree,
+    encodeRtdbState: encodeRtdbState,
+    decodeRtdbState: decodeRtdbState,
     sanitizeRoomCode: sanitizeRoomCode,
     generateRoomCode: generateRoomCode,
     sanitizeSegment: sanitizeSegment,

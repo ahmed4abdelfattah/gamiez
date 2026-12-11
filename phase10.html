@@ -467,8 +467,18 @@
         let gView = null;
         if (pub.g) {
           const pg = pub.g;
-          const seat = priv.seat !== undefined ? priv.seat : pg.players.findIndex(p => p.u === snap.sid);
-          gView = { ...pg, seat, hand: Array.isArray(priv.hand) ? priv.hand : [], players: pg.players.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true })) };
+          const pgPlayers = Array.isArray(pg.players) ? pg.players : [];
+          const seat = typeof priv.seat === 'number' && priv.seat >= 0 ? priv.seat : pgPlayers.findIndex(p => p.u === snap.sid);
+          gView = {
+            ...pg,
+            tab: Array.isArray(pg.tab) ? pg.tab : [],
+            discard: Array.isArray(pg.discard) ? pg.discard : [],
+            log: Array.isArray(pg.log) ? pg.log : [],
+            units: Array.isArray(pg.units) ? pg.units : [],
+            seat,
+            hand: Array.isArray(priv.hand) ? priv.hand : [],
+            players: pgPlayers.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
+          };
         }
         const v = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { ...DEFSET }, members, g: gView };
         const key = JSON.stringify(v);
@@ -589,7 +599,7 @@
 
     const hk = c => sortMode === 'c' ? COLS.indexOf(col(c)) * 100 + num(c) : isNat(c) ? num(c) * 10 + COLS.indexOf(col(c)) : isW(c) ? 200 : 300;
     const sortHand = h => h.slice().sort((a, b) => (isNat(a) ? 0 : 1) - (isNat(b) ? 0 : 1) || hk(a) - hk(b) || (a < b ? -1 : 1));
-    const tabOf = (g, k) => g.tab.filter(x => x.uk === k);
+    const tabOf = (g, k) => (Array.isArray(g && g.tab) ? g.tab : []).filter(x => x.uk === k);
 
     function render() {
       const v = V; if (!v) return;

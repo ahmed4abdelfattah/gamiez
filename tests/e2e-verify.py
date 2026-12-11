@@ -527,6 +527,188 @@ def scenario_dual_mode_huroof_shefra(browser):
             c.close()
 
 
+def _create_join_2(browser, url, name_ph, room_ph, create_txt, join_txt, n1='أحمد', n2='سارة'):
+    c1, p1, e1 = make_client(browser, 390, 844)
+    c2, p2, e2 = make_client(browser, 390, 844)
+    p1.goto(f'{APP_BASE}/{url}', wait_until='domcontentloaded')
+    p1.wait_for_selector(f'input[placeholder="{name_ph}"]')
+    p1.fill(f'input[placeholder="{name_ph}"]', n1)
+    p1.click(f'button:has-text("{create_txt}")')
+    p1.wait_for_selector('.code')
+    code = ''.join(ch for ch in p1.locator('.code').inner_text() if ch.isalnum())[:6]
+    assert len(code) >= 4, f'{url}: invalid code {code!r}'
+
+    p2.goto(f'{APP_BASE}/{url}', wait_until='domcontentloaded')
+    p2.wait_for_selector(f'input[placeholder="{name_ph}"]')
+    p2.fill(f'input[placeholder="{name_ph}"]', n2)
+    p2.fill(f'input[placeholder="{room_ph}"]', code)
+    p2.click(f'button:has-text("{join_txt}")')
+    p2.wait_for_selector('.code')
+    return code, [(c1, p1, e1), (c2, p2, e2)]
+
+
+def scenario_all_games_start_and_play(browser):
+    print('=== 8. Scenario: Real-RTDB Multi-Client Start & Play (phase10 + 7 games = 13/13 full E2E coverage) ===')
+
+    # 8a. phase10.html full Host + Guest start, draw & discard turn handoff
+    reset_mock_db()
+    code, clients = _create_join_2(browser, 'phase10.html', 'اسمك', 'كود القعدة', 'اعمل طاولة جديدة', 'خش الطاولة')
+    [(c1, p1, e1), (c2, p2, e2)] = clients
+    try:
+        wait_until(lambda: p1.locator('button:has-text("ابدأ اللعبة"):not([disabled])').count() > 0, msg='phase10 start disabled')
+        p1.click('button:has-text("ابدأ اللعبة")')
+        for p, who in [(p1, 'host'), (p2, 'guest')]:
+            wait_until(lambda p=p: p.locator('.plrow').is_visible() and p.locator('.hand .pc').count() == 10, msg=f'phase10 {who} stuck in lobby or missing hand')
+        assert p1.locator('#tmr').is_visible() and p2.locator('.code').count() == 0, 'phase10 guest did not exit lobby cleanly'
+
+        # Host draws, picks a non-Skip card, discards -> Guest gets turn and draws
+        wait_until(lambda: 'دورك! اسحب كارت' in p1.locator('body').inner_text(), msg='phase10 host turn missing')
+        p1.click('button:has-text("اسحب من الكومة")')
+        wait_until(lambda: p1.locator('.hand .pc').count() == 11, msg='phase10 host draw failed')
+        p1.locator('.hand .pc:not(.s)').first.click()
+        wait_until(lambda: p1.locator('button:has-text("ارمي"):not([disabled])').count() > 0, msg='phase10 discard btn disabled')
+        p1.click('button:has-text("ارمي")')
+
+        wait_until(lambda: 'دورك! اسحب كارت' in p2.locator('body').inner_text(), msg='phase10 turn did not pass to guest')
+        p2.click('button:has-text("اسحب من الكومة")')
+        wait_until(lambda: p2.locator('.hand .pc').count() == 11, msg='phase10 guest draw failed')
+        assert not (e1 + e2), f'phase10 errors: {e1 + e2}'
+        print('  OK phase10 host+guest start, draw & discard handoff verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+    # 8b. eqlib7.html
+    reset_mock_db()
+    _, clients = _create_join_2(browser, 'eqlib7.html', 'اسمك', 'كود القعدة', 'اعمل قعدة جديدة', 'خش القعدة')
+    [(c1, p1, e1), (c2, p2, e2)] = clients
+    try:
+        wait_until(lambda: p1.locator('button:has-text("يلا نبدأ"):not([disabled])').count() > 0, msg='eqlib7 start disabled')
+        p1.click('button:has-text("يلا نبدأ")')
+        for p, who in [(p1, 'host'), (p2, 'guest')]:
+            wait_until(lambda p=p: p.locator('.seat').count() == 2 and p.locator('.deck').is_visible(), msg=f'eqlib7 {who} failed to enter play')
+        assert not (e1 + e2), f'eqlib7 errors: {e1 + e2}'
+        print('  OK eqlib7 host+guest entry verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+    # 8c. liarsbar.html
+    reset_mock_db()
+    _, clients = _create_join_2(browser, 'liarsbar.html', 'اسمك', 'كود القعدة', 'اعمل ترابيزة جديدة', 'خش الترابيزة')
+    [(c1, p1, e1), (c2, p2, e2)] = clients
+    try:
+        wait_until(lambda: p1.locator('button:has-text("ابدأ اللعبة"):not([disabled])').count() > 0, msg='liarsbar start disabled')
+        p1.click('button:has-text("ابدأ اللعبة")')
+        for p, who in [(p1, 'host'), (p2, 'guest')]:
+            wait_until(lambda p=p: p.locator('.code').count() == 0 and 'جولة 1' in p.locator('body').inner_text(), msg=f'liarsbar {who} failed to enter play')
+        assert not (e1 + e2), f'liarsbar errors: {e1 + e2}'
+        print('  OK liarsbar host+guest entry verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+    # 8d. khalia.html (Host + 2 team players)
+    reset_mock_db()
+    k_clients = [make_client(browser, 390, 844) for _ in range(3)]
+    [(kc1, kp1, ke1), (kc2, kp2, ke2), (kc3, kp3, ke3)] = k_clients
+    try:
+        kp1.goto(f'{APP_BASE}/khalia.html', wait_until='domcontentloaded')
+        kp1.click('button:has-text("أنا المقدّم")')
+        kp1.wait_for_selector('.code')
+        kcode = ''.join(ch for ch in kp1.locator('.code').inner_text() if ch.isalnum())[:6]
+        for kp, nm in [(kp2, 'سارة'), (kp3, 'عمر')]:
+            kp.goto(f'{APP_BASE}/khalia.html', wait_until='domcontentloaded')
+            kp.fill('input[placeholder="اسمك (للاعبين)"]', nm)
+            kp.fill('input[placeholder="كود القعدة"]', kcode)
+            kp.click('button:has-text("خش كلاعب")')
+            kp.wait_for_selector('.code')
+        wait_until(lambda: kp1.locator('button:has-text("يلا نبدأ"):not([disabled])').count() > 0, msg='khalia start disabled')
+        kp1.click('button:has-text("يلا نبدأ")')
+        for kp, who in [(kp1, 'host'), (kp2, 'p2'), (kp3, 'p3')]:
+            wait_until(lambda kp=kp: kp.locator('svg.board').is_visible(), msg=f'khalia {who} missing SVG board')
+        assert not (ke1 + ke2 + ke3), f'khalia errors: {ke1 + ke2 + ke3}'
+        print('  OK khalia host+guests entry verified')
+    finally:
+        for c, _, _ in k_clients:
+            c.close()
+
+    # 8e. kelma.html
+    reset_mock_db()
+    _, clients = _create_join_2(browser, 'kelma.html', 'اسمك', 'كود القعدة', 'افتح قعدة جديدة', 'خش على القعدة')
+    [(c1, p1, e1), (c2, p2, e2)] = clients
+    try:
+        wait_until(lambda: p1.locator('button:has-text("يلا نلعب"):not([disabled])').count() > 0, msg='kelma start disabled')
+        p1.click('button:has-text("يلا نلعب")')
+        for p, who in [(p1, 'host'), (p2, 'guest')]:
+            wait_until(lambda p=p: p.locator('.table .tile').count() >= 3 and p.locator('#timer').is_visible(), msg=f'kelma {who} failed to enter play')
+        assert not (e1 + e2), f'kelma errors: {e1 + e2}'
+        print('  OK kelma host+guest entry verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+    # 8f. aila.html
+    reset_mock_db()
+    _, clients = _create_join_2(browser, 'aila.html', 'اسمك', 'كود القعدة', 'اعمل قعدة جديدة', 'خش القعدة')
+    [(c1, p1, e1), (c2, p2, e2)] = clients
+    try:
+        p1.locator('button:has-text("انضم")').first.click()
+        p2.locator('button:has-text("انضم")').nth(1).click()
+        wait_until(lambda: p1.locator('button:has-text("يلا نبدأ"):not([disabled])').count() > 0, msg='aila start disabled')
+        p1.click('button:has-text("يلا نبدأ")')
+        for p, who in [(p1, 'host'), (p2, 'guest')]:
+            wait_until(lambda p=p: p.locator('.scores').is_visible(), msg=f'aila {who} failed to enter play')
+        assert not (e1 + e2), f'aila errors: {e1 + e2}'
+        print('  OK aila host+guest entry verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+    # 8g. dmaghna-wahda.html
+    reset_mock_db()
+    _, clients = _create_join_2(browser, 'dmaghna-wahda.html', 'اسمك', 'كود القعدة', 'افتح قعدة جديدة', 'خش على القعدة')
+    [(c1, p1, e1), (c2, p2, e2)] = clients
+    try:
+        p2.click('button:has-text("غيّر فريقي")')
+        wait_until(lambda: p1.locator('button:has-text("يلا بينا"):not([disabled])').count() > 0, msg='dmaghna-wahda start disabled')
+        p1.click('button:has-text("يلا بينا")')
+        for p, who in [(p1, 'host'), (p2, 'guest')]:
+            wait_until(lambda p=p: p.locator('svg.dw-dial-svg').is_visible(), msg=f'dmaghna-wahda {who} failed to enter play')
+        assert not (e1 + e2), f'dmaghna-wahda errors: {e1 + e2}'
+        print('  OK dmaghna-wahda host+guest entry verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+    # 8h. muamara.html (5 players)
+    reset_mock_db()
+    m_clients = [make_client(browser, 390, 844) for _ in range(5)]
+    try:
+        mc1, mp1, me1 = m_clients[0]
+        mp1.goto(f'{APP_BASE}/muamara.html', wait_until='domcontentloaded')
+        mp1.fill('input[placeholder="اسمك"]', 'أحمد')
+        mp1.click('button:has-text("إنشاء غرفة جديدة")')
+        mp1.wait_for_selector('.code')
+        mcode = ''.join(ch for ch in mp1.locator('.code').inner_text() if ch.isalnum())[:6]
+        for idx, (_, mp, _) in enumerate(m_clients[1:], start=2):
+            mp.goto(f'{APP_BASE}/muamara.html', wait_until='domcontentloaded')
+            mp.fill('input[placeholder="اسمك"]', f'لاعب{idx}')
+            mp.fill('input[placeholder="كود الغرفة"]', mcode)
+            mp.click('button:has-text("دخول الغرفة")')
+            mp.wait_for_selector('.code')
+        wait_until(lambda: mp1.locator('button:has-text("ابدأ!"):not([disabled])').count() > 0, msg='muamara start disabled')
+        mp1.click('button:has-text("ابدأ!")')
+        for idx, (_, mp, _) in enumerate(m_clients):
+            wait_until(lambda mp=mp: mp.locator('.code').count() == 0 and len(mp.locator('body').inner_text().strip()) > 20, msg=f'muamara client {idx} failed to enter play')
+        all_m_errs = [e for _, _, es in m_clients for e in es]
+        assert not all_m_errs, f'muamara errors: {all_m_errs}'
+        print('  OK muamara 5-player entry verified')
+    finally:
+        for c, _, _ in m_clients:
+            c.close()
+
+
 def main():
     mock_proc = subprocess.Popen(
         ['node', str(ROOT / 'tests' / 'mock-rtdb-server.mjs')],
@@ -548,6 +730,7 @@ def main():
                 scenario_host_failover(browser)
                 scenario_clock_skew_sync(browser)
                 scenario_dual_mode_huroof_shefra(browser)
+                scenario_all_games_start_and_play(browser)
             finally:
                 browser.close()
         print('\nALL E2E VERIFICATIONS PASSED (0 failures)!')

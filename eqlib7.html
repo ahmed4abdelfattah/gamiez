@@ -363,11 +363,16 @@
         let gView = null;
         if (pub.g) {
           const pg = pub.g;
-          const seatIdx = priv.seat !== undefined ? priv.seat : pg.players.findIndex(p => p.u === snap.sid);
+          const pgPlayers = Array.isArray(pg.players) ? pg.players : [];
+          const seatIdx = typeof priv.seat === 'number' && priv.seat >= 0 ? priv.seat : pgPlayers.findIndex(p => p.u === snap.sid);
           gView = {
             ...pg,
             seat: seatIdx,
-            players: pg.players.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
+            players: pgPlayers.map(p => ({
+              ...p,
+              line: Array.isArray(p.line) ? p.line : [],
+              on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true
+            }))
           };
         }
         const v = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { target: 200 }, members, g: gView };

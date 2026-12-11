@@ -650,7 +650,15 @@
         const priv = snap.privateState || {};
         const rPlayers = snap.players || {};
         const members = (pub.members || []).map(m => ({ ...m, me: m.id === snap.sid, on: rPlayers[m.id] ? rPlayers[m.id].isConnected !== false : true }));
-        OV = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { start: 'rand', timer: 0 }, members, myTeam: priv.team || 'R', myRole: priv.role || 'op', secretKey: priv.key || null, g: pub.g || null };
+        const rawG = pub.g || null;
+        const normG = rawG ? {
+          ...rawG,
+          words: Array.isArray(rawG.words) ? rawG.words : [],
+          revealed: Array.isArray(rawG.revealed) ? rawG.revealed : Array(25).fill(false),
+          revealedColors: Array.isArray(rawG.revealedColors) ? rawG.revealedColors : Array(25).fill(null),
+          log: Array.isArray(rawG.log) ? rawG.log : []
+        } : null;
+        OV = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { start: 'rand', timer: 0 }, members, myTeam: priv.team || 'R', myRole: priv.role || 'op', secretKey: priv.key || null, g: normG };
         olRender();
       },
 

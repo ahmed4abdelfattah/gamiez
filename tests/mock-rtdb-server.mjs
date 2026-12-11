@@ -27,13 +27,39 @@ function resolveServerValues(val, now) {
   if (val === null || val === undefined) return null;
   if (typeof val !== 'object') return val;
   if (val['.sv'] === 'timestamp') return now;
-  if (Array.isArray(val)) return val.map((x) => resolveServerValues(x, now));
+  if (Array.isArray(val)) {
+    const resolvedItems = val.map((x) => resolveServerValues(x, now));
+    let lastIdx = -1;
+    for (let i = 0; i < resolvedItems.length; i++) {
+      if (resolvedItems[i] !== null && resolvedItems[i] !== undefined) lastIdx = i;
+    }
+    if (lastIdx < 0) return null; // RTDB drops empty [] and all-null arrays
+    let hasHole = false;
+    for (let i = 0; i <= lastIdx; i++) {
+      if (resolvedItems[i] === null || resolvedItems[i] === undefined) {
+        hasHole = true;
+        break;
+      }
+    }
+    if (!hasHole) return resolvedItems.slice(0, lastIdx + 1);
+    // Real RTDB converts sparse arrays with null holes into object maps
+    const objOut = {};
+    for (let i = 0; i < resolvedItems.length; i++) {
+      if (resolvedItems[i] !== null && resolvedItems[i] !== undefined) {
+        objOut[String(i)] = resolvedItems[i];
+      }
+    }
+    return objOut;
+  }
   const out = {};
   for (const k of Object.keys(val)) {
+    if (!k || /[.#$\[\]\/]/.test(k)) {
+      throw new Error('INVALID_RTDB_KEY: ' + k);
+    }
     const child = resolveServerValues(val[k], now);
     if (child !== undefined && child !== null) out[k] = child;
   }
-  return out;
+  return Object.keys(out).length === 0 ? null : out;
 }
 
 function getAtPath(root, p) {

@@ -67,6 +67,24 @@ test('buildActionId produces deterministic idempotent keys per phase and step', 
     dedupeScope: 'step'
   });
   assert.equal(s1, 'r2_play_s7_discard_p_abc_1_2');
+
+  const sRandA = Helpers.buildActionId({
+    round: 1,
+    phase: 'play',
+    step: '1700000000000:abcd',
+    type: 'draw',
+    playerSessionId: 'u1',
+    dedupeScope: 'step'
+  });
+  const sRandB = Helpers.buildActionId({
+    round: 1,
+    phase: 'play',
+    step: '1700000000000:efgh',
+    type: 'draw',
+    playerSessionId: 'u1',
+    dedupeScope: 'step'
+  });
+  assert.notEqual(sRandA, sRandB);
 });
 
 test('ActionQueue deduplicates double-clicks, buffers offline actions, and retries with backoff', async () => {
@@ -133,6 +151,60 @@ test('esc prevents HTML/attribute XSS and stripUndefined removes undefined keys 
   assert.equal('b' in obj, false);
 });
 
+test('encodeRtdbState & decodeRtdbState preserve empty arrays, empty objects, nulls, sparse arrays, and special keys under real RTDB pruning', () => {
+  const original = {
+    g: {
+      tab: [],
+      log: [],
+      votes: {},
+      discard: ['r1a'],
+      sparse: [null, null, 'R'],
+      allNull: [null, null, null],
+      nested: { emptyMap: {}, maybeNull: null },
+      'k.with$dots/and[brackets]#': 42
+    }
+  };
+  const encoded = Helpers.encodeRtdbState(original);
+  // Ensure no invalid RTDB key chars exist anywhere on encoded wire keys
+  function checkKeys(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(checkKeys); return; }
+    for (const k of Object.keys(node)) {
+      assert.equal(/[.#$\[\]\/]/.test(k), false, `Forbidden RTDB key leaked: ${k}`);
+      checkKeys(node[k]);
+    }
+  }
+  checkKeys(encoded);
+
+  // Simulate real RTDB pruning stripping [], {}, null holes, and sparse arrays
+  function simulateRtdbPrune(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v !== 'object') return v;
+    if (Array.isArray(v)) {
+      const arr = v.map(simulateRtdbPrune);
+      let last = -1;
+      for (let i = 0; i < arr.length; i++) if (arr[i] !== null) last = i;
+      if (last < 0) return null;
+      let hole = false;
+      for (let i = 0; i <= last; i++) if (arr[i] === null) hole = true;
+      if (!hole) return arr.slice(0, last + 1);
+      const map = {};
+      arr.forEach((x, idx) => { if (x !== null) map[String(idx)] = x; });
+      return map;
+    }
+    const out = {};
+    for (const k of Object.keys(v)) {
+      const c = simulateRtdbPrune(v[k]);
+      if (c !== null && c !== undefined) out[k] = c;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
+  const pruned = simulateRtdbPrune(encoded);
+  const decoded = Helpers.decodeRtdbState(pruned);
+  assert.deepEqual(decoded, original);
+});
+
 test('database.rules.json is strict valid JSON with required privacy & authority rules', () => {
   const raw = fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8');
   const parsed = JSON.parse(raw);
@@ -148,5 +220,6 @@ test('database.rules.json is strict valid JSON with required privacy & authority
   assert.equal(room.privateState['.read'], false);
   assert.ok(room.privateState['$playerSessionId']['.read'].includes('auth.uid === $playerSessionId'));
   assert.ok(room.hostState['.read'].includes('hostSessionId'));
+  assert.ok(room.actions['.read'].includes('hostSessionId'));
   assert.ok(room.actions['$actionId']['.validate'].includes('playerSessionId'));
 });

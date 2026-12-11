@@ -233,7 +233,7 @@
         const priv = snap.privateState || {};
         const rPlayers = snap.players || {};
         const players = (pub.players || []).map(p => ({ ...p, on: rPlayers[p.id] ? rPlayers[p.id].isConnected !== false : true }));
-        const c = pub.cur ? { ...pub.cur, q: snap.isHost ? (priv.qHost || pub.cur.q) : pub.cur.q, a: snap.isHost ? priv.aHost : null } : null;
+        const c = pub.cur ? { ...pub.cur, out: Array.isArray(pub.cur.out) ? pub.cur.out : [], q: snap.isHost ? (priv.qHost || pub.cur.q) : pub.cur.q, a: snap.isHost ? priv.aHost : null } : null;
         const v = {
           you: snap.sid, isHost: snap.isHost, phase: pub.phase || 'lobby', title: pub.title || 'خلية الحروف',
           size: Number(pub.size || 5), rounds: Number(pub.rounds || 2), auto: pub.auto !== false,

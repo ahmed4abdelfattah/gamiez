@@ -31,13 +31,25 @@ function createMemoryRtdbAdapter() {
     if (val === null || val === undefined) return null;
     if (typeof val !== 'object') return val;
     if (val['.sv'] === 'timestamp') return now;
-    if (Array.isArray(val)) return val.map((x) => resolveSv(x, now));
+    if (Array.isArray(val)) {
+      const items = val.map((x) => resolveSv(x, now));
+      let last = -1;
+      for (let i = 0; i < items.length; i++) if (items[i] !== null && items[i] !== undefined) last = i;
+      if (last < 0) return null;
+      let hole = false;
+      for (let i = 0; i <= last; i++) if (items[i] === null || items[i] === undefined) { hole = true; break; }
+      if (!hole) return items.slice(0, last + 1);
+      const map = {};
+      for (let i = 0; i < items.length; i++) if (items[i] !== null && items[i] !== undefined) map[String(i)] = items[i];
+      return map;
+    }
     const o = {};
     for (const k of Object.keys(val)) {
+      if (!k || /[.#$\[\]\/]/.test(k)) throw new Error('INVALID_RTDB_KEY: ' + k);
       const c = resolveSv(val[k], now);
       if (c !== null && c !== undefined) o[k] = c;
     }
-    return o;
+    return Object.keys(o).length ? o : null;
   };
   const getAt = (p) => {
     let cur = db;
@@ -156,45 +168,62 @@ function createMemoryRtdbAdapter() {
       infoConnListeners.forEach((fn) => fn(snap('connected', ok)));
       notifyAll();
     },
+    getDisconnectOpsCount() { return disconnectOps.length; },
     failNextWrites(n) { forceWriteFailOnce = n; },
     getDb: () => db
   };
 }
 
-test('FirebaseRealtimeEngine persists session, computes server timers, and rejoins without resetting player score', async () => {
+test('FirebaseRealtimeEngine persists session, computes server timers, preserves empty arrays/objects through RTDB pruning, and cancels onDisconnect on leaveRoom', async () => {
   const mem = createMemoryRtdbAdapter();
   const storage = createInMemoryStorage();
   const eng = new FirebaseRealtimeEngine({
-    gameType: 'village',
+    gameType: 'phase10',
     storage,
     testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
   });
 
-  await eng.init('village');
+  await eng.init('phase10');
   mem.setSkew(30000); // Server is +30s relative to local clock
   const est = eng.getEstimatedServerNowMs();
   assert.ok(Math.abs(est - (Date.now() + 30000)) < 100);
 
-  const created = await eng.createRoom({ gameType: 'village', hostName: 'Host', roomCode: '4242' });
+  const created = await eng.createRoom({ gameType: 'phase10', hostName: 'Host', roomCode: '4242' });
   assert.equal(created.roomCode, '4242');
   assert.equal(eng.roomCode, '4242');
   assert.ok(eng.sessionId.length >= 4);
 
   // Set phase timer using server clock & verify dynamic remaining computation
-  const timer = await eng.setPhaseTimer('4242', { phaseId: 'night', durationMs: 45000, status: 'running' });
-  assert.equal(timer.phaseId, 'night');
+  const timer = await eng.setPhaseTimer('4242', { phaseId: 'play', durationMs: 45000, status: 'running' });
+  assert.equal(timer.phaseId, 'play');
   assert.equal(timer.durationMs, 45000);
   const rem = eng.computeRemainingTimer(timer);
   assert.ok(rem.remainingMs >= 44500 && rem.remainingMs <= 45000);
   assert.equal(rem.remainingSec, 45);
   assert.equal(rem.expired, false);
 
-  // Award player points before simulating disconnect & reload
-  await eng.commitHostBundle('4242', {
-    metaPatch: { phase: 'NIGHT', round: 1 },
-    playersPatch: { [eng.sessionId]: { score: 25, status: 'alive' } },
-    privateStates: { [eng.sessionId]: { role: 'seer' } }
+  let receivedPub = null;
+  let receivedPriv = null;
+  const sub = eng.subscribeRoom('4242', eng.sessionId, {
+    onPublicState(v) { receivedPub = v; },
+    onPrivateState(v) { receivedPriv = v; }
   });
+
+  // Commit empty arrays/objects/sparse null arrays + award player points before simulating disconnect & reload
+  await eng.commitHostBundle('4242', {
+    metaPatch: { phase: 'play', round: 1 },
+    playersPatch: { [eng.sessionId]: { score: 25, status: 'alive' } },
+    publicState: { g: { tab: [], log: [], owner: [null, null, 0], votes: {} } },
+    privateStates: { [eng.sessionId]: { role: 'seer', emptyObj: {}, hand: [] } }
+  });
+
+  assert.deepEqual(receivedPub.g.tab, []);
+  assert.deepEqual(receivedPub.g.log, []);
+  assert.deepEqual(receivedPub.g.owner, [null, null, 0]);
+  assert.deepEqual(receivedPub.g.votes, {});
+  assert.deepEqual(receivedPriv.hand, []);
+  assert.deepEqual(receivedPriv.emptyObj, {});
+  sub.unsubscribe();
 
   // Abrupt disconnect fires onDisconnect -> isConnected=false, score & role preserved!
   mem.setConnected(false);
@@ -206,7 +235,7 @@ test('FirebaseRealtimeEngine persists session, computes server timers, and rejoi
   // Reconnect & rejoin with fresh engine instance sharing storage (simulating F5 reload)
   mem.setConnected(true);
   const engReloaded = new FirebaseRealtimeEngine({
-    gameType: 'village',
+    gameType: 'phase10',
     storage,
     testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
   });
@@ -217,6 +246,13 @@ test('FirebaseRealtimeEngine persists session, computes server timers, and rejoi
   assert.equal(engReloaded.sessionId, eng.sessionId);
   assert.equal(mem.getDb().rooms['4242'].players[eng.sessionId].isConnected, true);
   assert.equal(mem.getDb().rooms['4242'].players[eng.sessionId].score, 25);
+
+  // leaveRoom in lobby awaits onDisconnect().cancel() before removing node (no zombie node!)
+  await engReloaded.commitHostBundle('4242', { metaPatch: { phase: 'lobby', round: 0 } });
+  await engReloaded.leaveRoom('4242', engReloaded.sessionId, { gameType: 'phase10', removeIfLobby: true });
+  assert.equal(mem.getDisconnectOpsCount(), 0);
+  mem.setConnected(false);
+  assert.equal(Boolean(mem.getDb().rooms['4242'].players && mem.getDb().rooms['4242'].players[eng.sessionId]), false);
 
   eng.destroy();
   engReloaded.destroy();

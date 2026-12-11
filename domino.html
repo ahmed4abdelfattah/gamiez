@@ -456,12 +456,15 @@
         let gView = null;
         if (pub.g) {
           const pg = pub.g;
-          const seat = priv.seat !== undefined ? priv.seat : pg.players.findIndex(p => p.u === snap.sid);
+          const pgPlayers = Array.isArray(pg.players) ? pg.players : [];
+          const seat = typeof priv.seat === 'number' && priv.seat >= 0 ? priv.seat : pgPlayers.findIndex(p => p.u === snap.sid);
           gView = {
             ...pg,
+            board: Array.isArray(pg.board) ? pg.board : [],
+            log: Array.isArray(pg.log) ? pg.log : [],
             seat,
             hand: Array.isArray(priv.hand) ? priv.hand : [],
-            players: pg.players.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
+            players: pgPlayers.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
           };
         }
 

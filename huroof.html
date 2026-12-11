@@ -699,7 +699,9 @@
         const pub = snap.publicState || {};
         const rPlayers = snap.players || {};
         const members = (pub.members || []).map(m => ({ ...m, me: m.id === snap.sid, on: rPlayers[m.id] ? rPlayers[m.id].isConnected !== false : true }));
-        OV = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { rounds: 3, secs: 7, cats: CATS }, members, g: pub.g || null };
+        const rawG = pub.g || null;
+        const normG = rawG ? { ...rawG, used: rawG.used || {}, players: Array.isArray(rawG.players) ? rawG.players : [], alive: Array.isArray(rawG.alive) ? rawG.alive : [], pts: Array.isArray(rawG.pts) ? rawG.pts : [] } : null;
+        OV = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { rounds: 3, secs: 7, cats: CATS }, members, g: normG };
         const key = JSON.stringify(OV);
         if (key === olLastKey) return;
         olLastKey = key;

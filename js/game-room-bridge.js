@@ -99,19 +99,23 @@
         if (state.closing || !state.roomCode) return;
         if (!state.roomMeta || !state.publicState) return;
         if (typeof adapter.onSnapshot === 'function') {
-          adapter.onSnapshot(
-            {
-              roomCode: state.roomCode,
-              sid: state.sid,
-              isHost: state.isHost,
-              meta: state.roomMeta,
-              timer: state.roomTimer,
-              players: state.roomPlayers || {},
-              publicState: state.publicState,
-              privateState: state.privateState || {}
-            },
-            ctxObj()
-          );
+          try {
+            adapter.onSnapshot(
+              {
+                roomCode: state.roomCode,
+                sid: state.sid,
+                isHost: state.isHost,
+                meta: state.roomMeta,
+                timer: state.roomTimer,
+                players: state.roomPlayers || {},
+                publicState: state.publicState,
+                privateState: state.privateState || {}
+              },
+              ctxObj()
+            );
+          } catch (err) {
+            console.error('[GamiezRoomBridge] onSnapshot error:', err);
+          }
         }
       });
     }
@@ -180,12 +184,12 @@
             if (cleanPatch.score !== undefined) {
               cleanPatch.score = Math.max(0, Number(cleanPatch.score) || 0);
             }
-            if (!prevPlayers[pid]) {
+            if (!prevPlayers[pid] || !prevPlayers[pid].name) {
               cleanPatch = Object.assign(
                 {
                   name: String(cleanPatch.name || 'لاعب').trim().slice(0, 30) || 'لاعب',
                   isHost: Boolean(cleanPatch.isHost),
-                  isConnected: pid === state.sid,
+                  isConnected: true,
                   lastSeen: FB.serverTimestamp(),
                   score: 0,
                   status: 'ready',
@@ -225,15 +229,20 @@
       var hostStateToSave =
         typeof adapter.serializeState === 'function' ? adapter.serializeState(state.S) : state.S;
 
-      await FB.RoomRepo.commitHostBundle(state.roomCode, {
-        metaPatch: bundle.metaPatch,
-        timer: bundle.timer,
-        playersPatch: normalizedPlayersPatch,
-        publicState: bundle.publicState,
-        privateStates: bundle.privateStates,
-        hostState: hostStateToSave,
-        clearActionIds: clearIds
-      });
+      try {
+        await FB.RoomRepo.commitHostBundle(state.roomCode, {
+          metaPatch: bundle.metaPatch,
+          timer: bundle.timer,
+          playersPatch: normalizedPlayersPatch,
+          publicState: bundle.publicState,
+          privateStates: bundle.privateStates,
+          hostState: hostStateToSave,
+          clearActionIds: clearIds
+        });
+      } catch (err) {
+        console.error('[GamiezRoomBridge] commitHostBundle failed:', err);
+        FB.UI.toast('تعذّرت مزامنة حالة الغرفة — جاري إعادة المحاولة', 'warn');
+      }
     }
 
     function startHostLoops() {
