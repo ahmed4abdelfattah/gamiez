@@ -1,0 +1,502 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+INJECT_JS = (ROOT / 'tests' / 'inject-mock-rtdb.js').read_text(encoding='utf-8')
+SCREENSHOT_DIR = Path('/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/8418bccb-3fc5-4368-8915-67242776f43a/scratch/screenshots')
+SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
+
+APP_BASE = 'http://127.0.0.1:8000'
+MOCK_BASE = 'http://127.0.0.1:8787'
+
+ALL_PAGES = [
+    'index.html', 'village.html', 'atrash.html', 'muamara.html', 'aila.html',
+    'khalia.html', 'dmaghna-wahda.html', 'domino.html', 'eqlib7.html',
+    'phase10.html', 'liarsbar.html', 'kelma.html', 'huroof.html', 'shefra.html'
+]
+
+
+def http_json(method, url, body=None):
+    data = None if body is None else json.dumps(body).encode('utf-8')
+    headers = {'Content-Type': 'application/json'} if data else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=5) as resp:
+        return json.loads(resp.read().decode('utf-8'))
+
+
+def reset_mock_db():
+    http_json('POST', f'{MOCK_BASE}/reset', {})
+
+
+def audit_mock_db():
+    return http_json('GET', f'{MOCK_BASE}/audit')
+
+
+def wait_until(cond_fn, timeout_s=10.0, msg='Condition timed out'):
+    deadline = time.time() + timeout_s
+    last_err = None
+    while time.time() < deadline:
+        try:
+            res = cond_fn()
+            if res:
+                return res
+        except Exception as e:
+            last_err = e
+        time.sleep(0.15)
+    if last_err:
+        raise AssertionError(f'{msg} (last error: {last_err})')
+    raise AssertionError(msg)
+
+
+def make_client(browser, width=390, height=844, clock_offset_ms=0, latency_ms=0):
+    ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='ar')
+    init_prefix = f'window.__MOCK_RTDB_INIT__ = {{ deviceClockSkewMs: {clock_offset_ms}, latencyMs: {latency_ms} }};\n'
+    ctx.add_init_script(init_prefix + INJECT_JS)
+
+    def handle_route(route):
+        url = route.request.url
+        if url.startswith(APP_BASE) or url.startswith(MOCK_BASE):
+            return route.continue_()
+        # Stub external CDNs cleanly (fonts, firebase CDN, three.js CDN) without console errors
+        if url.endswith('.css') or 'fonts.googleapis.com' in url:
+            return route.fulfill(status=200, content_type='text/css', body='')
+        if 'woff' in url or 'fonts.gstatic.com' in url:
+            return route.fulfill(status=200, content_type='font/woff2', body=b'')
+        return route.fulfill(status=200, content_type='application/javascript', body='')
+
+    ctx.route('https://**/*', handle_route)
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda err: errors.append(f'pageerror: {err}'))
+    page.on('console', lambda msg: errors.append(f'console.{msg.type}: {msg.text}') if msg.type == 'error' else None)
+
+    def on_req_failed(req):
+        if req.url.startswith(APP_BASE):
+            errors.append(f'requestfailed: {req.url} ({req.failure})')
+
+    page.on('requestfailed', on_req_failed)
+    return ctx, page, errors
+
+
+def check_responsive_sweep(browser):
+    print('=== 1. Responsive & Error Sweep across all 14 HTML files ===')
+    for fname in ALL_PAGES:
+        for label, vw, vh in [('mobile', 390, 844), ('desktop', 1280, 800)]:
+            ctx, page, errors = make_client(browser, width=vw, height=vh)
+            try:
+                resp = page.goto(f'{APP_BASE}/{fname}', wait_until='domcontentloaded', timeout=15000)
+                assert resp and resp.status == 200, f'{fname} HTTP {resp.status if resp else None}'
+                page.wait_for_timeout(450)
+                metrics = page.evaluate('() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })')
+                assert metrics['sw'] <= metrics['iw'] + 1, f'{fname} ({label}) horizontal overflow: scrollWidth={metrics["sw"]} > innerWidth={metrics["iw"]}'
+                assert not errors, f'{fname} ({label}) runtime errors: {errors}'
+                shot_name = fname.replace('.html', '') + f'_{label}.png'
+                page.screenshot(path=str(SCREENSHOT_DIR / shot_name), full_page=False)
+            finally:
+                ctx.close()
+        print(f'  OK {fname} (mobile + desktop)')
+
+
+def atrash_create_and_join_3(browser, off1=0, off2=0, off3=0, lat3=0):
+    c1, p1, e1 = make_client(browser, 390, 844, clock_offset_ms=off1)
+    c2, p2, e2 = make_client(browser, 390, 844, clock_offset_ms=off2)
+    c3, p3, e3 = make_client(browser, 390, 844, clock_offset_ms=off3, latency_ms=lat3)
+
+    p1.goto(f'{APP_BASE}/atrash.html', wait_until='domcontentloaded')
+    p1.wait_for_selector('input[placeholder="اسمك"]')
+    p1.fill('input[placeholder="اسمك"]', 'أحمد')
+    p1.click('button:has-text("افتح قعدة جديدة")')
+    p1.wait_for_selector('.code')
+    code = p1.locator('.code').inner_text().strip()
+    assert len(code) == 4, f'Unexpected atrash room code: {code}'
+
+    for p, nm in [(p2, 'سارة'), (p3, 'عمر')]:
+        p.goto(f'{APP_BASE}/atrash.html', wait_until='domcontentloaded')
+        p.wait_for_selector('input[placeholder="اسمك"]')
+        p.fill('input[placeholder="اسمك"]', nm)
+        p.fill('input[placeholder="كود القعدة"]', code)
+        p.click('button:has-text("خش على القعدة")')
+        p.wait_for_selector('.code')
+
+    wait_until(lambda: p1.locator('button:has-text("يلا نلعب"):not([disabled])').count() > 0, msg='Host start button did not enable')
+    return code, [(c1, p1, e1), (c2, p2, e2), (c3, p3, e3)]
+
+
+def scenario_offline_queue_recovery(browser):
+    print('=== 2. Scenario: Offline/Online Mid-Round & ActionQueue Recovery (atrash) ===')
+    reset_mock_db()
+    code, clients = atrash_create_and_join_3(browser)
+    [(c1, p1, e1), (c2, p2, e2), (c3, p3, e3)] = clients
+    try:
+        p1.click('button:has-text("يلا نلعب")')
+        for p in (p1, p2, p3):
+            p.wait_for_selector('#ans')
+
+        # Toggle Guest 2 offline cleanly through mock RTDB
+        p2.evaluate('window.__MOCK_RTDB__.setOffline(true)')
+        wait_until(lambda: p2.locator('.gz-net-banner').is_visible(), msg='Offline banner did not appear on p2')
+        assert p2.locator('#ans').is_visible(), 'Game screen wiped/reset while offline'
+
+        sid2 = p2.evaluate('window.__MOCK_RTDB__.getClientId()')
+        aud = audit_mock_db()
+        pl2 = aud['db']['rooms'][code]['players'][sid2]
+        assert pl2['isConnected'] is False, 'onDisconnect did not mark p2 disconnected'
+        assert pl2['name'] == 'سارة', 'Player record lost during disconnect'
+
+        # Submit answer while offline -> queued cleanly, not yet flushed to server actions
+        p2.fill('#ans', 'شاي')
+        p2.click('button:has-text("ابعت")')
+        p2.wait_for_timeout(250)
+        aud_offline = audit_mock_db()
+        actions_offline = aud_offline['db']['rooms'][code].get('actions') or {}
+        assert not any(a.get('playerSessionId') == sid2 for a in actions_offline.values()), 'Action flushed while offline!'
+
+        # Bring p2 back online -> ActionQueue flushes automatically and host applies answer
+        p2.evaluate('window.__MOCK_RTDB__.setOffline(false)')
+        wait_until(lambda: 'إجابتك: شاي' in p2.locator('body').inner_text(), msg='Queued offline answer did not flush and reconcile')
+        assert not (e1 + e2 + e3), f'Runtime errors: {e1 + e2 + e3}'
+        print('  OK offline banner + ActionQueue flush verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+
+def scenario_slow_double_click_idempotency(browser):
+    print('=== 3. Scenario: Slow Network (500ms) + Rapid Double-Click Idempotency (atrash) ===')
+    reset_mock_db()
+    code, clients = atrash_create_and_join_3(browser, lat3=500)
+    [(c1, p1, e1), (c2, p2, e2), (c3, p3, e3)] = clients
+    try:
+        p1.click('button:has-text("يلا نلعب")')
+        for p in (p1, p2, p3):
+            p.wait_for_selector('#ans')
+
+        sid3 = p3.evaluate('window.__MOCK_RTDB__.getClientId()')
+        # Rapidly trigger send twice while 500ms latency delays network
+        p3.evaluate('''() => {
+            const inp = document.getElementById('ans');
+            inp.value = 'قهوة';
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            const btns = Array.from(document.querySelectorAll('button')).filter(b => b.textContent.trim() === 'ابعت');
+            if (btns[0]) { btns[0].click(); btns[0].click(); }
+        }''')
+        wait_until(lambda: 'إجابتك: قهوة' in p3.locator('body').inner_text(), msg='Slow-network double-click answer not applied')
+        aud = audit_mock_db()
+        p3_writes = [w for w in aud['writeLog'] if w.get('clientId') == sid3 and '_answer_' in w.get('path', '')]
+        assert len(p3_writes) == 1, f'Expected 1 idempotent action write, got {len(p3_writes)}: {p3_writes}'
+        assert not (e1 + e2 + e3), f'Runtime errors: {e1 + e2 + e3}'
+        print('  OK double-click idempotency verified (1 RTDB write)')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+
+def scenario_reload_and_private_isolation(browser):
+    print('=== 4. Scenario: F5 Reload Rejoin & privateState Isolation (village + domino) ===')
+    reset_mock_db()
+    clients = [make_client(browser, 390, 844) for _ in range(4)]
+    try:
+        names = ['المدير', 'لاعب٢', 'لاعب٣', 'لاعب٤']
+        c1, p1, e1 = clients[0]
+        p1.goto(f'{APP_BASE}/village.html', wait_until='domcontentloaded')
+        p1.fill('#playerNameInput', names[0])
+        p1.click('button:has-text("+ إنشاء غرفة جديدة")')
+        p1.wait_for_selector('#displayRoomCode')
+        code = p1.locator('#displayRoomCode').inner_text().strip()
+        assert len(code) == 4, f'Unexpected village room code: {code}'
+
+        for (c, p, _), nm in zip(clients[1:], names[1:]):
+            p.goto(f'{APP_BASE}/village.html', wait_until='domcontentloaded')
+            p.fill('#playerNameInput', nm)
+            p.fill('#roomCodeInput', code)
+            p.click('button:has-text("انضمام")')
+            p.wait_for_selector('#displayRoomCode')
+
+        wait_until(lambda: p1.locator('#startGameBtn:not(.hidden)').count() > 0, msg='Village start btn hidden')
+        p1.click('#startGameBtn')
+        p2 = clients[1][1]
+        wait_until(lambda: p2.locator('#myRoleName').inner_text().strip() not in ('', '---'), timeout_s=8.0, msg='Village role not revealed on p2')
+        role_before = p2.locator('#myRoleName').inner_text().strip()
+        sid2_before = p2.evaluate('window.__MOCK_RTDB__.getClientId()')
+
+        # F5 reload Guest 2 mid-round
+        p2.reload(wait_until='domcontentloaded')
+        wait_until(lambda: p2.locator('#myRoleName').inner_text().strip() == role_before, timeout_s=8.0, msg='Role not restored after F5 reload')
+        sid2_after = p2.evaluate('window.__MOCK_RTDB__.getClientId()')
+        assert sid2_before == sid2_after, 'Session ID changed after reload!'
+
+        # Audit privateState reads and publicState leaks
+        aud = audit_mock_db()
+        pub_players = aud['db']['rooms'][code]['publicState']['players']
+        for pid, pobj in pub_players.items():
+            assert pobj.get('role', '') == '', f'Secret role leaked in publicState for {pid}: {pobj}'
+        p2_priv_reads = [r['path'] for r in aud['accessLog'] if r['clientId'] == sid2_before]
+        assert p2_priv_reads, 'Expected p2 privateState read logs'
+        assert all(p == f'rooms/{code}/privateState/{sid2_before}' for p in p2_priv_reads), f'Unauthorized privateState read: {p2_priv_reads}'
+
+        all_errs = [err for _, _, errs in clients for err in errs]
+        assert not all_errs, f'Village runtime errors: {all_errs}'
+        print(f'  OK village F5 reload (role={role_before}) + privateState isolation verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+    # Quick domino F5 hand isolation + reload check
+    reset_mock_db()
+    dclients = [make_client(browser, 390, 844) for _ in range(2)]
+    try:
+        _, dp1, de1 = dclients[0]
+        _, dp2, de2 = dclients[1]
+        dp1.goto(f'{APP_BASE}/domino.html', wait_until='domcontentloaded')
+        dp1.fill('input[placeholder="اسمك"]', 'دومينو١')
+        dp1.click('button:has-text("اعمل ساحة جديدة")')
+        dp1.wait_for_selector('.code')
+        dcode = ''.join(dp1.locator('.code span').all_inner_texts()).strip()
+
+        dp2.goto(f'{APP_BASE}/domino.html', wait_until='domcontentloaded')
+        dp2.fill('input[placeholder="اسمك"]', 'دومينو٢')
+        dp2.fill('input[placeholder="كود القعدة"]', dcode)
+        dp2.click('button:has-text("خش الساحة")')
+        wait_until(lambda: dp1.locator('button:has-text("ابدأ اللعبة"):not([disabled])').count() > 0, msg='Domino start not enabled')
+        dp1.click('button:has-text("ابدأ اللعبة")')
+        dp2.wait_for_selector('.hand .dt')
+        hand_before = dp2.locator('.hand .dt').count()
+        assert hand_before >= 1
+
+        dp2.reload(wait_until='domcontentloaded')
+        dp2.wait_for_selector('.hand .dt')
+        assert dp2.locator('.hand .dt').count() == hand_before, 'Domino hand changed across reload'
+        assert not (de1 + de2), f'Domino runtime errors: {de1 + de2}'
+        print('  OK domino F5 reload + hand recovery verified')
+    finally:
+        for c, _, _ in dclients:
+            c.close()
+
+
+def scenario_host_failover(browser):
+    print('=== 5. Scenario: Host Abrupt Disconnect & Atomic Failover (atrash) ===')
+    reset_mock_db()
+    code, clients = atrash_create_and_join_3(browser)
+    c4, p4, e4 = make_client(browser, 390, 844)
+    clients.append((c4, p4, e4))
+    [(c1, p1, e1), (c2, p2, e2), (c3, p3, e3), (c4, p4, e4)] = clients
+    try:
+        p4.goto(f'{APP_BASE}/atrash.html', wait_until='domcontentloaded')
+        p4.wait_for_selector('input[placeholder="اسمك"]')
+        p4.fill('input[placeholder="اسمك"]', 'ليلى')
+        p4.fill('input[placeholder="كود القعدة"]', code)
+        p4.click('button:has-text("خش على القعدة")')
+        p4.wait_for_selector('.code')
+
+        p1.click('button:has-text("يلا نلعب")')
+        for p in (p1, p2, p3, p4):
+            p.wait_for_selector('#ans')
+
+        old_host_sid = p1.evaluate('window.__MOCK_RTDB__.getClientId()')
+        sid2 = p2.evaluate('window.__MOCK_RTDB__.getClientId()')
+
+        # Abruptly close host tab & context -> SSE close fires onDisconnect on server
+        p1.close()
+        c1.close()
+
+        wait_until(
+            lambda: audit_mock_db()['db']['rooms'][code]['players'][old_host_sid]['isConnected'] is False,
+            timeout_s=5.0,
+            msg='Old host was not marked isConnected:false on abrupt close'
+        )
+        # Wait past graceMs (9000ms) + failover poll (2500ms) cleanly without mocking timestamps
+        wait_until(
+            lambda: audit_mock_db()['db']['rooms'][code]['meta']['hostSessionId'] == sid2,
+            timeout_s=18.0,
+            msg='Backup guest did not promote to host atomically'
+        )
+        # Verify backup guest renders host controls and can advance the round cleanly
+        wait_until(lambda: p2.locator('.gz-host-dock button:has-text("تخطّي الدور")').count() > 0, msg='New host dock not rendered on backup client')
+        p2.click('.gz-host-dock button:has-text("تخطّي الدور")')
+        wait_until(lambda: int(audit_mock_db()['db']['rooms'][code]['publicState']['roundSeq']) >= 2, msg='Promoted host failed to advance round')
+        assert not (e2 + e3 + e4), f'Runtime errors during failover: {e2 + e3 + e4}'
+        print(f'  OK atomic host failover ({old_host_sid} -> {sid2}) verified')
+    finally:
+        for c, _, _ in clients[1:]:
+            try:
+                c.close()
+            except Exception:
+                pass
+
+
+def scenario_clock_skew_sync(browser):
+    print('=== 6. Scenario: Clock Skew Timer Parity (+60000ms vs -60000ms on atrash) ===')
+    reset_mock_db()
+    code, clients = atrash_create_and_join_3(browser, off1=60000, off2=-60000)
+    [(c1, p1, e1), (c2, p2, e2), (c3, p3, e3)] = clients
+    try:
+        p1.click('button:has-text("يلا نلعب")')
+        for p in (p1, p2, p3):
+            p.wait_for_selector('#timer')
+        p1.wait_for_timeout(1200)
+        t1 = int(p1.locator('#timer').inner_text().strip())
+        t2 = int(p2.locator('#timer').inner_text().strip())
+        diff = abs(t1 - t2)
+        assert diff <= 2, f'Timer skew too high across +-60s offsets: t1={t1}, t2={t2}'
+        assert 35 <= t1 <= 46 and 35 <= t2 <= 46, f'Timer not normalized to server offset: t1={t1}, t2={t2}'
+        assert not (e1 + e2 + e3), f'Runtime errors: {e1 + e2 + e3}'
+        print(f'  OK clock skew parity verified: client+60s={t1}s, client-60s={t2}s (diff={diff}s)')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+
+def scenario_dual_mode_huroof_shefra(browser):
+    print('=== 7. Scenario: Dual-Mode Local + Online (huroof & shefra) ===')
+    # 7a. huroof local instant play (zero Firebase setup)
+    c_loc, p_loc, e_loc = make_client(browser, 390, 844)
+    try:
+        p_loc.goto(f'{APP_BASE}/huroof.html', wait_until='domcontentloaded')
+        p_loc.click('button:has-text("ابدأ!")')
+        p_loc.wait_for_selector('#sGame.on')
+        p_loc.wait_for_selector('#timer')
+        assert not e_loc, f'huroof local errors: {e_loc}'
+        print('  OK huroof local instant play verified')
+    finally:
+        c_loc.close()
+
+    # 7b. huroof online RTDB mode (2 players)
+    reset_mock_db()
+    hc1, hp1, he1 = make_client(browser, 390, 844)
+    hc2, hp2, he2 = make_client(browser, 390, 844)
+    try:
+        hp1.goto(f'{APP_BASE}/huroof.html', wait_until='domcontentloaded')
+        hp1.click('#tabOnline')
+        hp1.fill('#olName', 'حروف١')
+        hp1.click('button:has-text("اعمل غرفة جديدة")')
+        hp1.wait_for_selector('#sLobby.on')
+        hcode = hp1.locator('#olLobbyCode').inner_text().strip()
+
+        hp2.goto(f'{APP_BASE}/huroof.html', wait_until='domcontentloaded')
+        hp2.click('#tabOnline')
+        hp2.fill('#olName', 'حروف٢')
+        hp2.fill('#olCode', hcode)
+        hp2.click('button:has-text("خش الغرفة")')
+        hp2.wait_for_selector('#sLobby.on')
+
+        wait_until(lambda: hp1.locator('#olStartBtn:not([disabled])').count() > 0, msg='huroof online start not enabled')
+        hp1.click('#olStartBtn')
+        hp1.wait_for_selector('#sGame.on')
+        hp2.wait_for_selector('#sGame.on')
+        assert not (he1 + he2), f'huroof online errors: {he1 + he2}'
+        print('  OK huroof online mode verified')
+    finally:
+        hc1.close()
+        hc2.close()
+
+    # 7c. shefra local pass-and-play
+    c_sl, p_sl, e_sl = make_client(browser, 390, 844)
+    try:
+        p_sl.goto(f'{APP_BASE}/shefra.html', wait_until='domcontentloaded')
+        p_sl.click('button:has-text("ابدأ لعبة (جهاز واحد)")')
+        p_sl.wait_for_selector('#scrSetup:not(.hidden)')
+        p_sl.click('#scrSetup button:has-text("ابدأ اللعبة")')
+        p_sl.wait_for_selector('#scrPass:not(.hidden)')
+        p_sl.click('#passBtn')
+        p_sl.wait_for_selector('#scrKey:not(.hidden)')
+        p_sl.fill('#clueWord', 'اختبار')
+        p_sl.click('#numChips button:has-text("1")')
+        p_sl.click('button:has-text("اعتماد التلميح")')
+        p_sl.wait_for_selector('#scrBoard:not(.hidden)')
+        assert not e_sl, f'shefra local errors: {e_sl}'
+        print('  OK shefra local pass-and-play verified')
+    finally:
+        c_sl.close()
+
+    # 7d. shefra online RTDB (4 clients) + Spymaster key isolation
+    reset_mock_db()
+    sc_clients = [make_client(browser, 390, 844) for _ in range(4)]
+    try:
+        [(sc1, sp1, se1), (sc2, sp2, se2), (sc3, sp3, se3), (sc4, sp4, se4)] = sc_clients
+        sp1.goto(f'{APP_BASE}/shefra.html', wait_until='domcontentloaded')
+        sp1.click('button:has-text("العب أونلاين")')
+        sp1.fill('#olName', 'قائد_احمر')
+        sp1.click('button:has-text("افتح غرفة جديدة")')
+        sp1.wait_for_selector('#scrOnlineLobby:not(.hidden)')
+        scode = sp1.locator('#olLobbyCode').inner_text().strip()
+
+        role_actions = [
+            (sp2, 'عميل_احمر', 'عميل أحمر'),
+            (sp3, 'قائد_ازرق', 'قائد أزرق'),
+            (sp4, 'عميل_ازرق', 'عميل أزرق'),
+        ]
+        for sp, nm, btn_lbl in role_actions:
+            sp.goto(f'{APP_BASE}/shefra.html', wait_until='domcontentloaded')
+            sp.click('button:has-text("العب أونلاين")')
+            sp.fill('#olName', nm)
+            sp.fill('#olCode', scode)
+            sp.click('button:has-text("دخول الغرفة")')
+            sp.wait_for_selector('#scrOnlineLobby:not(.hidden)')
+            sp.click(f'button:has-text("{btn_lbl}")')
+
+        wait_until(lambda: sp1.locator('#olStartBtn:not([disabled])').count() > 0, msg='shefra online start btn disabled')
+        sp1.click('#olStartBtn')
+        for sp in (sp1, sp2, sp3, sp4):
+            sp.wait_for_selector('#scrOnlinePlay:not(.hidden)')
+
+        # Verify Operatives never receive key in RTDB privateState nor publicState!
+        op_r_sid = sp2.evaluate('window.__MOCK_RTDB__.getClientId()')
+        op_b_sid = sp4.evaluate('window.__MOCK_RTDB__.getClientId()')
+        spy_r_sid = sp1.evaluate('window.__MOCK_RTDB__.getClientId()')
+        aud = audit_mock_db()
+        room = aud['db']['rooms'][scode]
+        assert 'key' not in room['publicState']['g'], 'Spymaster key leaked in publicState!'
+        assert len(room['privateState'][spy_r_sid]['key']) == 25, 'Spymaster did not get 25 key entries'
+        assert room['privateState'][op_r_sid].get('key') is None, 'Red Operative received Spymaster key!'
+        assert room['privateState'][op_b_sid].get('key') is None, 'Blue Operative received Spymaster key!'
+        for r in aud['accessLog']:
+            if r['clientId'] == op_r_sid:
+                assert r['path'] == f'rooms/{scode}/privateState/{op_r_sid}'
+        assert not (se1 + se2 + se3 + se4), f'shefra online errors: {se1 + se2 + se3 + se4}'
+        print('  OK shefra online + Spymaster key isolation verified')
+    finally:
+        for c, _, _ in sc_clients:
+            c.close()
+
+
+def main():
+    mock_proc = subprocess.Popen(
+        ['node', str(ROOT / 'tests' / 'mock-rtdb-server.mjs')],
+        cwd=str(ROOT),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True
+    )
+    try:
+        wait_until(lambda: http_json('GET', f'{MOCK_BASE}/health').get('ok'), timeout_s=6.0, msg='Mock RTDB server failed to start')
+        print('mock-rtdb-server started cleanly on 127.0.0.1:8787')
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                check_responsive_sweep(browser)
+                scenario_offline_queue_recovery(browser)
+                scenario_slow_double_click_idempotency(browser)
+                scenario_reload_and_private_isolation(browser)
+                scenario_host_failover(browser)
+                scenario_clock_skew_sync(browser)
+                scenario_dual_mode_huroof_shefra(browser)
+            finally:
+                browser.close()
+        print('\nALL E2E VERIFICATIONS PASSED (0 failures)!')
+    finally:
+        mock_proc.terminate()
+        try:
+            mock_proc.wait(timeout=3)
+        except Exception:
+            mock_proc.kill()
+
+
+if __name__ == '__main__':
+    main()

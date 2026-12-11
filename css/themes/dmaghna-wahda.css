@@ -1,0 +1,249 @@
+/**
+ * Dedicated Design System: دماغنا واحدة (Egyptian Tea-House Broadcast)
+ * Deep indigo ceramic tile pattern, marquee brass gold, crimson wavelength dial.
+ */
+
+:root {
+  --gz-bg: #10243f;
+  --gz-surface: rgba(11, 26, 47, 0.9);
+  --gz-surface-2: #1d4163;
+  --gz-border: rgba(242, 177, 52, 0.28);
+  --gz-text: #ffffff;
+  --gz-muted: #eadfc8;
+  --gz-accent: #f2b134;
+  --gz-accent-ink: #10243f;
+  --gz-ok: #168f8a;
+  --gz-danger: #c8283a;
+  --gz-topbar-bg: rgba(11, 26, 47, 0.94);
+  --gz-secret-bg: linear-gradient(145deg, rgba(22, 143, 138, 0.22), rgba(11, 26, 47, 0.95));
+  --gz-secret-border: #168f8a;
+  --gz-radius: 18px;
+}
+
+body {
+  font-family: 'Cairo', system-ui, 'Noto Sans Arabic', sans-serif;
+  background-color: #10243f;
+  color: #fff;
+  min-height: 100dvh;
+  background-image:
+    repeating-conic-gradient(from 45deg at 50% 50%, #ffffff08 0 25%, #0000 0 50%),
+    radial-gradient(circle at 50% 0, #7c1d1d, #0000 60%);
+  background-size: 56px 56px, 100% 100%;
+}
+
+.dw-bunting {
+  width: 100%;
+  height: 18px;
+  background:
+    conic-gradient(from 135deg at 50% 0, #f2b134 90deg, #0000 0) 0 0 / 28px 18px,
+    #b3232f;
+}
+
+.dw-main {
+  max-width: 490px;
+  margin: 0 auto;
+  padding: 14px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dw-main h1 {
+  font-family: 'Lalezar', 'Cairo', sans-serif;
+  font-weight: 400;
+  text-align: center;
+  font-size: clamp(2.1rem, 8vw, 2.8rem);
+  color: #f2b134;
+  margin: 0;
+  line-height: 1.15;
+}
+
+.dw-main h2 {
+  text-align: center;
+  font-size: 1.16rem;
+  font-weight: 800;
+  margin: 0;
+}
+
+.dw-main p {
+  text-align: center;
+  line-height: 1.7;
+  color: #eadfc8;
+  margin: 0;
+}
+
+.dw-main ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.7;
+  margin: 0;
+  padding: 0;
+}
+
+.dw-main input,
+.dw-main button {
+  font: inherit;
+  border-radius: 14px;
+  border: 0;
+  padding: 13px 14px;
+  width: 100%;
+  min-height: 46px;
+}
+
+.dw-main input {
+  background: #fff;
+  color: #10243f;
+  text-align: center;
+  font-weight: 700;
+}
+
+.dw-main input[type='range'] {
+  background: none;
+  direction: ltr;
+  padding: 0;
+  min-height: 36px;
+  accent-color: #f2b134;
+  cursor: pointer;
+}
+
+.dw-main button {
+  background: #c8283a;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.dw-main button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.dw-main button.alt {
+  background: #1d4163;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.dw-main button.gold {
+  background: linear-gradient(135deg, #f7c959, #e59a16);
+  color: #10243f;
+}
+
+.dw-main button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.dw-err {
+  color: #ffd166;
+  text-align: center;
+  font-size: 0.92rem;
+  font-weight: 800;
+  min-height: 1.3em;
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+}
+
+.card {
+  background: rgba(11, 26, 47, 0.9);
+  border: 1px solid rgba(242, 177, 52, 0.22);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card.is-turn {
+  border-color: #34d399;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.24);
+}
+
+.code {
+  font-size: 2.3rem;
+  letter-spacing: 8px;
+  text-align: center;
+  direction: ltr;
+  font-weight: 900;
+  color: #f2b134;
+}
+
+.chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  background: #1d4163;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.chip .dw-pname {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip.off {
+  opacity: 0.48;
+}
+
+.dw-dial-svg {
+  width: 100%;
+  direction: ltr;
+  touch-action: none;
+  display: block;
+  user-select: none;
+}
+
+.ends {
+  display: flex;
+  direction: ltr;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #f2b134;
+}
+
+.ends span {
+  direction: rtl;
+  max-width: 48%;
+  background: rgba(11, 26, 47, 0.85);
+  border: 1px solid rgba(242, 177, 52, 0.26);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+
+.clue {
+  font-size: 1.45rem;
+  font-weight: 900;
+  text-align: center;
+  background: #fff;
+  color: #10243f;
+  border-radius: 14px;
+  padding: 12px;
+  border: 3px solid #f2b134;
+  overflow-wrap: anywhere;
+}
+
+.dw-role-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 800;
+}

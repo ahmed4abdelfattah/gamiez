@@ -1,0 +1,631 @@
+/**
+ * High-level Game Room Bridge decoupling multiplayer party games from raw RTDB calls.
+ * Supports:
+ *   - Host-authoritative state reducer (`handleAction`) + atomic multi-path RTDB commits
+ *   - Split publicState vs per-player privateState/{sid}
+ *   - Serialized hostState snapshots for atomic host failover (`runTransaction`)
+ *   - Synchronized `/timer` + `.info/serverTimeOffset` server clock
+ *   - Offline action buffering + idempotent deduplication + auto-rejoin
+ */
+(function (global) {
+  'use strict';
+
+  var FB = global.GamiezFirebase;
+  var Helpers = global.GamiezHelpers;
+  if (!FB || !Helpers) {
+    throw new Error('GamiezRoomBridge requires js/firebase-helpers.js and js/firebase-core.js');
+  }
+
+  function create(adapter) {
+    if (!adapter || !adapter.gameType) {
+      throw new Error('GamiezRoomBridge.create requires { gameType } adapter config');
+    }
+
+    var state = {
+      initialized: false,
+      sid: null,
+      roomCode: '',
+      isHost: false,
+      playerName: '',
+      S: null, // Authoritative host state (only active when isHost === true)
+      roomMeta: null,
+      roomTimer: null,
+      roomPlayers: {},
+      publicState: null,
+      privateState: null,
+      actionStep: 0,
+      pendingActionIds: [],
+      roomSub: null,
+      actionsSub: null,
+      hostTickTimer: null,
+      failoverTimer: null,
+      emitScheduled: false,
+      closing: false,
+      rejoinUi: null
+    };
+
+    function ctxObj() {
+      return {
+        sid: state.sid,
+        hostSid: state.isHost ? state.sid : (state.roomMeta && state.roomMeta.hostSessionId) || state.sid,
+        roomCode: state.roomCode,
+        isHost: state.isHost,
+        roomPlayers: state.roomPlayers,
+        roomMeta: state.roomMeta,
+        roomTimer: state.roomTimer,
+        serverNow: function () {
+          return FB.serverNow();
+        },
+        remainingMs: function (timerOverride) {
+          return FB.remainingMs(timerOverride || state.roomTimer);
+        },
+        serverTimestamp: function () {
+          return FB.serverTimestamp();
+        },
+        buildTimer: function (opts) {
+          return Helpers.buildTimerState(
+            Object.assign(
+              {
+                serverNowMs: FB.serverNow(),
+                startedAt: FB.serverTimestamp()
+              },
+              opts || {}
+            )
+          );
+        },
+        isOnline: function (pid) {
+          if (!pid) return false;
+          if (pid === state.sid) return FB.isConnected();
+          var rp = state.roomPlayers && state.roomPlayers[pid];
+          if (!rp) return false;
+          if (rp.isConnected === false) return false;
+          return true;
+        },
+        sync: syncHost
+      };
+    }
+
+    function scheduleSnapshotEmit() {
+      if (state.emitScheduled || state.closing || !state.roomCode) return;
+      state.emitScheduled = true;
+      queueMicrotask(function () {
+        state.emitScheduled = false;
+        if (state.closing || !state.roomCode) return;
+        if (!state.roomMeta || !state.publicState) return;
+        if (typeof adapter.onSnapshot === 'function') {
+          adapter.onSnapshot(
+            {
+              roomCode: state.roomCode,
+              sid: state.sid,
+              isHost: state.isHost,
+              meta: state.roomMeta,
+              timer: state.roomTimer,
+              players: state.roomPlayers || {},
+              publicState: state.publicState,
+              privateState: state.privateState || {}
+            },
+            ctxObj()
+          );
+        }
+      });
+    }
+
+    function stopHostLoops() {
+      if (state.hostTickTimer) {
+        clearInterval(state.hostTickTimer);
+        state.hostTickTimer = null;
+      }
+      if (state.actionsSub) {
+        state.actionsSub.unsubscribe();
+        state.actionsSub = null;
+      }
+    }
+
+    function stopGuestLoops() {
+      if (state.failoverTimer) {
+        clearInterval(state.failoverTimer);
+        state.failoverTimer = null;
+      }
+    }
+
+    function detachAllSubscriptions() {
+      stopHostLoops();
+      stopGuestLoops();
+      if (state.roomSub) {
+        state.roomSub.unsubscribe();
+        state.roomSub = null;
+      }
+    }
+
+    async function syncHost(explicitClearActionIds) {
+      if (!state.isHost || !state.S || !state.roomCode) return;
+      var ctx = ctxObj();
+      if (typeof adapter.beforeSync === 'function') {
+        adapter.beforeSync(state.S, ctx);
+      }
+
+      var bundle = adapter.buildBundle(state.S, ctx);
+      if (!bundle) return;
+
+      var clearIds = state.pendingActionIds.splice(0, state.pendingActionIds.length);
+      if (Array.isArray(explicitClearActionIds) && explicitClearActionIds.length) {
+        clearIds = clearIds.concat(explicitClearActionIds);
+      }
+
+      // Immediately update local cache & UI for 0ms host feedback
+      state.roomMeta = Object.assign({}, state.roomMeta || { roomCode: state.roomCode, gameType: adapter.gameType, hostSessionId: state.sid }, bundle.metaPatch || {});
+      state.roomTimer = bundle.timer || state.roomTimer;
+      state.publicState = bundle.publicState || {};
+      state.privateState = (bundle.privateStates && bundle.privateStates[state.sid]) || {};
+
+      var normalizedPlayersPatch = undefined;
+      // Normalize & merge host player updates into local roomPlayers while keeping live presence
+      if (bundle.playersPatch && typeof bundle.playersPatch === 'object') {
+        normalizedPlayersPatch = {};
+        var prevPlayers = state.roomPlayers || {};
+        var nextPlayers = Object.assign({}, prevPlayers);
+        Object.keys(bundle.playersPatch).forEach(function (pid) {
+          var patch = bundle.playersPatch[pid];
+          if (patch === null) {
+            normalizedPlayersPatch[pid] = null;
+            delete nextPlayers[pid];
+          } else if (patch && typeof patch === 'object') {
+            var cleanPatch = Object.assign({}, patch);
+            if (cleanPatch.score !== undefined) {
+              cleanPatch.score = Math.max(0, Number(cleanPatch.score) || 0);
+            }
+            if (!prevPlayers[pid]) {
+              cleanPatch = Object.assign(
+                {
+                  name: String(cleanPatch.name || 'لاعب').trim().slice(0, 30) || 'لاعب',
+                  isHost: Boolean(cleanPatch.isHost),
+                  isConnected: pid === state.sid,
+                  lastSeen: FB.serverTimestamp(),
+                  score: 0,
+                  status: 'ready',
+                  turnOrder: 0
+                },
+                cleanPatch
+              );
+              cleanPatch.score = Math.max(0, Number(cleanPatch.score) || 0);
+            }
+            normalizedPlayersPatch[pid] = cleanPatch;
+            nextPlayers[pid] = Object.assign(
+              { isConnected: pid === state.sid ? true : nextPlayers[pid] ? nextPlayers[pid].isConnected : true },
+              nextPlayers[pid] || {},
+              cleanPatch
+            );
+          }
+        });
+        state.roomPlayers = nextPlayers;
+      }
+
+      if (typeof adapter.onSnapshot === 'function') {
+        adapter.onSnapshot(
+          {
+            roomCode: state.roomCode,
+            sid: state.sid,
+            isHost: true,
+            meta: state.roomMeta,
+            timer: state.roomTimer,
+            players: state.roomPlayers || {},
+            publicState: state.publicState,
+            privateState: state.privateState || {}
+          },
+          ctxObj()
+        );
+      }
+
+      var hostStateToSave =
+        typeof adapter.serializeState === 'function' ? adapter.serializeState(state.S) : state.S;
+
+      await FB.RoomRepo.commitHostBundle(state.roomCode, {
+        metaPatch: bundle.metaPatch,
+        timer: bundle.timer,
+        playersPatch: normalizedPlayersPatch,
+        publicState: bundle.publicState,
+        privateStates: bundle.privateStates,
+        hostState: hostStateToSave,
+        clearActionIds: clearIds
+      });
+    }
+
+    function startHostLoops() {
+      stopGuestLoops();
+      stopHostLoops();
+
+      state.actionsSub = FB.RoomRepo.subscribeHostActions(state.roomCode, function (actVal, actionId) {
+        if (!state.isHost || !state.S) return;
+        var flatAction = Object.assign(
+          {},
+          actVal.payload || {},
+          {
+            type: actVal.type,
+            id: actVal.playerSessionId,
+            round: actVal.round,
+            phase: actVal.phase,
+            _actionId: actionId,
+            _timestamp: actVal.timestamp
+          }
+        );
+        state.pendingActionIds.push(actionId);
+        var changed = adapter.handleAction(state.S, flatAction, ctxObj());
+        if (changed !== false) {
+          syncHost();
+        }
+      });
+
+      var beat = 0;
+      state.hostTickTimer = setInterval(function () {
+        if (!state.isHost || !state.S || !state.roomCode) return;
+        beat++;
+        var shouldSync = false;
+        if (typeof adapter.onTick === 'function') {
+          shouldSync = Boolean(adapter.onTick(state.S, ctxObj(), beat));
+        }
+        if (shouldSync) {
+          syncHost();
+        }
+      }, adapter.tickMs || 1000);
+    }
+
+    function startGuestLoops() {
+      stopHostLoops();
+      stopGuestLoops();
+
+      state.failoverTimer = setInterval(async function () {
+        if (state.isHost || !state.roomCode || state.closing || !FB.isConnected()) return;
+        try {
+          var res = await FB.RoomRepo.attemptHostFailover(
+            state.roomCode,
+            state.sid,
+            adapter.failoverGraceMs || 9000
+          );
+          if (res && res.promoted) {
+            state.isHost = true;
+            if (typeof adapter.restoreState === 'function') {
+              state.S = adapter.restoreState(res.hostState, ctxObj());
+            } else {
+              state.S = res.hostState;
+            }
+            if (state.roomMeta) state.roomMeta.hostSessionId = state.sid;
+            FB.UI.toast('تم نقل إدارة الغرفة إليك تلقائياً ✅', 'ok');
+            startHostLoops();
+            await syncHost();
+          }
+        } catch (err) {
+          // Transient contention or network blip; next tick retries safely
+        }
+      }, 2500);
+    }
+
+    function subscribeActiveRoom(code) {
+      if (state.roomSub) {
+        state.roomSub.unsubscribe();
+      }
+      state.roomSub = FB.RoomRepo.subscribeRoom(code, state.sid, {
+        onMeta: function (meta) {
+          if (!meta && state.roomCode && !state.closing) {
+            FB.clearActiveSession(adapter.gameType);
+            detachAllSubscriptions();
+            state.roomCode = '';
+            FB.UI.setRoomCode('');
+            if (typeof adapter.onRoomClosed === 'function') {
+              adapter.onRoomClosed('انتهت الغرفة أو تم إغلاقها');
+            }
+            return;
+          }
+          if (!meta) return;
+          var prevHost = state.roomMeta && state.roomMeta.hostSessionId;
+          state.roomMeta = meta;
+          if (meta.hostSessionId && prevHost !== meta.hostSessionId) {
+            if (state.isHost && meta.hostSessionId !== state.sid) {
+              // Step down cleanly if another player legitimately took over during prolonged disconnect
+              state.isHost = false;
+              stopHostLoops();
+              startGuestLoops();
+              FB.saveActiveSession(adapter.gameType, {
+                roomCode: state.roomCode,
+                isHost: false,
+                playerName: state.playerName
+              });
+            }
+          }
+          scheduleSnapshotEmit();
+        },
+        onTimer: function (timer) {
+          state.roomTimer = timer;
+          scheduleSnapshotEmit();
+        },
+        onPlayers: function (players) {
+          state.roomPlayers = players || {};
+          scheduleSnapshotEmit();
+        },
+        onPublicState: function (pubState) {
+          state.publicState = pubState;
+          scheduleSnapshotEmit();
+        },
+        onPrivateState: function (privState) {
+          state.privateState = privState || {};
+          scheduleSnapshotEmit();
+        }
+      });
+    }
+
+    async function init() {
+      if (state.initialized) return state.sid;
+      var info = await FB.init(adapter.gameType);
+      state.sid = info.sid;
+      FB.UI.mountTopBar({
+        gameTitle: adapter.gameTitle,
+        gameIcon: adapter.gameIcon,
+        onLeave: function () {
+          leaveRoom({ confirmNeeded: true });
+        },
+        onToggleMute: adapter.onToggleMute,
+        isMuted: adapter.isMuted,
+        onShowRules: adapter.onShowRules,
+        extraButtons: adapter.extraTopButtons
+      });
+      FB.onReconnect(function () {
+        if (state.roomCode && !state.isHost) {
+          // Notify host we are connected again
+          FB.RoomRepo.submitAction(state.roomCode, {
+            type: 'hello',
+            round: (state.roomMeta && state.roomMeta.round) || 0,
+            phase: (state.roomMeta && state.roomMeta.phase) || 'lobby',
+            step: ++state.actionStep,
+            dedupeScope: 'step',
+            payload: { name: state.playerName, rejoin: true }
+          }).catch(function () {});
+        } else if (state.roomCode && state.isHost && state.S) {
+          syncHost();
+        }
+      });
+      state.initialized = true;
+      return state.sid;
+    }
+
+    async function createRoom(opts) {
+      opts = opts || {};
+      await init();
+      detachAllSubscriptions();
+      state.closing = false;
+      state.isHost = true;
+      state.playerName = String(opts.playerName || 'المضيف').trim().slice(0, 24) || 'المضيف';
+
+      state.S = adapter.createInitialState(state.sid, state.playerName, opts);
+      var initCtx = ctxObj();
+      var initBundle = adapter.buildBundle(state.S, initCtx);
+
+      var created = await FB.RoomRepo.createRoom({
+        gameType: adapter.gameType,
+        roomCode: opts.roomCode,
+        hostName: state.playerName,
+        avatar: opts.avatar,
+        color: opts.color,
+        settings: (initBundle.metaPatch && initBundle.metaPatch.settings) || {},
+        initialPhase: (initBundle.metaPatch && initBundle.metaPatch.phase) || 'lobby',
+        initialRound: (initBundle.metaPatch && initBundle.metaPatch.round) || 0,
+        initialTimer: initBundle.timer,
+        initialPublicState: initBundle.publicState,
+        initialHostState:
+          typeof adapter.serializeState === 'function' ? adapter.serializeState(state.S) : state.S,
+        extraPlayerFields: opts.extraPlayerFields
+      });
+
+      state.roomCode = created.roomCode;
+      FB.UI.setOnLeave(function () {
+        leaveRoom({ confirmNeeded: true });
+      });
+
+      // Handle host's own initial hello / join setup if needed
+      if (typeof adapter.onHostCreated === 'function') {
+        adapter.onHostCreated(state.S, state.sid, state.playerName, ctxObj());
+      }
+
+      subscribeActiveRoom(state.roomCode);
+      startHostLoops();
+      await syncHost();
+      return created;
+    }
+
+    async function joinRoom(opts) {
+      opts = opts || {};
+      await init();
+      detachAllSubscriptions();
+      state.closing = false;
+      state.playerName = String(opts.playerName || 'لاعب').trim().slice(0, 24) || 'لاعب';
+
+      var joined = await FB.RoomRepo.joinRoom({
+        gameType: adapter.gameType,
+        roomCode: opts.roomCode,
+        playerName: state.playerName,
+        avatar: opts.avatar,
+        color: opts.color,
+        reconnectOnly: opts.reconnectOnly,
+        extraPlayerFields: opts.extraPlayerFields
+      });
+
+      state.roomCode = joined.roomCode;
+      state.roomMeta = joined.meta;
+      FB.UI.setOnLeave(function () {
+        leaveRoom({ confirmNeeded: true });
+      });
+
+      if (joined.meta && joined.meta.hostSessionId === state.sid) {
+        // Recovering our own hosted room (e.g. F5 refresh!)
+        var savedHostState = await FB.RoomRepo.readHostState(state.roomCode);
+        if (savedHostState) {
+          state.isHost = true;
+          state.S =
+            typeof adapter.restoreState === 'function'
+              ? adapter.restoreState(savedHostState, ctxObj())
+              : savedHostState;
+          subscribeActiveRoom(state.roomCode);
+          startHostLoops();
+          adapter.handleAction(
+            state.S,
+            Object.assign({ type: 'hello', id: state.sid, name: state.playerName, rejoin: true }, opts.helloPayload || {}),
+            ctxObj()
+          );
+          await syncHost();
+          return { roomCode: state.roomCode, isHost: true, isRejoin: true };
+        }
+      }
+
+      state.isHost = false;
+      subscribeActiveRoom(state.roomCode);
+      startGuestLoops();
+
+      await FB.RoomRepo.submitAction(state.roomCode, {
+        type: 'hello',
+        round: (joined.meta && joined.meta.round) || 0,
+        phase: (joined.meta && joined.meta.phase) || 'lobby',
+        step: ++state.actionStep,
+        dedupeScope: 'step',
+        payload: Object.assign({ name: state.playerName }, opts.helloPayload || {})
+      });
+
+      return { roomCode: state.roomCode, isHost: false, isRejoin: joined.isRejoin };
+    }
+
+    async function tryAutoRejoin() {
+      await init();
+      var saved = FB.loadActiveSession(adapter.gameType);
+      if (!saved || !saved.roomCode) return false;
+      var hashCode =
+        typeof location !== 'undefined' ? Helpers.sanitizeRoomCode(location.hash.slice(1)) : '';
+      if (hashCode && hashCode !== saved.roomCode) return false;
+
+      var cancelled = false;
+      state.rejoinUi = FB.UI.showRejoinToast(saved.roomCode, function () {
+        cancelled = true;
+        FB.clearActiveSession(adapter.gameType);
+        leaveRoom({ skipConfirm: true });
+      });
+
+      try {
+        var meta = await FB.RoomRepo.readMeta(saved.roomCode);
+        if (cancelled) return false;
+        if (!meta || meta.gameType !== adapter.gameType) {
+          FB.clearActiveSession(adapter.gameType);
+          if (state.rejoinUi) state.rejoinUi.close();
+          return false;
+        }
+        await joinRoom({
+          roomCode: saved.roomCode,
+          playerName: saved.playerName || 'لاعب',
+          reconnectOnly: true
+        });
+        if (state.rejoinUi) state.rejoinUi.close();
+        return true;
+      } catch (err) {
+        FB.clearActiveSession(adapter.gameType);
+        if (state.rejoinUi) state.rejoinUi.close();
+        return false;
+      }
+    }
+
+    async function send(action, actionOpts) {
+      actionOpts = actionOpts || {};
+      if (!state.roomCode) return;
+      var fullAction = Object.assign({}, action, { id: state.sid });
+      if (state.isHost && state.S) {
+        var res = adapter.handleAction(state.S, fullAction, ctxObj());
+        if (res !== false) {
+          await syncHost();
+        }
+        return { hostDirect: true };
+      }
+
+      var scope = actionOpts.dedupeScope || 'step';
+      var stepVal = actionOpts.step !== undefined ? actionOpts.step : ++state.actionStep;
+      var payload = Object.assign({}, action);
+      delete payload.type;
+      delete payload.id;
+
+      return FB.RoomRepo.submitAction(state.roomCode, {
+        type: action.type,
+        round: action.round !== undefined ? action.round : (state.roomMeta && state.roomMeta.round) || 0,
+        phase: action.phase || (state.roomMeta && state.roomMeta.phase) || 'lobby',
+        step: stepVal,
+        dedupeScope: scope,
+        replaceOnChange: Boolean(actionOpts.replaceOnChange),
+        nonce: actionOpts.nonce,
+        actionId: actionOpts.actionId,
+        payload: payload
+      });
+    }
+
+    async function leaveRoom(opts) {
+      opts = opts || {};
+      if (state.rejoinUi) {
+        state.rejoinUi.close();
+        state.rejoinUi = null;
+      }
+      var code = state.roomCode;
+      if (!code) {
+        if (typeof adapter.onLeft === 'function') adapter.onLeft();
+        return;
+      }
+      state.closing = true;
+      detachAllSubscriptions();
+      state.roomCode = '';
+      state.isHost = false;
+      state.S = null;
+      state.roomMeta = null;
+      state.roomTimer = null;
+      state.roomPlayers = {};
+      state.publicState = null;
+      state.privateState = null;
+
+      await FB.RoomRepo.leaveRoom(code, state.sid, {
+        gameType: adapter.gameType,
+        removeIfLobby: true
+      });
+      FB.UI.setOnLeave(null);
+      if (typeof adapter.onLeft === 'function') {
+        adapter.onLeft();
+      }
+    }
+
+    return {
+      init: init,
+      createRoom: createRoom,
+      joinRoom: joinRoom,
+      tryAutoRejoin: tryAutoRejoin,
+      send: send,
+      sync: syncHost,
+      leaveRoom: leaveRoom,
+      getSid: function () {
+        return state.sid || FB.getSid();
+      },
+      getRoomCode: function () {
+        return state.roomCode;
+      },
+      isHost: function () {
+        return state.isHost;
+      },
+      serverNow: function () {
+        return FB.serverNow();
+      },
+      remainingMs: function () {
+        return FB.remainingMs(state.roomTimer);
+      },
+      getHostState: function () {
+        return state.S;
+      },
+      getTimer: function () {
+        return state.roomTimer;
+      },
+      getPlayers: function () {
+        return state.roomPlayers;
+      }
+    };
+  }
+
+  global.GamiezRoomBridge = {
+    create: create
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,768 @@
+/**
+ * Dedicated Design System: أهل القرية (Nocturnal Lantern Village)
+ * Atmospheric starfield night/day transitions, warm lantern gold accents,
+ * crimson mafia cues, emerald village badges, zero Tailwind CDN dependency.
+ */
+
+:root {
+  --gz-bg: #04060f;
+  --gz-surface: rgba(15, 23, 44, 0.86);
+  --gz-surface-2: rgba(25, 36, 66, 0.78);
+  --gz-border: rgba(231, 198, 106, 0.28);
+  --gz-text: #f1f5f9;
+  --gz-muted: #94a3b8;
+  --gz-accent: #e7c66a;
+  --gz-accent-ink: #0f172a;
+  --gz-topbar-bg: rgba(4, 6, 15, 0.9);
+  --gz-secret-bg: linear-gradient(145deg, rgba(49, 46, 129, 0.6), rgba(15, 23, 42, 0.92));
+  --gz-secret-border: rgba(231, 198, 106, 0.5);
+  --gz-radius: 18px;
+}
+
+body.theme-night {
+  background-color: #04060f;
+  background-image:
+    radial-gradient(circle at 15% -5%, rgba(231, 198, 106, 0.11), transparent 42%),
+    radial-gradient(1.5px 1.5px at 25px 35px, rgba(255, 255, 255, 0.88) 50%, transparent 52%),
+    radial-gradient(1px 1px at 75px 90px, rgba(255, 255, 255, 0.5) 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 130px 55px, rgba(255, 244, 214, 0.75) 50%, transparent 52%),
+    radial-gradient(1px 1px at 165px 145px, rgba(255, 255, 255, 0.42) 50%, transparent 52%),
+    radial-gradient(ellipse at top, #111c3d 0%, #04060f 72%);
+  background-size: auto, 190px 190px, 190px 190px, 190px 190px, 190px 190px, auto;
+  transition: background 0.5s ease;
+}
+
+body.theme-day {
+  background-color: #0a1026;
+  background-image:
+    radial-gradient(circle at 50% -10%, rgba(245, 178, 66, 0.24), transparent 46%),
+    radial-gradient(1.5px 1.5px at 25px 35px, rgba(255, 255, 255, 0.35) 50%, transparent 52%),
+    radial-gradient(1px 1px at 130px 55px, rgba(255, 244, 214, 0.35) 50%, transparent 52%),
+    radial-gradient(ellipse at top, #1f3262 0%, #0a1026 72%);
+  background-size: auto, 190px 190px, 190px 190px, auto;
+  transition: background 0.5s ease;
+}
+
+.vl-app {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.vl-home {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.vl-home-card {
+  width: 100%;
+  max-width: 520px;
+  padding: 24px 20px;
+  border-radius: 24px;
+}
+
+.vl-glass {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.02) 58%, rgba(231, 198, 106, 0.055));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(231, 198, 106, 0.3);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.vl-soft {
+  background: rgba(8, 12, 27, 0.72);
+  border: 1px solid rgba(231, 198, 106, 0.2);
+  border-radius: 16px;
+  padding: 14px;
+}
+
+.vl-hero {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.vl-hero-ico {
+  font-size: 3.4rem;
+  line-height: 1.1;
+  filter: drop-shadow(0 0 20px rgba(231, 198, 106, 0.5));
+}
+
+.vl-title {
+  margin: 6px 0 4px;
+  font-size: 2rem;
+  font-weight: 900;
+  background: linear-gradient(180deg, #f9e58d 0%, #e7c66a 45%, #c99634 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.vl-sub {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #cbd5e1;
+}
+
+.vl-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vl-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin-bottom: 6px;
+}
+
+.vl-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(231, 198, 106, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.vl-input:focus {
+  border-color: #e7c66a;
+  box-shadow: 0 0 0 3px rgba(217, 164, 65, 0.2);
+  outline: none;
+}
+
+.vl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  color: #fff;
+  background: #1e293b;
+  transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
+}
+
+.vl-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.vl-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.vl-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.vl-btn-gold {
+  background: linear-gradient(180deg, #f2cd6b 0%, #d9a441 58%, #b98628 100%);
+  border-color: rgba(255, 236, 180, 0.6);
+  color: #0f172a;
+  box-shadow: 0 6px 18px rgba(217, 164, 65, 0.3);
+}
+
+.vl-btn-indigo {
+  background: linear-gradient(180deg, #6d70f2 0%, #4338ca 100%);
+  border-color: rgba(165, 180, 252, 0.35);
+}
+
+.vl-btn-emerald {
+  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+  color: #052e16;
+  border-color: rgba(167, 243, 208, 0.45);
+}
+
+.vl-btn-crimson {
+  background: linear-gradient(180deg, #f43f5e 0%, #be123c 100%);
+  border-color: rgba(254, 205, 211, 0.35);
+}
+
+.vl-btn-teal {
+  background: linear-gradient(180deg, #14b8a6 0%, #0f766e 100%);
+}
+
+.vl-btn-sm {
+  min-height: 36px;
+  padding: 5px 11px;
+  font-size: 0.78rem;
+  border-radius: 10px;
+}
+
+.vl-btn-full {
+  width: 100%;
+}
+
+.vl-stepper-btn {
+  min-width: 28px;
+  width: 28px;
+  min-height: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #1e293b;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vl-stepper-btn:hover {
+  background: #334155;
+}
+
+.vl-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vl-grid-2-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .vl-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .vl-grid-2-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.vl-mini-box {
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  padding: 9px 6px;
+  text-align: center;
+}
+
+.vl-mini-box.is-mafia {
+  border-color: rgba(244, 63, 94, 0.38);
+}
+
+.vl-mini-box.is-village {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.vl-mini-lbl {
+  display: block;
+  font-size: 0.72rem;
+  color: #cbd5e1;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.vl-mini-ctrl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+
+.vl-time-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.vl-num {
+  width: 34px;
+  min-height: 30px;
+  padding: 2px 2px;
+  border-radius: 8px;
+  border: 1px solid rgba(231, 198, 106, 0.3);
+  background: rgba(30, 41, 59, 0.9);
+  color: #fde68a;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 900;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.vl-num::-webkit-outer-spin-button,
+.vl-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.vl-join-row {
+  display: flex;
+  gap: 8px;
+}
+
+.vl-join-row input {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.vl-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #94a3b8;
+  font-size: 0.78rem;
+}
+
+.vl-divider::before,
+.vl-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ──────────────── Active Game Arena ──────────────── */
+.vl-game {
+  width: 100%;
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 12px 14px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vl-stage-bar {
+  border-radius: 20px;
+  padding: 14px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vl-stage-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vl-phase-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #fff;
+}
+
+.vl-phase-sub {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.vl-stage-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.vl-role-pill {
+  background: rgba(49, 46, 129, 0.75);
+  border: 1px solid rgba(129, 140, 248, 0.55);
+  border-radius: 12px;
+  padding: 6px 12px;
+}
+
+.vl-role-pill small {
+  display: block;
+  font-size: 0.68rem;
+  color: #c7d2fe;
+}
+
+.vl-role-pill strong {
+  font-size: 0.85rem;
+  color: #fff;
+}
+
+.vl-timer-box {
+  min-width: 76px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(231, 198, 106, 0.35);
+  text-align: center;
+}
+
+.vl-timer-val {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #f2cd6b;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.vl-timer-unit {
+  display: block;
+  font-size: 0.65rem;
+  color: #94a3b8;
+}
+
+.vl-arena {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .vl-arena {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vl-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vl-panel {
+  border-radius: 20px;
+  padding: 15px;
+}
+
+.vl-role-card {
+  border-radius: 20px;
+  padding: 16px;
+}
+
+.vl-role-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.vl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.vl-badge-village {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.vl-badge-mafia {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.5);
+}
+
+.vl-badge-gold {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.vl-badge-indigo {
+  background: rgba(99, 102, 241, 0.22);
+  color: #c7d2fe;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+}
+
+.vl-badge-slate {
+  background: rgba(100, 116, 139, 0.26);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.vl-mates-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(136, 19, 55, 0.34);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+}
+
+.vl-mates-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.vl-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vl-actions-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vl-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  background: rgba(7, 11, 24, 0.68);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  padding: 6px;
+  border-radius: 12px;
+}
+
+.vl-voters-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+}
+
+.vl-players-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .vl-players-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vl-player-card {
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.vl-player-card.is-mafia-mate {
+  background: rgba(136, 19, 55, 0.34);
+  border-color: rgba(244, 63, 94, 0.55);
+}
+
+.vl-player-card.is-dead {
+  background: rgba(10, 15, 30, 0.7);
+  border-color: rgba(71, 85, 105, 0.4);
+  opacity: 0.82;
+}
+
+.vl-player-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.vl-player-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.vl-player-name {
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.vl-player-card.is-dead .vl-player-name {
+  text-decoration: line-through;
+  color: #94a3b8;
+}
+
+.vl-player-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.vl-player-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vl-chat-box {
+  height: 310px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-inline-end: 4px;
+  margin-bottom: 10px;
+}
+
+.vl-chat-msg {
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  background: rgba(30, 41, 59, 0.82);
+  color: #e2e8f0;
+  overflow-wrap: anywhere;
+}
+
+.vl-chat-msg.is-mafia {
+  background: rgba(136, 19, 55, 0.55);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: #fecdd3;
+}
+
+.vl-chat-msg.is-gesture {
+  background: rgba(120, 53, 15, 0.45);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+.vl-logs-box {
+  height: 185px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: #cbd5e1;
+  padding-inline-end: 4px;
+}
+
+.vl-log-line {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 4px;
+}
+
+.vl-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(2, 6, 23, 0.82);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.vl-modal-card {
+  width: 100%;
+  max-width: 440px;
+  border-radius: 24px;
+  padding: 22px 18px;
+  text-align: center;
+}
+
+.vl-alert-toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 105;
+  width: min(92vw, 440px);
+  background: rgba(15, 23, 42, 0.96);
+  border: 2px solid #e7c66a;
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.vl-summary-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.vl-gestures-bar {
+  background: rgba(136, 19, 55, 0.48);
+  border: 1px solid rgba(244, 63, 94, 0.5);
+  border-radius: 12px;
+  padding: 9px;
+  margin-bottom: 8px;
+}
+
+.vl-chat-form {
+  display: flex;
+  gap: 8px;
+}
+
+.vl-chat-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+@keyframes screenShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px) rotate(-0.4deg);
+  }
+  40%,
+  80% {
+    transform: translateX(6px) rotate(0.4deg);
+  }
+}
+
+.shake-effect {
+  animation: screenShake 0.45s ease-in-out;
+}

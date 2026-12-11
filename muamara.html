@@ -1,660 +1,1099 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>المؤامرة - لعبة الخداع والتحليل السياساتي</title>
-<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
-<style>
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg-primary:#06060f;--bg-secondary:#0d0d1a;--bg-panel:rgba(18,18,40,0.85);
-  --green:#00e676;--green-dim:#004d25;--green-glow:rgba(0,230,118,0.3);
-  --red:#ff1744;--red-dim:#4d0014;--red-glow:rgba(255,23,68,0.3);
-  --gold:#ffd740;--gold-dim:#4d3f00;--gold-glow:rgba(255,215,64,0.3);
-  --purple:#7c4dff;--purple-glow:rgba(124,77,255,0.25);
-  --text:#f0f0f8;--text-muted:#7a7a9e;--text-dim:#44446a;
-  --border:rgba(255,255,255,0.08);--glass:rgba(255,255,255,0.03);
-  --radius:16px;--radius-sm:10px;--radius-lg:24px;
-  --shadow:0 8px 32px rgba(0,0,0,0.5);
-  --transition:all 0.35s cubic-bezier(0.4,0,0.2,1);
-}
-html,body{height:100dvh;overflow:hidden;font-family:'Tajawal',sans-serif;background:var(--bg-primary);color:var(--text)}
-body{display:flex;justify-content:center;align-items:center}
-#app{width:100%;max-width:480px;height:100dvh;position:relative;overflow:hidden;display:flex;flex-direction:column}
-.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:16px;overflow-y:auto;opacity:0;pointer-events:none;transition:opacity 0.35s ease,transform 0.35s ease;transform:scale(0.96)}
-.screen.active{opacity:1;pointer-events:auto;transform:scale(1)}
-.screen-wrapper{margin:auto 0;width:100%;display:flex;flex-direction:column;align-items:center}
-
-/* Background Effects */
-#bg-canvas{position:fixed;inset:0;z-index:-1;pointer-events:none}
-.bg-glow{position:fixed;border-radius:50%;filter:blur(120px);opacity:0.15;pointer-events:none;z-index:-1}
-.bg-glow.g1{width:400px;height:400px;background:var(--purple);top:-100px;right:-100px;animation:floatGlow 12s ease-in-out infinite}
-.bg-glow.g2{width:300px;height:300px;background:var(--red);bottom:-50px;left:-80px;animation:floatGlow 15s ease-in-out infinite reverse}
-@keyframes floatGlow{0%,100%{transform:translate(0,0)}50%{transform:translate(30px,20px)}}
-
-h1{font-size:2.6rem;font-weight:900;background:linear-gradient(135deg,var(--gold),#fff,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.2}
-h2{font-size:1.5rem;font-weight:700;color:var(--text)}
-h3{font-size:1.15rem;font-weight:600;color:var(--text-muted)}
-.subtitle{font-size:0.95rem;color:var(--text-muted);margin-top:6px;font-weight:300}
-
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 28px;border:none;border-radius:var(--radius);font-family:'Tajawal',sans-serif;font-size:1rem;font-weight:700;cursor:pointer;transition:var(--transition);position:relative;overflow:hidden;user-select:none;-webkit-tap-highlight-color:transparent;min-height:48px}
-.btn::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,0.12),transparent);opacity:0;transition:opacity 0.3s}
-.btn:hover::before{opacity:1}
-.btn:active{transform:scale(0.96)}
-.btn-primary{background:linear-gradient(135deg,var(--gold),#ffab00);color:#000;box-shadow:0 4px 20px var(--gold-glow)}
-.btn-green{background:linear-gradient(135deg,var(--green),#00c853);color:#000;box-shadow:0 4px 20px var(--green-glow)}
-.btn-red{background:linear-gradient(135deg,var(--red),#d50000);color:#fff;box-shadow:0 4px 20px var(--red-glow)}
-.btn-ghost{background:var(--glass);border:1px solid var(--border);color:var(--text);backdrop-filter:blur(10px)}
-.btn-ghost:hover{border-color:rgba(255,255,255,0.18);background:rgba(255,255,255,0.06)}
-.btn-sm{padding:8px 16px;font-size:0.85rem;border-radius:var(--radius-sm);min-height:38px}
-.btn-lg{padding:16px 36px;font-size:1.15rem;border-radius:var(--radius-lg);min-height:54px}
-.btn-block{width:100%}
-.btn:disabled{opacity:0.4;cursor:not-allowed;transform:none!important}
-
-.panel{background:var(--bg-panel);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;backdrop-filter:blur(20px);box-shadow:var(--shadow);width:100%}
-.input-field{width:100%;padding:12px 16px;background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:'Tajawal',sans-serif;font-size:0.95rem;outline:none;transition:var(--transition);direction:rtl}
-.input-field:focus{border-color:var(--gold);box-shadow:0 0 15px var(--gold-glow)}
-.input-field::placeholder{color:var(--text-dim)}
-
-/* Modal System */
-.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;z-index:999;opacity:0;pointer-events:none;transition:opacity 0.3s ease}
-.modal-overlay.active{opacity:1;pointer-events:auto}
-.modal-box{background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius-lg);padding:24px;width:90%;max-width:380px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,0.8);transform:scale(0.9);transition:transform 0.3s ease}
-.modal-overlay.active .modal-box{transform:scale(1)}
-
-.score-tracker{display:flex;gap:12px;align-items:center;justify-content:center;width:100%;padding:6px 0}
-.score-slots{display:flex;gap:6px}
-.score-slot{width:34px;height:34px;border-radius:8px;border:2px solid;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.8rem;transition:var(--transition)}
-.score-slot.green{border-color:var(--green-dim);color:var(--green-dim);background:rgba(0,230,118,0.03)}
-.score-slot.green.filled{background:var(--green);border-color:var(--green);color:#000;box-shadow:0 0 15px var(--green-glow)}
-.score-slot.red{border-color:var(--red-dim);color:var(--red-dim);background:rgba(255,23,68,0.03)}
-.score-slot.red.filled{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 15px var(--red-glow)}
-
-.player-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:8px;width:100%}
-.player-card{background:var(--glass);border:1px solid var(--border);border-radius:var(--radius);padding:12px 8px;text-align:center;cursor:pointer;transition:var(--transition);position:relative}
-.player-card:hover{border-color:rgba(255,255,255,0.15);transform:translateY(-2px)}
-.player-card.selected{border-color:var(--gold);box-shadow:0 0 20px var(--gold-glow);background:rgba(255,215,64,0.05)}
-.player-card.eliminated{opacity:0.3;pointer-events:none;text-decoration:line-through}
-.player-card.is-president{border-color:var(--gold);background:rgba(255,215,64,0.05)}
-.player-card.is-president::after{content:'👑';position:absolute;top:-8px;left:50%;transform:translateX(-50%);font-size:1.1rem}
-.player-avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--purple),#448aff);display:flex;align-items:center;justify-content:center;margin:0 auto 6px;font-size:1.1rem;font-weight:800;color:#fff}
-.player-name{font-size:0.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.player-status{font-size:0.68rem;color:var(--text-muted);margin-top:2px}
-.player-green-counter{font-size:0.7rem;color:var(--green);font-weight:700;margin-top:2px}
-
-.role-reveal-card{width:260px;min-height:240px;border-radius:var(--radius-lg);padding:20px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;transition:var(--transition)}
-.role-reveal-card.role-citizen{background:linear-gradient(145deg,rgba(0,77,37,0.4),rgba(0,200,83,0.1));border:2px solid var(--green);box-shadow:0 0 30px var(--green-glow)}
-.role-reveal-card.role-criminal{background:linear-gradient(145deg,rgba(77,0,20,0.4),rgba(255,23,68,0.1));border:2px solid var(--red);box-shadow:0 0 30px var(--red-glow)}
-.role-reveal-card.role-assistant{background:linear-gradient(145deg,rgba(77,0,20,0.3),rgba(255,82,82,0.1));border:2px solid #ff5252;box-shadow:0 0 30px rgba(255,82,82,0.3)}
-.role-reveal-card.role-imposter{background:linear-gradient(145deg,rgba(124,77,255,0.4),rgba(0,229,255,0.1));border:2px solid var(--purple);box-shadow:0 0 30px var(--purple-glow)}
-
-.known-allies-box{background:rgba(0,0,0,0.4);border:1px solid rgba(255,23,68,0.4);border-radius:var(--radius-sm);padding:10px 14px;width:100%;text-align:center;margin-top:6px}
-.known-allies-title{font-size:0.82rem;color:var(--text-muted);margin-bottom:4px}
-.known-allies-list{font-size:1.15rem;font-weight:900;color:var(--red)}
-
-.fail-counter{display:flex;gap:6px;align-items:center;justify-content:center}
-.fail-dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--text-dim);display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:800;transition:var(--transition)}
-.fail-dot.active{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 12px var(--red-glow)}
-
-.toggle-switch{position:relative;display:inline-block;width:44px;height:24px;flex-shrink:0}
-.toggle-switch input{opacity:0;width:0;height:0}
-.toggle-slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background-color:var(--text-dim);transition:.3s;border-radius:24px}
-.toggle-slider:before{position:absolute;content:"";height:18px;width:18px;left:3px;bottom:3px;background-color:white;transition:.3s;border-radius:50%}
-input:checked + .toggle-slider{background-color:var(--green)}
-input:checked + .toggle-slider:before{transform:translateX(20px)}
-
-.setting-item{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-bottom:1px solid var(--border)}
-.setting-header{display:flex;align-items:center;justify-content:space-between}
-.setting-title{font-size:0.95rem;font-weight:700;color:var(--text)}
-.setting-desc{font-size:0.78rem;color:var(--text-muted);line-height:1.4}
-
-.select-control{width:100%;padding:10px;background:rgba(255,255,255,0.05);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:'Tajawal',sans-serif;font-size:0.9rem;outline:none}
-
-.vote-btn-group{display:flex;gap:12px;width:100%;margin-top:16px}
-.vote-btn{flex:1;padding:16px;border-radius:var(--radius-lg);font-size:1.15rem;font-weight:800}
-.vote-results{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.vote-chip{padding:6px 12px;border-radius:16px;font-size:0.8rem;font-weight:600;display:flex;align-items:center;gap:4px}
-.vote-chip.approve{background:rgba(0,230,118,0.15);color:var(--green);border:1px solid rgba(0,230,118,0.2)}
-.vote-chip.reject{background:rgba(255,23,68,0.15);color:var(--red);border:1px solid rgba(255,23,68,0.2)}
-
-.log-toggle{position:fixed;bottom:14px;left:14px;z-index:100;width:42px;height:42px;border-radius:50%;background:var(--bg-panel);border:1px solid var(--border);color:var(--text-muted);font-size:1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(10px)}
-.log-panel{position:fixed;bottom:0;left:0;right:0;max-height:55vh;background:var(--bg-secondary);border-top:1px solid var(--border);transform:translateY(100%);transition:transform 0.4s ease;z-index:99;overflow-y:auto;padding:16px;border-radius:var(--radius-lg) var(--radius-lg) 0 0}
-.log-panel.open{transform:translateY(0)}
-.log-entry{padding:6px 10px;border-radius:var(--radius-sm);margin-bottom:6px;font-size:0.8rem;background:rgba(255,255,255,0.02);border:1px solid var(--border)}
-.log-entry.log-green{border-right:3px solid var(--green)}
-.log-entry.log-red{border-right:3px solid var(--red)}
-.log-entry.log-gold{border-right:3px solid var(--gold)}
-
-.win-overlay{position:absolute;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px}
-.win-overlay.citizens-win{background:linear-gradient(180deg,rgba(0,77,37,0.95),rgba(6,6,15,0.98))}
-.win-overlay.criminals-win{background:linear-gradient(180deg,rgba(77,0,20,0.95),rgba(6,6,15,0.98))}
-
-.divider{width:80%;height:1px;background:var(--border);margin:14px 0}
-.text-center{text-align:center}
-.mt-1{margin-top:6px}.mt-2{margin-top:12px}.mt-3{margin-top:20px}
-.mb-1{margin-bottom:6px}.mb-2{margin-bottom:12px}
-.flex-col{display:flex;flex-direction:column;align-items:center}
-.scroll-area{overflow-y:auto;max-height:50vh;width:100%;padding:2px}
-.scroll-area::-webkit-scrollbar{width:4px}
-.scroll-area::-webkit-scrollbar-thumb{background:var(--text-dim);border-radius:2px}
-.hidden{display:none!important}
-
-/* ── أونلاين: الصفحة بتتحرك عادي بدل الشاشات الثابتة ── */
-html,body{height:auto;min-height:100dvh;overflow:auto}
-body{display:block}
-#app{height:auto;min-height:100dvh;overflow:visible;margin:auto;padding:10px 16px 32px}
-#view,.stage{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;text-align:center}
-.center{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;text-align:center}
-.home{color:var(--gold);font-weight:800;text-decoration:none}
-#net{color:var(--gold);text-align:center;min-height:1.5em}
-.huge{font-size:3.5rem}.code{font-size:2.4rem;font-weight:900;letter-spacing:8px;direction:ltr;color:var(--gold)}
-.row{display:flex;gap:10px;width:100%;flex-wrap:wrap;justify-content:center}.row>.btn{flex:1}
-.card-btn{padding:20px 8px;font-size:1.3rem}
-button.player-card{font-family:inherit;color:var(--text)}button.player-card:disabled{cursor:default}
-.player-card.dim{opacity:.35}.off{opacity:.45}
-.vote-btn.chosen{outline:3px solid #fff}.vote-chip.wait{border:1px solid var(--border)}
-.lbl{font-size:.75rem;color:var(--text-muted)}.lbl.green{color:var(--green)}.lbl.red{color:var(--red)}
-.line{display:flex;justify-content:space-between;gap:8px;width:100%;background:var(--glass);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;font-size:.85rem}
-details.panel{padding:12px 16px;text-align:right}summary{cursor:pointer;font-weight:700}
-.select-control option{background:#0d0d1a}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>المؤامرة - لعبة الخداع والتحليل السياساتي</title>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/platform-base.css">
+  <link rel="stylesheet" href="css/themes/muamara.css">
 </head>
 <body>
-<div class="bg-glow g1"></div><div class="bg-glow g2"></div>
-<div id="app">
-<a class="home" href="index.html">🏠 كل الألعاب</a>
-<div id="net" role="status"></div>
-<main id="view"></main>
-</div>
-<template id="settings-tpl">
-        <!-- NEW SETTING: EVIL COUNT -->
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">🔪 عدد فريق المجرمين</span>
-          </div>
-          <select class="select-control" id="opt-evil-count">
-            <option value="auto">⚙️ تلقائي (حسب عدد اللاعبين)</option>
-            <option value="1">1 (زعيم فقط)</option>
-            <option value="2">2 (زعيم + 1 مساعد)</option>
-            <option value="3">3 (زعيم + 2 مساعدين)</option>
-            <option value="4">4 (زعيم + 3 مساعدين)</option>
-            <option value="5">5 (زعيم + 4 مساعدين)</option>
-            <option value="6">6 (زعيم + 5 مساعدين)</option>
-            <option value="7">7 (زعيم + 6 مساعدين)</option>
-          </select>
-          <p class="setting-desc">تحديد عدد أفراد فريق المجرمين الإجمالي بدلاً من الاعتماد على التوزيع التلقائي.</p>
-        </div>
+  <div class="bg-glow g1"></div>
+  <div class="bg-glow g2"></div>
+  <div id="err" class="mu-err" role="status"></div>
+  <div id="app"><main id="view"></main></div>
 
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">👑 تداول الرئاسة عشوائياً</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="opt-random-pres">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <p class="setting-desc">اختر الرئيس القادم عشوائياً من بين الأحياء بدلاً من الدوران الدوري المتسلسل.</p>
-        </div>
+  <template id="settings-tpl">
+    <div class="setting-item">
+      <div class="setting-header"><span class="setting-title">🔪 عدد فريق المجرمين</span></div>
+      <select class="select-control" id="opt-evil-count">
+        <option value="auto">⚙️ تلقائي (حسب عدد اللاعبين)</option>
+        <option value="1">1 (زعيم فقط)</option>
+        <option value="2">2 (زعيم + 1 مساعد)</option>
+        <option value="3">3 (زعيم + 2 مساعدين)</option>
+        <option value="4">4 (زعيم + 3 مساعدين)</option>
+        <option value="5">5 (زعيم + 4 مساعدين)</option>
+        <option value="6">6 (زعيم + 5 مساعدين)</option>
+        <option value="7">7 (زعيم + 6 مساعدين)</option>
+      </select>
+      <p class="setting-desc">تحديد عدد أفراد فريق المجرمين الإجمالي بدلاً من الاعتماد على التوزيع التلقائي.</p>
+    </div>
+    <div class="setting-item">
+      <div class="setting-header">
+        <span class="setting-title">👑 تداول الرئاسة عشوائياً</span>
+        <label class="toggle-switch"><input type="checkbox" id="opt-random-pres"><span class="toggle-slider"></span></label>
+      </div>
+      <p class="setting-desc">اختر الرئيس القادم عشوائياً من بين الأحياء بدلاً من الدوران الدوري المتسلسل.</p>
+    </div>
+    <div class="setting-item">
+      <div class="setting-header"><span class="setting-title">🗳️ طريقة التصويت</span></div>
+      <select class="select-control" id="opt-voting-mode">
+        <option value="secret">🔐 تصويت سري (مخفي حتى النتيجة)</option>
+        <option value="public">📢 تصويت علني مباشر</option>
+      </select>
+      <p class="setting-desc">اختر ما إذا كانت الأصوات تظهر للجميع لحظيًا أم تبقى مخفية حتى يصوت الكل.</p>
+    </div>
+    <div class="setting-item">
+      <div class="setting-header">
+        <span class="setting-title">⭐ صوت مضاعف لداعم المواطنين</span>
+        <label class="toggle-switch"><input type="checkbox" id="opt-mvp-voter"><span class="toggle-slider"></span></label>
+      </div>
+      <p class="setting-desc">اللاعب الذي ساهم بـ 3 بطاقات خضراء فأكثر كمستشار يحصل صوته على قوة مضاعفة (صوتان) في التصويت.</p>
+    </div>
+    <div class="setting-item">
+      <div class="setting-header"><span class="setting-title">🔄 إعادة انتخاب الحكومة السابقة</span></div>
+      <select class="select-control" id="opt-term-restriction">
+        <option value="auto">⚙️ قياسية (حسب عدد اللاعبين)</option>
+        <option value="none">🔓 السماح للجميع (إلغاء الحظر)</option>
+        <option value="chancellor">🛑 حظر المستشار السابق فقط</option>
+        <option value="president">👑 حظر الرئيس السابق فقط</option>
+        <option value="both">⛔ حظر الرئيس والمستشار السابقين</option>
+      </select>
+      <p class="setting-desc">تحديد قيود اختيار المستشار الجديد بالنسبة لأعضاء الحكومة السابقة مباشرة.</p>
+    </div>
+    <div class="setting-item">
+      <div class="setting-header">
+        <span class="setting-title">👁️ كشف المستقبل عند 3 كروت خضراء</span>
+        <label class="toggle-switch"><input type="checkbox" id="opt-peek-deck"><span class="toggle-slider"></span></label>
+      </div>
+      <p class="setting-desc">يستطيع الرئيس الاطلاع سرًا على ألوان البطاقات الثلاث القادمة بمجرد الوصول لـ 3 بطاقات خضراء.</p>
+    </div>
+    <div class="setting-item">
+      <div class="setting-header">
+        <span class="setting-title">🎲 التشكيل العشوائي للحكومة</span>
+        <label class="toggle-switch"><input type="checkbox" id="opt-random-gov"><span class="toggle-slider"></span></label>
+      </div>
+      <p class="setting-desc">يتم اختيار المستشار عشوائيًا من الخيارات المتاحة تلقائيًا دون اختيار يدوي من الرئيس.</p>
+    </div>
+    <div class="setting-item">
+      <div class="setting-header">
+        <span class="setting-title">👑 فوز كبير المجرمين بالانتخاب</span>
+        <label class="toggle-switch"><input type="checkbox" id="opt-master-election-win"><span class="toggle-slider"></span></label>
+      </div>
+      <p class="setting-desc">إذا تم انتخاب كبير المجرمين مستشارًا بعد إقرار 3 بطاقات حمراء يفوز المجرمون فورًا.</p>
+    </div>
+    <div class="setting-item">
+      <div class="setting-header">
+        <span class="setting-title">🎭 شخصية المحتال (Imposter)</span>
+        <label class="toggle-switch"><input type="checkbox" id="opt-imposter-role"><span class="toggle-slider"></span></label>
+      </div>
+      <p class="setting-desc">شخصية مستقلة هدفها تضليل الجميع، وشرط فوزها الوحيد هو البقاء حية حتى نهاية اللعبة.</p>
+    </div>
+  </template>
 
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">🗳️ طريقة التصويت</span>
-          </div>
-          <select class="select-control" id="opt-voting-mode">
-            <option value="secret">🔐 تصويت سري (مخفي حتى النتيجة)</option>
-            <option value="public">📢 تصويت علني مباشر</option>
-          </select>
-          <p class="setting-desc">اختر ما إذا كانت الأصوات تظهر للجميع لحظيًا أم تبقى مخفية حتى يصوت الكل.</p>
-        </div>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/firebase-helpers.js"></script>
+  <script src="js/firebase-core.js"></script>
+  <script src="js/game-room-bridge.js"></script>
 
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">⭐ صوت مضاعف لداعم المواطنين</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="opt-mvp-voter">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <p class="setting-desc">اللاعب الذي ساهم بـ 3 بطاقات خضراء فأكثر كمستشار يحصل صوته على قوة مضاعفة (صوتان) في التصويت.</p>
-        </div>
+  <script>
+    'use strict';
+    const H = window.GamiezHelpers;
+    const FB = window.GamiezFirebase;
 
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">🔄 إعادة انتخاب الحكومة السابقة</span>
-          </div>
-          <select class="select-control" id="opt-term-restriction">
-            <option value="auto">⚙️ قياسية (حسب عدد اللاعبين)</option>
-            <option value="none">🔓 السماح للجميع (إلغاء الحظر)</option>
-            <option value="chancellor">🛑 حظر المستشار السابق فقط</option>
-            <option value="president">👑 حظر الرئيس السابق فقط</option>
-            <option value="both">⛔ حظر الرئيس والمستشار السابقين</option>
-          </select>
-          <p class="setting-desc">تحديد قيود اختيار المستشار الجديد بالنسبة لأعضاء الحكومة السابقة مباشرة.</p>
-        </div>
+    const CONFIG = {
+      roles: { 5: [3, 1], 6: [4, 1], 7: [4, 2], 8: [5, 2], 9: [5, 3], 10: [6, 3], 11: [6, 4], 12: [7, 4], 13: [8, 4], 14: [8, 5], 15: [9, 5], 16: [10, 5] },
+      cards: (n) => n <= 8 ? { red: 11, green: 6 } : n <= 10 ? { red: 13, green: 6 } : n <= 12 ? { red: 15, green: 6 } : { red: 17, green: 7 },
+      term: (n) => n <= 8 ? 'chancellor' : n <= 11 ? 'both' : 'two_governments',
+      powers: { 2: 'investigate', 3: 'pick_president', 4: 'execute', 5: 'execute' }
+    };
+    const DEFAULTS = {
+      votingMode: 'secret',
+      mvpVoter: false,
+      termRestriction: 'auto',
+      peekDeckOn3Green: false,
+      randomGovernment: false,
+      randomPresident: false,
+      masterElectionWin: false,
+      imposterRole: false,
+      customEvilCount: 'auto'
+    };
+    const OPT = {
+      votingMode: 'opt-voting-mode',
+      mvpVoter: 'opt-mvp-voter',
+      termRestriction: 'opt-term-restriction',
+      peekDeckOn3Green: 'opt-peek-deck',
+      randomGovernment: 'opt-random-gov',
+      randomPresident: 'opt-random-pres',
+      masterElectionWin: 'opt-master-election-win',
+      imposterRole: 'opt-imposter-role',
+      customEvilCount: 'opt-evil-count'
+    };
+    const ROLE = {
+      citizen: ['مواطن 🛡️', '🛡️', 'role-citizen'],
+      criminal: ['المجرم 🔪', '🔪', 'role-criminal'],
+      assistant: ['مساعد المجرم 🗡️', '🗡️', 'role-assistant'],
+      imposter: ['المحتال 🎭', '🎭', 'role-imposter']
+    };
+    const POWER = {
+      investigate: ['🔍 التحقيق', 'اختر لاعبًا لكشف انتمائه'],
+      pick_president: ['🎯 اختيار الرئيس القادم', 'اختر من يكون الرئيس التالي مباشرة'],
+      execute: ['⚔️ الإعدام', 'اختر لاعبًا لإقصائه نهائيًا']
+    };
 
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">👁️ كشف المستقبل عند 3 كروت خضراء</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="opt-peek-deck">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <p class="setting-desc">يستطيع الرئيس الاطلاع سرًا على ألوان البطاقات الثلاث القادمة بمجرد الوصول لـ 3 بطاقات خضراء.</p>
-        </div>
+    const Sound = {
+      ctx: null,
+      muted: false,
+      init() {
+        try {
+          if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+        } catch (e) {}
+      },
+      play(type) {
+        if (this.muted) return;
+        const T = {
+          click: [[800, 0.05]],
+          reveal: [[400, 0.05], [800, 0.1]],
+          vote: [[600, 0.08], [900, 0.1]],
+          card: [[500, 0.06]],
+          greenCard: [[523, 0.08], [784, 0.12]],
+          redCard: [[200, 0.25]],
+          execute: [[100, 0.4]],
+          victory: [[523, 0.18], [659, 0.18], [784, 0.18], [1047, 0.18]]
+        }[type];
+        if (!this.ctx || !T) return;
+        try {
+          T.forEach(([f, d], i) => {
+            const t = this.ctx.currentTime + i * 0.11;
+            const o = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            o.frequency.value = f;
+            if (f <= 200) o.type = 'sawtooth';
+            g.gain.setValueAtTime(0.15, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + d);
+            o.connect(g).connect(this.ctx.destination);
+            o.start(t);
+            o.stop(t + d);
+          });
+        } catch (e) {}
+      }
+    };
+    try { Sound.muted = !!localStorage.getItem('mu-mute'); } catch (e) {}
+    document.addEventListener('click', () => Sound.init(), { once: true });
 
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">🎲 التشكيل العشوائي للحكومة</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="opt-random-gov">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <p class="setting-desc">يتم اختيار المستشار عشوائيًا من الخيارات المتاحة تلقائيًا دون اختيار يدوي من الرئيس.</p>
-        </div>
+    const $ = (id) => document.getElementById(id);
+    const setErr = (t) => { $('err').textContent = t || ''; };
+    function el(tag, props = {}, ...kids) {
+      const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(props)) {
+        if (v == null || v === false) continue;
+        if (k.startsWith('on')) e[k] = v;
+        else if (k === 'class') e.className = v;
+        else e.setAttribute(k, v);
+      }
+      e.append(...kids.flat(9).filter((x) => x != null && x !== false));
+      return e;
+    }
+    const B = (t, f, c = 'btn-primary', off = false) => el('button', { type: 'button', class: 'btn ' + c, disabled: off, onclick: () => { Sound.play('click'); f(); } }, t);
+    const T = (tag, t, c) => el(tag, c ? { class: c } : {}, t);
+    const P = (t) => T('p', t, 'subtitle');
+    const store = {
+      get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+      set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    };
+    const shuffle = (a) => {
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
 
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">👑 فوز كبير المجرمين بالانتخاب</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="opt-master-election-win">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <p class="setting-desc">إذا تم انتخاب كبير المجرمين مستشارًا بعد إقرار 3 بطاقات حمراء يفوز المجرمون فورًا.</p>
-        </div>
+    let V = null;
+    let lastStepSeen = -1;
+    let pickSel = null;
+    let showRole = false;
+    let logOpen = false;
 
-        <div class="setting-item">
-          <div class="setting-header">
-            <span class="setting-title">🎭 شخصية المحتال (Imposter)</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="opt-imposter-role">
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
-          <p class="setting-desc">شخصية مستقلة هدفها تضليل الجميع، وشرط فوزها الوحيد هو البقاء حية حتى نهاية اللعبة.</p>
-        </div>
-      </template>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script><script>/*alaab-sess*/(function(){try{var o=mqtt.connect;mqtt.connect=function(u,p){p=Object.assign({keepalive:15,connectTimeout:8000,reconnectPeriod:2000,resubscribe:true},p||{});return o.call(mqtt,u,p)}}catch(e){}})();</script>
-<script>
-const BROKER=window.TEST_BROKER||'wss://broker.emqx.io:8084/mqtt', PREFIX='muamara-t6j1/';
-const CONFIG={
- roles:{5:[3,1],6:[4,1],7:[4,2],8:[5,2],9:[5,3],10:[6,3],11:[6,4],12:[7,4],13:[8,4],14:[8,5],15:[9,5],16:[10,5]}, /* [مواطنين، مساعدين] + مجرم */
- cards:n=>n<=8?{red:11,green:6}:n<=10?{red:13,green:6}:n<=12?{red:15,green:6}:{red:17,green:7},
- term:n=>n<=8?'chancellor':n<=11?'both':'two_governments',
- powers:{2:'investigate',3:'pick_president',4:'execute',5:'execute'}};
-const DEFAULTS={votingMode:'secret',mvpVoter:false,termRestriction:'auto',peekDeckOn3Green:false,randomGovernment:false,randomPresident:false,masterElectionWin:false,imposterRole:false,customEvilCount:'auto'};
-const OPT={votingMode:'opt-voting-mode',mvpVoter:'opt-mvp-voter',termRestriction:'opt-term-restriction',peekDeckOn3Green:'opt-peek-deck',randomGovernment:'opt-random-gov',randomPresident:'opt-random-pres',masterElectionWin:'opt-master-election-win',imposterRole:'opt-imposter-role',customEvilCount:'opt-evil-count'};
-const ROLE={citizen:['مواطن 🛡️','🛡️','role-citizen'],criminal:['المجرم 🔪','🔪','role-criminal'],assistant:['مساعد المجرم 🗡️','🗡️','role-assistant'],imposter:['المحتال 🎭','🎭','role-imposter']};
-const POWER={investigate:['🔍 التحقيق','اختر لاعبًا لكشف انتمائه'],pick_president:['🎯 اختيار الرئيس القادم','اختر من يكون الرئيس التالي مباشرة'],execute:['⚔️ الإعدام','اختر لاعبًا لإقصائه نهائيًا']};
+    const alive = (g) => g.players.filter((p) => p.alive);
+    const nameOf = (g, i) => (g.players[i] ? g.players[i].name : '');
+    const pushLog = (g, t, type = 'neutral') => g.log.push({ t, type });
+    function go(g, phase) { g.phase = phase; g.step++; }
 
-const Sound={ctx:null,
- init(){try{if(!this.ctx)this.ctx=new(window.AudioContext||window.webkitAudioContext)();if(this.ctx.state==='suspended')this.ctx.resume()}catch(e){}},
- play(type){const T={click:[[800,.05]],reveal:[[400,.05],[800,.1]],vote:[[600,.08],[900,.1]],card:[[500,.06]],greenCard:[[523,.08],[784,.12]],redCard:[[200,.25]],execute:[[100,.4]],victory:[[523,.18],[659,.18],[784,.18],[1047,.18]]}[type];
-  if(!this.ctx||!T)return;try{T.forEach(([f,d],i)=>{const t=this.ctx.currentTime+i*.11,o=this.ctx.createOscillator(),g=this.ctx.createGain();o.frequency.value=f;if(f<=200)o.type='sawtooth';g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(this.ctx.destination);o.start(t);o.stop(t+d)})}catch(e){}}};
-document.addEventListener('click',()=>Sound.init(),{once:true});
+    function eligible(g) {
+      const bad = new Set();
+      const term = g.opt.termRestriction === 'auto' ? CONFIG.term(g.n) : g.opt.termRestriction;
+      if (term === 'chancellor' || term === 'both') bad.add(g.lastChan);
+      if (term === 'president' || term === 'both') bad.add(g.lastPres);
+      if (term === 'two_governments') g.govs.slice(-2).forEach((x) => { bad.add(x.pres); bad.add(x.chan); });
+      const all = g.players.map((_, i) => i).filter((i) => g.players[i].alive && i !== g.pres);
+      const ok = all.filter((i) => !bad.has(i));
+      return ok.length ? ok : all;
+    }
 
-const $=id=>document.getElementById(id);
-function el(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k.startsWith('on'))e[k]=v;else if(k==='class')e.className=v;else e.setAttribute(k,v)}e.append(...kids.flat(9).filter(x=>x!=null&&x!==false));return e}
-const B=(t,f,c='btn-primary',off=false)=>{const b=el('button',{type:'button',class:'btn '+c,onclick:()=>{Sound.play('click');f(b)}},t);b.disabled=off;return b};
-const T=(tag,t,c)=>el(tag,c?{class:c}:{},t), P=t=>T('p',t,'subtitle');
-const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-const rid=()=>Math.random().toString(36).slice(2,10);
-let me=store.get('mu-id');if(!me){me=rid();store.set('mu-id',me)}
-let client,code='',isHost=false,S=null,V=null,last='',lastSeen=0,pickSel=null,showRole=false,logOpen=false;
-const net=t=>$('net').textContent=t;
-function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+    function nominate(g, i) {
+      g.chan = i;
+      g.votes = {};
+      pushLog(g, `👑 ${nameOf(g, g.pres)} اختار ${nameOf(g, i)} مستشارًا`, 'gold');
+      go(g, 'vote');
+    }
 
-/* الاتصال */
-function connect(topic,onMsg,onReady){
- if(typeof mqtt==='undefined')return net('تعذر تحميل مكتبة الاتصال، تأكد من الإنترنت وحدّث الصفحة');
- net('جاري الاتصال…');
- client=mqtt.connect(BROKER,{clientId:'mu_'+me+rid(),reconnectPeriod:2000});
- client.on('connect',()=>{net('');client.subscribe(topic,onReady)});
- client.on('message',(t,m)=>{try{onMsg(JSON.parse(m.toString()))}catch(e){console.error(e)}});
- client.on('reconnect',()=>net('جاري إعادة الاتصال…'));
-}
-const pub=(t,d)=>client&&client.publish(PREFIX+code+'/'+t,JSON.stringify(d));
-const send=a=>{a.id=me;if(V&&V.g)a.step=V.g.step;isHost?handle(a):pub('up',a)};
+    function nextPresident(g) {
+      g.round++;
+      if (g.special >= 0 && g.players[g.special] && g.players[g.special].alive) g.pres = g.special;
+      else if (g.opt.randomPresident) {
+        const o = alive(g).map((p) => g.players.indexOf(p)).filter((i) => i !== g.pres);
+        g.pres = o[(Math.random() * o.length) | 0];
+      } else {
+        do g.pres = (g.pres + 1) % g.n; while (!g.players[g.pres].alive);
+      }
+      g.special = -1;
+      g.chan = -1;
+      g.info = null;
+      g.result = null;
+      pushLog(g, `👑 ${nameOf(g, g.pres)} أصبح الرئيس`, 'gold');
+      go(g, 'nominate');
+      if (g.opt.randomGovernment) {
+        const e = eligible(g);
+        if (e.length) nominate(g, e[(Math.random() * e.length) | 0]);
+      }
+    }
 
-/* ───────── منطق اللعبة (على جهاز صاحب الغرفة) ───────── */
-const online=u=>u===me||Date.now()-S.m[u].seen<15000;
-const alive=()=>S.g.players.filter(p=>p.alive);
-const nameOf=i=>S.g.players[i].name;
-const log=(t,type='neutral')=>S.g.log.push({t,type});
-function go(phase){S.g.phase=phase;S.g.step++}
-function startGame(){
- const ids=S.order.filter(online).slice(0,16),n=ids.length;if(n<5)return;
- const o=S.settings;let[cit,asst]=CONFIG.roles[n];
- if(o.customEvilCount!=='auto'){const e=Math.min(+o.customEvilCount,n-1);asst=e-1;cit=n-e}
- const roles=['criminal',...Array(asst).fill('assistant'),...Array(cit).fill('citizen')];
- if(o.imposterRole&&cit>1)roles[roles.indexOf('citizen')]='imposter';
- shuffle(roles);
- const c=CONFIG.cards(n);
- S.g={opt:{...o},n,players:ids.map((u,i)=>({u,name:S.m[u].n,role:roles[i],alive:true,investigated:false,green:0})),
-  deck:shuffle([...Array(c.red).fill('red'),...Array(c.green).fill('green')]),discard:[],green:0,red:0,pres:-1,chan:-1,lastPres:-1,lastChan:-1,govs:[],fail:0,round:0,special:-1,
-  votes:{},drawn:[],hand:[],peeked:false,used:{},ready:{},log:[],step:S.step0=(S.step0||0)+1000,phase:'roles',result:null,info:null};
- log('🎮 بدأت اللعبة!','gold');
-}
-function nextPresident(){
- const g=S.g;g.round++;
- if(g.special>=0&&g.players[g.special].alive)g.pres=g.special;
- else if(g.opt.randomPresident){const o=alive().map(p=>g.players.indexOf(p)).filter(i=>i!==g.pres);g.pres=o[Math.random()*o.length|0]}
- else{do g.pres=(g.pres+1)%g.n;while(!g.players[g.pres].alive)}
- g.special=-1;g.chan=-1;g.info=null;g.result=null;
- log(`👑 ${nameOf(g.pres)} أصبح الرئيس`,'gold');
- go('nominate');
- if(g.opt.randomGovernment){const e=eligible();if(e.length)nominate(e[Math.random()*e.length|0])}
-}
-function eligible(){
- const g=S.g,bad=new Set();
- const term=g.opt.termRestriction==='auto'?CONFIG.term(g.n):g.opt.termRestriction;
- if(term==='chancellor'||term==='both')bad.add(g.lastChan);
- if(term==='president'||term==='both')bad.add(g.lastPres);
- if(term==='two_governments')g.govs.slice(-2).forEach(x=>{bad.add(x.pres);bad.add(x.chan)});
- const all=g.players.map((p,i)=>i).filter(i=>g.players[i].alive&&i!==g.pres);
- const ok=all.filter(i=>!bad.has(i));return ok.length?ok:all;
-}
-function nominate(i){const g=S.g;g.chan=i;g.votes={};log(`🤝 ${nameOf(g.pres)} اختار ${nameOf(i)} مستشارًا`,'gold');go('vote')}
-function mvp(){const g=S.g;if(!g.opt.mvpVoter)return -1;let m=2,at=-1;g.players.forEach((p,i)=>{if(p.green>m){m=p.green;at=i}});return at}
-function tally(){
- const g=S.g,m=mvp();let yes=0,no=0;const list=[];
- g.players.forEach((p,i)=>{if(!p.alive||!(i in g.votes))return;const w=i===m?2:1;g.votes[i]?yes+=w:no+=w;list.push({i,v:g.votes[i],x2:w===2})});
- if(!list.length)return;
- const tie=yes===no,ok=tie?Math.random()>.5:yes>no;
- g.result={yes,no,tie,ok,list};
- log(`🗳️ النتيجة: ${yes} موافق / ${no} رافض ← ${ok?'تمت الموافقة':'تم الرفض'}${tie?' (حُسمت عشوائيًا بسبب التعادل)':''}`,ok?'green':'red');
- go('voteResult');
-}
-function refill(){const g=S.g;if(g.deck.length<3){g.deck=shuffle(g.deck.concat(g.discard));g.discard=[];log('🔄 تم خلط الكومة من جديد')}}
-function afterVote(){
- const g=S.g;
- if(g.result.ok){
-  g.fail=0;g.lastPres=g.pres;g.lastChan=g.chan;g.govs.push({pres:g.pres,chan:g.chan});
-  if(g.opt.masterElectionWin&&g.red>=3&&g.players[g.chan].role==='criminal')return end('criminals','تم انتخاب المجرم الأساسي مستشارًا بعد إقرار 3 بطاقات حمراء! 🔴');
-  refill();g.drawn=g.deck.splice(0,3);return go('presCards');
- }
- g.fail++;log(`⚠️ عداد الفشل: ${g.fail}/2`,'red');
- if(g.fail<2)return nextPresident();
- /* فوضى: بطاقة حمراء من غير قدرات رئاسية */
- g.fail=0;g.red++;
- log('🔴 فشل التصويت مرتين! بطاقة حمراء تلقائية (فوضى)','red');go('chaos');
-}
-function win(){
- const g=S.g;
- if(g.green>=5){end('citizens','تم تمرير 5 بطاقات خضراء! 🟢');return true}
- if(g.red>=6){end('criminals','تم تمرير 6 بطاقات حمراء! 🔴');return true}
- return false;
-}
-function end(winner,reason){const g=S.g;g.info={winner,reason};log(`🏆 ${winner==='citizens'?'المواطنون فازوا!':'المجرمون فازوا!'} - ${reason}`,winner==='citizens'?'green':'red');go('over')}
-function targets(power){const g=S.g;return g.players.map((p,i)=>i).filter(i=>g.players[i].alive&&i!==g.pres&&(power!=='investigate'||!g.players[i].investigated))}
-function startPower(){
- const g=S.g,p=CONFIG.powers[g.red];
- if(!p||g.used[g.red]||!targets(p).length)return nextPresident();
- g.used[g.red]=true;g.info={power:p};log(`⚡ قدرة خاصة: ${POWER[p][0]}`,'gold');go('power');
-}
-function afterCard(){
- const g=S.g;if(win())return;
- if(g.opt.peekDeckOn3Green&&g.green===3&&!g.peeked){g.peeked=true;refill();g.info={peek:g.deck.slice(0,3)};log('👁️ الرئيس تفقّد البطاقات الثلاث القادمة','gold');return go('peek')}
- startPower();
-}
-/* "متابعة" من شاشات النتائج */
-function proceed(){
- const g=S.g;
- ({voteResult:afterVote,chaos:()=>{if(!win())nextPresident()},played:afterCard,peek:startPower,powerDone:nextPresident}[g.phase]||(()=>{}))();
-}
-function handle(a){
- if(!S||typeof a.id!=='string'||!/^[a-z0-9]{4,12}$/.test(a.id))return;
- let m=S.m[a.id];const host=a.id===me;
- if(a.type==='hello'){
-  let name=String(a.name||'').trim().slice(0,12)||'لاعب';
-  if(!m){
-   if(S.order.length>=16){const gone=S.order.find(u=>!online(u)&&!(S.g&&S.g.players.some(p=>p.u===u)));
-    if(!gone)return pub('to/'+a.id,{full:true});S.order=S.order.filter(u=>u!==gone);delete S.m[gone]}
-   const base=name;for(let n=2;S.order.some(u=>S.m[u].n===name);n++)name=base+' '+n;
-   m=S.m[a.id]={n:name};S.order.push(a.id);
-  }
- }
- if(!m)return;m.seen=Date.now();
- if(host&&!S.g){
-  if(a.type==='settings'){for(const k in DEFAULTS){const v=a.v&&a.v[k];if(typeof v===typeof DEFAULTS[k])S.settings[k]=v}}
-  if(a.type==='start')startGame();
- }
- const g=S.g;
- if(g&&a.type!=='hello'){
-  if(host&&a.type==='lobby'){S.g=null;return sync()}
-  const s=g.players.findIndex(p=>p.u===a.id),pres=s===g.pres&&s>=0,fresh=a.step===g.step,i=a.i;
-  if(g.phase==='roles'){
-   if(a.type==='ready'&&s>=0)g.ready[s]=true;
-   if((host&&a.type==='force'&&fresh)||g.players.every((p,k)=>g.ready[k]))nextPresident();
-  }else if(fresh){
-   if(g.phase==='nominate'&&a.type==='nominate'&&pres&&eligible().includes(i))nominate(i);
-   else if(g.phase==='vote'&&a.type==='vote'&&s>=0&&g.players[s].alive&&typeof a.v==='boolean'){
-    /* التصويت السري نهائي، والعلني ينفع يتغير لحد آخر صوت */
-    if(g.opt.votingMode==='public'||!(s in g.votes))g.votes[s]=a.v;
-    if(g.players.every((p,k)=>!p.alive||k in g.votes))tally()}
-   else if(g.phase==='vote'&&a.type==='force'&&host)tally();
-   else if(g.phase==='presCards'&&a.type==='discard'&&pres&&[0,1,2].includes(i)){g.discard.push(g.drawn[i]);g.hand=g.drawn.filter((_,k)=>k!==i);g.drawn=[];log('👑 الرئيس تخلص من بطاقة سرًا');go('chanCards')}
-   else if(g.phase==='chanCards'&&a.type==='play'&&s===g.chan&&[0,1].includes(i)){
-    const c=g.hand[i];g.discard.push(g.hand[1-i]);g.hand=[];g.last=c;
-    if(c==='green'){g.green++;g.players[g.chan].green++}else g.red++;
-    log(c==='green'?'🟢 تم تمرير بطاقة خضراء!':'🔴 تم تمرير بطاقة حمراء!',c);go('played')}
-   else if(g.phase==='power'&&a.type==='target'&&pres&&targets(g.info.power).includes(i)){
-    const t=g.players[i],p=g.info.power;
-    if(p==='investigate'){t.investigated=true;g.info={power:p,i,citizen:t.role==='citizen'||t.role==='imposter'};log(`🔍 الرئيس حقق مع ${t.name}`,'gold');go('powerDone')}
-    else if(p==='pick_president'){g.special=i;g.info={power:p,i};log(`🎯 الرئيس اختار ${t.name} ليكون الرئيس القادم`,'gold');go('powerDone')}
-    else{t.alive=false;g.info={power:p,i};log(`⚔️ تم إقصاء ${t.name} من اللعبة!`,'red');t.role==='criminal'?end('citizens','تم إقصاء المجرم الأساسي! ⚔️'):go('powerDone')}}
-   else if(a.type==='next'&&(host||pres))proceed();
-   else if(a.type==='cancel'&&host&&['nominate','vote','presCards','chanCards','power'].includes(g.phase)){
-    g.discard.push(...g.drawn,...g.hand);g.drawn=[];g.hand=[];log('⏭️ صاحب الغرفة تخطى دور الحكومة الحالية');nextPresident()}
-  }
- }
- sync();
-}
-/* كل لاعب يستقبل المعلومات المسموح له يشوفها بس */
-function viewFor(u){
- const base={you:u,isHost:u===me,settings:S.settings,members:S.order.map(x=>({n:S.m[x].n,on:online(x),me:x===u,host:x===me}))};
- const g=S.g;if(!g)return base;
- const s=g.players.findIndex(p=>p.u===u),mine=g.players[s],over=g.phase==='over',pres=s>=0&&s===g.pres,ph=g.phase;
- const evil=g.players.map((p,i)=>i).filter(i=>['criminal','assistant'].includes(g.players[i].role));
- const showVotes=ph==='vote'&&g.opt.votingMode==='public';
- return {...base,g:{step:g.step,phase:ph,round:g.round,green:g.green,red:g.red,fail:g.fail,pres:g.pres,chan:g.chan,seat:s,mode:g.opt.votingMode,mvp:mvp(),log:g.log.slice(-40),last:g.last,
-  players:g.players.map((p,i)=>({name:p.name,alive:p.alive,green:p.green,on:online(p.u),role:over?p.role:null,
-   voted:ph==='vote'?i in g.votes:ph==='roles'?!!g.ready[i]:false,vote:showVotes&&i in g.votes?g.votes[i]:null})),
-  role:mine?mine.role:null,
-  allies:mine&&evil.includes(s)?evil.filter(i=>i!==s).map(i=>({name:g.players[i].name,boss:g.players[i].role==='criminal'})):[],
-  myVote:ph==='vote'&&s in g.votes?g.votes[s]:null,
-  result:ph==='voteResult'?g.result:null,
-  eligible:ph==='nominate'?eligible():null,
-  cards:ph==='presCards'&&pres?g.drawn:ph==='chanCards'&&s===g.chan?g.hand:null,
-  peek:ph==='peek'&&pres?g.info.peek:null,
-  targets:ph==='power'&&pres?targets(g.info.power):null,
-  info:over?g.info:ph==='power'?{power:g.info.power}:ph==='powerDone'?{power:g.info.power,i:g.info.i,citizen:pres?g.info.citizen:undefined}:null}};
-}
-function sync(){
- store.set('mu-room',JSON.stringify({code,S}));
- S.order.forEach(u=>{if(u!==me)pub('to/'+u,viewFor(u))});
- update(viewFor(me));
-}
-function host(name,saved){
- isHost=true;
- if(saved){code=saved.code;S=saved.S}
- else{code=String(1000+Math.floor(Math.random()*9000));
-  let o={};try{o=JSON.parse(store.get('al_muamara_settings'))||{}}catch(e){}
-  S={m:{},order:[],g:null,settings:{...DEFAULTS,...o}}}
- connect(PREFIX+code+'/up',handle,()=>handle({type:'hello',id:me,name}));
- setInterval(()=>{if(S.m[me]){S.m[me].seen=Date.now();sync()}},4000);
-}
-function join(name,c){
- code=c;const hello=()=>pub('up',{type:'hello',id:me,name});
- connect(PREFIX+code+'/to/'+me,v=>{lastSeen=Date.now();if(v.full)return net('الغرفة ممتلئة (16 لاعبًا)');net('');update(v)},hello);
- const t0=Date.now();
- setInterval(()=>{hello();if(Date.now()-(lastSeen||t0)>12000)net('لا يوجد رد من صاحب الغرفة. تأكد من الكود وأن صفحته مفتوحة')},4000);
-}
+    function mvp(g) {
+      if (!g.opt.mvpVoter) return -1;
+      let m = 2;
+      let at = -1;
+      g.players.forEach((p, i) => {
+        if (p.alive && p.green > m) { m = p.green; at = i; }
+      });
+      return at;
+    }
 
-/* ───────── الشاشات ───────── */
-const rules=()=>el('details',{class:'panel'},el('summary',{},'📖 القواعد والأدوار'),
- P('المواطنون 🛡️: يمررون 5 بطاقات خضراء أو يعدمون كبير المجرمين.'),
- P('المجرمون 🔪: يتخفون ويحاولون تمرير 6 بطاقات حمراء.'),
- P('المحتال 🎭 (اختياري): يظهر كمواطن عند التحقيق، ويفوز إذا بقي حيًا حتى النهاية.'),
- P('كل جولة: الرئيس يرشح مستشارًا، الجميع يصوت، الرئيس يتخلص من بطاقة من ثلاث، والمستشار يلعب واحدة من اثنتين. فشل التصويت مرتين = بطاقة حمراء تلقائية.'));
-const screen=(...k)=>$('view').replaceChildren(...k.flat(9).filter(Boolean));
-function home(){
- const name=el('input',{class:'input-field',maxlength:12,placeholder:'اسمك','aria-label':'اسمك'});name.value=store.get('tr-name')||'';
- const room=el('input',{class:'input-field',maxlength:5,placeholder:'كود الغرفة','aria-label':'كود الغرفة'});room.value=location.hash.slice(1).toUpperCase();
- const need=f=>()=>{const n=name.value.trim();if(!n){name.focus();return net('اكتب اسمك أولًا')}store.set('tr-name',n);screen(P('لحظة…'));f(n)};
- let saved=null;try{saved=JSON.parse(store.get('mu-room'))}catch(e){}
- screen(T('div','🕵️','huge'),T('h1','المؤامرة'),P('خداع · تحليل · إدارة ثقة · من 5 إلى 16 لاعبًا'),name,
-  B('إنشاء غرفة جديدة 🎮',need(n=>host(n)),'btn-primary btn-lg btn-block'),room,
-  B('دخول الغرفة',()=>{const c=room.value.trim().toUpperCase();if(c.length<4)return net('الكود 4 أرقام');need(n=>join(n,c))()},'btn-ghost btn-block'),
-  saved&&saved.S&&B('🔄 العودة لغرفتي ('+saved.code+')',need(n=>host(n,saved)),'btn-ghost btn-sm'),rules());
-}
-function update(v){
- const j=JSON.stringify(v);if(j===last)return;last=j;
- const old=V&&V.g,g=v.g;V=v;
- if(!old||!g||old.step!==g.step){pickSel=null;
-  if(g)Sound.play({vote:'reveal',voteResult:'vote',presCards:'card',chanCards:'card',played:g.last==='green'?'greenCard':'redCard',chaos:'redCard',power:'reveal',over:'victory',powerDone:g.info&&g.info.power==='execute'?'execute':'click'}[g.phase])}
- const y=scrollY;render();scrollTo(0,old&&g&&old.step===g.step?y:0);
-}
-function settingsPanel(){
- const box=el('details',{class:'panel',id:'settings'},el('summary',{},'⚙️ إعدادات المباراة'));
- if(logOpen==='settings')box.open=true;box.ontoggle=()=>logOpen=box.open?'settings':false;
- box.append($('settings-tpl').content.cloneNode(true));
- for(const k in OPT){const x=box.querySelector('#'+OPT[k]);if(x.type==='checkbox')x.checked=V.settings[k];else x.value=V.settings[k];
-  x.onchange=()=>{const v={...V.settings,[k]:x.type==='checkbox'?x.checked:x.value};store.set('al_muamara_settings',JSON.stringify(v));send({type:'settings',v})}}
- box.append(B('🎲 إعدادات عشوائية',()=>{const r=()=>Math.random()>.5,any=a=>a[Math.random()*a.length|0];
-  send({type:'settings',v:{votingMode:any(['secret','public']),mvpVoter:r(),termRestriction:any(['auto','none','chancellor','president','both']),peekDeckOn3Green:r(),randomGovernment:r(),randomPresident:r(),masterElectionWin:r(),imposterRole:r(),customEvilCount:'auto'}})},'btn-ghost btn-sm'));
- return box;
-}
-function render(){
- const v=V,g=v.g,H=v.isHost;
- if(!g){
-  const n=v.members.filter(m=>m.on).length,link=location.protocol.startsWith('http')?location.href.split('#')[0]+'#'+code:null;
-  let preview=null;if(n>=5){const k=Math.min(n,16);let[c,a]=CONFIG.roles[k];const e=v.settings.customEvilCount;if(e!=='auto'){const x=Math.min(+e,k-1);a=x-1;c=k-x}preview=P(`${c} مواطن · 1 مجرم + ${a} مساعد`)}
-  return screen(T('h1','المؤامرة'),el('div',{class:'panel center'},P('كود الغرفة'),T('div',code,'code'),
-    link&&B('نسخ رابط الدعوة',b=>navigator.clipboard.writeText(link).then(()=>b.textContent='تم النسخ ✅',()=>b.textContent=link),'btn-ghost btn-sm')),
-   T('h3',`اللاعبون (${n})`),el('div',{class:'player-grid'},v.members.map(m=>el('div',{class:'player-card'+(m.on?'':' off')},T('div',m.n.charAt(0),'player-avatar'),T('div',m.n+(m.me?' (أنت)':''),'player-name'),T('div',m.host?'صاحب الغرفة':m.on?'متصل':'غير متصل','player-status')))),
-   preview,H?[settingsPanel(),B('🚀 ابدأ!',()=>send({type:'start'}),'btn-primary btn-lg btn-block',n<5),n<5&&P('يلزم 5 لاعبين على الأقل')]:P('في انتظار صاحب الغرفة…'),rules());
- }
- const me_=g.seat>=0?g.players[g.seat]:null,nm=i=>g.players[i].name,pres=g.seat===g.pres,ph=g.phase,live=me_&&me_.alive;
- const next=(label='متابعة ←',c='btn-primary')=>(H||pres)?B(label,()=>send({type:'next'}),c+' btn-lg'):P('في انتظار الرئيس…');
- const roleCard=()=>{const r=ROLE[g.role];return el('div',{class:'role-reveal-card '+r[2]},T('div',r[1],'huge'),T('h2',r[0]),
-  g.allies.length>0&&el('div',{class:'known-allies-box'},T('div',g.role==='criminal'?'المساعدون:':'فريق الجريمة:','known-allies-title'),T('div',g.allies.map(a=>a.name+(a.boss?' 👑':'')).join('، '),'known-allies-list')))};
- const cardBtns=(cards,act)=>el('div',{class:'row'},cards.map((c,i)=>B(c==='green'?'🟢 خضراء':'🔴 حمراء',()=>send({type:act,i}),(c==='green'?'btn-green':'btn-red')+' card-btn')));
- const grid=(allowed,onPick)=>el('div',{class:'player-grid'},g.players.map((p,i)=>{
-  const ok=allowed&&allowed.includes(i),c=el('button',{type:'button',class:'player-card'+(p.alive?'':' eliminated')+(i===g.pres?' is-president':'')+(pickSel===i?' selected':'')+(allowed&&!ok?' dim':'')+(p.on?'':' off'),onclick:()=>{if(ok){pickSel=i;render()}}},
-   T('div',p.name.charAt(0),'player-avatar'),T('div',p.name+(i===g.seat?' (أنت)':''),'player-name'),T('div',!p.alive?'مُقصى':i===g.pres?'الرئيس':i===g.chan?'المستشار':!p.on?'غير متصل':'','player-status'),T('div','🟢 '+p.green,'player-green-counter'));
-  c.disabled=!ok;return c}));
- const slots=(color,total,done)=>el('div',{class:'score-slots'},Array.from({length:total},(_,i)=>T('div',i<done?'✓':color==='red'?({2:'🔍',3:'🎯',4:'⚔️',5:'⚔️'}[i+1]||i+1):i+1,'score-slot '+color+(i<done?' filled':''))));
- const head=el('div',{class:'center'},T('div','المواطنون','lbl green'),slots('green',5,g.green),T('div','المجرمون','lbl red'),slots('red',6,g.red),
-  el('div',{class:'fail-counter'},[0,1].map(i=>T('div',i<g.fail?'✕':'','fail-dot'+(i<g.fail?' active':''))),T('span','عداد الفشل','lbl')),
-  g.round>0&&T('div',`الجولة ${g.round} | الرئيس: ${nm(g.pres)} | أحياء: ${g.players.filter(p=>p.alive).length}`,'lbl'));
- const hostBox=H&&el('div',{class:'row'},
-  ph==='vote'&&B('احسب الأصوات دلوقتي',()=>send({type:'force'}),'btn-ghost btn-sm'),
-  ['nominate','vote','presCards','chanCards','power'].includes(ph)&&B('⏭️ تخطي الحكومة',()=>send({type:'cancel'}),'btn-ghost btn-sm'),
-  B('إنهاء والعودة للغرفة',b=>{if(b.dataset.sure)send({type:'lobby'});else{b.dataset.sure=1;b.textContent='اضغط مرة أخرى للتأكيد'}},'btn-ghost btn-sm'));
- if(ph==='over'){
-  const w=g.info.winner==='citizens',imp=g.players.filter(p=>p.alive&&p.role==='imposter').map(p=>p.name);
-  return screen(T('div',w?'🛡️':'🔪','huge'),T('h1',w?'فوز المواطنين!':'فوز المجرمين!'),P(g.info.reason),imp.length>0&&T('h3',`🎭 انتصار للمحتال (${imp.join('، ')}) بالبقاء حيًا!`),
-   T('h3','كشف الأدوار وإنجازات المستشارين'),g.players.map(p=>el('div',{class:'line'},el('b',{},p.name+(p.alive?'':' (مُقصى)')),T('span','🟢 '+p.green),T('span',ROLE[p.role][0]))),
-   H?B('🔄 لعبة جديدة',()=>send({type:'lobby'}),'btn-primary btn-lg'):P('في انتظار صاحب الغرفة…'));
- }
- if(ph==='roles'){
-  if(!me_)return screen(P('المباراة بدأت، ستنضم في المباراة القادمة'),hostBox);
-  return screen(T('h3',me_.name+'، دورك السري'),roleCard(),me_.voted?P('في انتظار الباقين…'):B('فهمت ✓',()=>send({type:'ready'}),'btn-primary btn-lg'),
-   P(`جاهزون: ${g.players.filter(p=>p.voted).length}/${g.players.length}`),H&&B('ابدأ دون انتظار',()=>send({type:'force'}),'btn-ghost btn-sm'),hostBox);
- }
- let body=[];
- if(ph==='nominate'){
-  body=[T('h3',pres?'👑 أنت الرئيس: اختر المستشار':`👑 ${nm(g.pres)} يختار المستشار`),grid(pres?g.eligible:null),
-   pres&&pickSel!=null&&B(`اختيار ${nm(pickSel)} مستشارًا ✓`,()=>send({type:'nominate',i:pickSel}),'btn-primary btn-lg')];
- }else if(ph==='vote'){
-  const pub_=g.mode==='public';
-  body=[T('h3',pub_?'📢 تصويت علني':'🗳️ تصويت سري'),el('div',{class:'panel center'},T('div','👑 الرئيس: '+nm(g.pres)),T('div','📋 المستشار: '+nm(g.chan))),
-   g.mvp===g.seat&&g.seat>=0&&T('h3','⭐ صوتك محسوب بصوتين!'),
-   !live?P('تتابع التصويت فقط'):(!pub_&&g.myVote!=null)?P('تم تسجيل صوتك '+(g.myVote?'👍':'👎')):el('div',{class:'row'},
-     B('موافق 👍',()=>send({type:'vote',v:true}),'btn-green vote-btn'+(g.myVote===true?' chosen':'')),B('رافض 👎',()=>send({type:'vote',v:false}),'btn-red vote-btn'+(g.myVote===false?' chosen':''))),
-   el('div',{class:'vote-results'},g.players.map((p,i)=>p.alive&&T('div',p.name+(i===g.mvp?' ⭐x2':'')+' '+(p.vote===true?'👍':p.vote===false?'👎':p.voted?'✅':'⏳'),'vote-chip '+(p.vote===true?'approve':p.vote===false?'reject':'wait'))))];
- }else if(ph==='voteResult'){
-  const r=g.result;
-  body=[T('h2',r.ok?'تمت الموافقة ✓':'تم الرفض ✕'),r.tie&&T('h3','⚖️ تعادل! تم الحسم عشوائيًا'),
-   el('div',{class:'vote-results'},r.list.map(x=>T('div',nm(x.i)+(x.x2?' ⭐x2':'')+' '+(x.v?'👍':'👎'),'vote-chip '+(x.v?'approve':'reject')))),T('h3',`${r.yes} 👍 مقابل ${r.no} 👎`),next('متابعة ←',r.ok?'btn-green':'btn-red')];
- }else if(ph==='chaos'){
-  body=[T('div','💥','huge'),T('h2','فوضى!'),P('فشل التصويت مرتين متتاليتين، فتم تطبيق بطاقة حمراء تلقائية دون قدرات رئاسية'),next()];
- }else if(ph==='presCards'){
-  body=g.cards?[T('h3','👑 اختر بطاقة للتخلص منها'),P('الباقي يذهب للمستشار'),cardBtns(g.cards,'discard')]:[T('div','🃏','huge'),P(`الرئيس ${nm(g.pres)} يختار البطاقات…`)];
- }else if(ph==='chanCards'){
-  body=g.cards?[T('h3','📋 المستشار: اختر بطاقة لتمريرها'),cardBtns(g.cards,'play')]:[T('div','📋','huge'),P(`المستشار ${nm(g.chan)} يختار البطاقة…`)];
- }else if(ph==='played'){
-  const gr=g.last==='green';body=[T('div',gr?'🟢':'🔴','huge'),T('h2',gr?'بطاقة خضراء!':'بطاقة حمراء!'),next('متابعة',gr?'btn-green':'btn-red')];
- }else if(ph==='peek'){
-  body=g.peek?[T('h3','👁️ البطاقات الثلاث القادمة'),T('h2',g.peek.map(c=>c==='green'?'🟢':'🔴').join(' ')),P('⚠️ سر للرئيس فقط!')]:[T('div','👁️','huge'),P('الرئيس يطّلع على البطاقات القادمة…')];
-  body.push(next());
- }else if(ph==='power'){
-  const[title,desc]=POWER[g.info.power];
-  body=g.targets?[T('h3',title),P(desc),grid(g.targets),pickSel!=null&&B('تأكيد: '+nm(pickSel),()=>send({type:'target',i:pickSel}),(g.info.power==='execute'?'btn-red':'btn-primary')+' btn-lg')]:[T('h2',title),P(`الرئيس ${nm(g.pres)} يستخدم قدرته…`)];
- }else if(ph==='powerDone'){
-  const t=nm(g.info.i),p=g.info.power;
-  body=[T('h2',t),p==='execute'?P('⚔️ تم إقصاؤه من اللعبة نهائيًا'):p==='pick_president'?P('🎯 سيكون الرئيس القادم'):
-   pres?[T('h3',g.info.citizen?'🛡️ من فريق المواطنين':'🔪 من فريق المجرمين'),P('⚠️ سر لك وحدك!')]:P('🔍 الرئيس حقق معه'),next()];
- }
- const mine=g.role&&el('div',{class:'center'},B(showRole?'🙈 إخفاء دوري':'👁️ دوري السري',()=>{showRole=!showRole;render()},'btn-ghost btn-sm'),showRole&&roleCard());
- const logBox=el('details',{class:'panel'},el('summary',{},'📋 سجل الأحداث'),[...g.log].reverse().map(l=>T('div',l.t,'log-entry log-'+l.type)));
- if(logOpen==='log')logBox.open=true;logBox.ontoggle=()=>logOpen=logBox.open?'log':false;
- screen(head,me_&&!me_.alive&&T('h3','💀 تم إقصاؤك، تابع بصمت'),el('div',{class:'stage'},body),mine,['nominate','power'].includes(ph)?null:grid(null),logBox,hostBox);
-}
-home();
-</script>
-<style>#cbadge{position:fixed;left:0;top:42%;z-index:40;display:none;flex-direction:column;align-items:center;gap:0;padding:6px 8px 6px 6px;border:0;border-radius:0 14px 14px 0;background:#000a;color:#fff;font:700 11px/1.2 Cairo,Tahoma,sans-serif;cursor:pointer;box-shadow:2px 2px 10px #0006;opacity:.85;min-height:0}
-#cbadge b{font:900 20px/1.2 Cairo,Tahoma,sans-serif;letter-spacing:2px;color:#ffd54a;direction:ltr}#cbadge:active{opacity:1}</style>
-<script>(function(){var b=document.createElement('button');b.id='cbadge';b.type='button';b.setAttribute('aria-label','كود القعدة، دوس لنسخ لينك الدعوة');document.body.appendChild(b);var cur='';
-b.onclick=function(){var u=location.href.split('#')[0]+'#'+cur,t=b.firstChild;try{navigator.clipboard.writeText(u).then(function(){t.textContent='اتنسخ ✅';setTimeout(function(){t.textContent='🔑 الكود'},1500)})}catch(e){}};
-setInterval(function(){var c='';try{c=code||''}catch(e){}if(c!==cur){cur=c;b.replaceChildren();if(c){var s=document.createElement('span');s.textContent='🔑 الكود';var n=document.createElement('b');n.textContent=c;b.append(s,n)}}b.style.display=c?'flex':'none';
-document.querySelectorAll('input[placeholder="كود القعدة"]').forEach(function(i){i.inputMode='numeric';i.autocomplete='off'})},500)})();</script>
-<style>#netbar{position:fixed;top:0;left:0;right:0;z-index:99;display:none;padding:7px 10px;text-align:center;font:700 13px/1.4 Cairo,Tahoma,sans-serif;color:#fff;background:#c0392b;box-shadow:0 2px 10px #0006}#netbar.ok{background:#1e8e4e}#rjtoast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99;display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:12px;background:#000c;color:#fff;font:700 13px Cairo,Tahoma,sans-serif}#rjtoast button{border:0;border-radius:8px;padding:4px 10px;font:inherit;background:#ffd54a;color:#000;cursor:pointer}</style>
-<script>/*alaab-sess*/(function(){
-var KEY='alaab-sess',F=location.pathname.split('/').pop()||'index.html',tried=false,seen=false,bar=document.createElement('div');
-bar.id='netbar';bar.setAttribute('role','status');document.body.appendChild(bar);
-function rd(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
-function wr(o){try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
-function clr(){try{localStorage.removeItem(KEY)}catch(e){}}
-function cur(){try{return code||''}catch(e){return ''}}
-function isH(){try{return !!isHost}catch(e){return false}}
-function cl(){try{return client}catch(e){return null}}
-/* حفظ السيشن */
-setInterval(function(){var c=cur();if(c){seen=true;wr({f:F,code:c,host:isH(),ts:Date.now()})}else if(seen){seen=false;clr()}},1000);
-/* خروج صريح: لينك الرئيسية أو زرار خروج بالتأكيد */
-document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('a,button');if(!t)return;
-if(t.tagName==='A'&&/index\.html/.test(t.getAttribute('href')||''))clr();
-else if(t.tagName==='BUTTON'&&t.dataset&&t.dataset.s&&/دوس تاني/.test(t.textContent))clr()},true);
-/* رجوع تلقائي */
-function fire(el){el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))}
-function tryRejoin(){if(tried||cur())return tried;
-var room=document.querySelector('input[placeholder="كود القعدة"],input[placeholder="كود الغرفة"]');if(!room)return false;
-tried=true;var s=rd(),h=location.hash.slice(1);
-if(!s||s.f!==F||Date.now()-s.ts>432e5||(h&&h!==s.code))return true;
-var bs=[].slice.call(document.querySelectorAll('button')),b;
-if(s.host)b=bs.filter(function(x){return /🔄|ارجع ل|العودة ل/.test(x.textContent)})[0];
-else{room.value=s.code;fire(room);b=bs.filter(function(x){return /^\s*(خش|دخول)/.test(x.textContent)})[0]}
-if(!b)return true;
-var t=document.createElement('div');t.id='rjtoast';var m=document.createElement('span');m.textContent='🔄 بنرجّعك لقعدة '+s.code;var x=document.createElement('button');x.textContent='لا';
-x.onclick=function(){clr();location.reload()};t.append(m,x);document.body.appendChild(t);setTimeout(function(){t.remove()},7000);
-b.click();return true}
-var n=0,iv=setInterval(function(){n++;if(tryRejoin()||n>40)clearInterval(iv)},250);
-/* بانر النت + إعادة الاتصال */
-var down=0,was=false;
-function poke(force){var c=cl();if(!c)return;try{if(!c.connected||force)c.reconnect()}catch(e){}}
-setInterval(function(){var c=cl(),bad=!navigator.onLine||(cur()&&c&&!c.connected);
-if(bad){down=down||Date.now();if(Date.now()-down>1200){bar.className='';bar.textContent=navigator.onLine?'📡 الاتصال فاصل… بنحاول نرجّعك تلقائي':'📵 مفيش نت… هترجع تلقائي أول ما النت يرجع';bar.style.display='block';was=true}}
-else{down=0;if(was){was=false;bar.className='ok';bar.textContent='✅ رجع الاتصال';setTimeout(function(){if(!was)bar.style.display='none'},1800)}}},1000);
-addEventListener('online',function(){poke(false)});
-var hid=0;
-document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();return}poke(hid&&Date.now()-hid>20000&&cur());wake()});
-/* منع النوم */
-var wl=null;function wake(){try{if(navigator.wakeLock&&!document.hidden&&cur())navigator.wakeLock.request('screen').then(function(l){wl=l}).catch(function(){})}catch(e){}}
-setInterval(function(){if(!wl||wl.released)wake()},5000);
-})();</script>
+    function tally(g) {
+      const m = mvp(g);
+      let yes = 0, no = 0;
+      const list = [];
+      g.players.forEach((p, i) => {
+        if (!p.alive || !(i in g.votes)) return;
+        const w = i === m ? 2 : 1;
+        g.votes[i] ? (yes += w) : (no += w);
+        list.push({ i, v: g.votes[i], x2: w === 2 });
+      });
+      if (!list.length) return;
+      const tie = yes === no;
+      const ok = tie ? Math.random() > 0.5 : yes > no;
+      g.result = { yes, no, tie, ok, list };
+      pushLog(g, `🗳️ النتيجة: ${yes} موافق / ${no} رافض ← ${ok ? 'تمت الموافقة' : 'تم الرفض'}${tie ? ' (حُسمت عشوائيًا بسبب التعادل)' : ''}`, ok ? 'green' : 'red');
+      go(g, 'voteResult');
+    }
+
+    function refill(g) {
+      if (g.deck.length < 3) {
+        g.deck = shuffle(g.deck.concat(g.discard));
+        g.discard = [];
+        pushLog(g, '🔄 تم خلط الكومة من جديد');
+      }
+    }
+
+    function end(g, winner, reason) {
+      g.info = { winner, reason };
+      pushLog(g, `🏆 ${winner === 'citizens' ? 'المواطنون فازوا!' : 'المجرمون فازوا!'} - ${reason}`, winner === 'citizens' ? 'green' : 'red');
+      go(g, 'over');
+    }
+
+    function win(g) {
+      if (g.green >= 5) { end(g, 'citizens', 'تم تمرير 5 بطاقات خضراء! 🟢'); return true; }
+      if (g.red >= 6) { end(g, 'criminals', 'تم تمرير 6 بطاقات حمراء! 🔴'); return true; }
+      return false;
+    }
+
+    function targets(g, power) {
+      return g.players.map((_, i) => i).filter((i) => g.players[i].alive && i !== g.pres && (power !== 'investigate' || !g.players[i].investigated));
+    }
+
+    function startPower(g) {
+      if (g.last !== 'red') return nextPresident(g); // Only red policies grant powers!
+      const p = CONFIG.powers[g.red];
+      if (!p || g.used[g.red] || !targets(g, p).length) return nextPresident(g);
+      g.used[g.red] = true;
+      g.info = { power: p };
+      pushLog(g, `⚡ قدرة خاصة: ${POWER[p][0]}`, 'gold');
+      go(g, 'power');
+    }
+
+    function afterVote(g) {
+      if (g.result.ok) {
+        g.fail = 0;
+        g.lastPres = g.pres;
+        g.lastChan = g.chan;
+        g.govs.push({ pres: g.pres, chan: g.chan });
+        if (g.opt.masterElectionWin && g.red >= 3 && g.players[g.chan].role === 'criminal') {
+          return end(g, 'criminals', 'تم انتخاب المجرم الأساسي مستشارًا بعد إقرار 3 بطاقات حمراء! 🔴');
+        }
+        refill(g);
+        g.drawn = g.deck.splice(0, 3);
+        return go(g, 'presCards');
+      }
+      g.fail++;
+      pushLog(g, `⚠️ عداد الفشل: ${g.fail}/2`, 'red');
+      if (g.fail < 2) return nextPresident(g);
+      // Chaos: advance red track WITHOUT granting a presidential power even on future green plays
+      g.fail = 0;
+      g.red++;
+      g.used[g.red] = true;
+      g.last = 'chaos';
+      pushLog(g, '🔴 فشل التصويت مرتين! بطاقة حمراء تلقائية (فوضى)', 'red');
+      go(g, 'chaos');
+    }
+
+    function afterCard(g) {
+      if (win(g)) return;
+      if (g.opt.peekDeckOn3Green && g.green === 3 && !g.peeked) {
+        g.peeked = true;
+        refill(g);
+        g.info = { peek: g.deck.slice(0, 3) };
+        pushLog(g, '👁️ الرئيس تفقّد البطاقات الثلاث القادمة', 'gold');
+        return go(g, 'peek');
+      }
+      startPower(g);
+    }
+
+    function proceed(g) {
+      ({
+        voteResult: () => afterVote(g),
+        chaos: () => { if (!win(g)) nextPresident(g); },
+        played: () => afterCard(g),
+        peek: () => startPower(g),
+        powerDone: () => nextPresident(g)
+      }[g.phase] || (() => {}))();
+    }
+
+    function startGame(S, ctx) {
+      const ids = S.order.filter((u) => ctx.isOnline(u)).slice(0, 16);
+      const n = ids.length;
+      if (n < 5) return;
+      const o = S.settings;
+      let [cit, asst] = CONFIG.roles[n];
+      if (o.customEvilCount !== 'auto') {
+        const e = Math.max(1, Math.min(+o.customEvilCount, n - 1));
+        asst = e - 1;
+        cit = n - e;
+      }
+      const roles = ['criminal', ...Array(asst).fill('assistant'), ...Array(cit).fill('citizen')];
+      if (o.imposterRole && cit > 1) roles[roles.indexOf('citizen')] = 'imposter';
+      shuffle(roles);
+      const c = CONFIG.cards(n);
+      S.g = {
+        opt: { ...o },
+        n,
+        players: ids.map((u, i) => ({ u, name: S.m[u].n, role: roles[i], alive: true, investigated: false, green: 0 })),
+        deck: shuffle([...Array(c.red).fill('red'), ...Array(c.green).fill('green')]),
+        discard: [],
+        green: 0,
+        red: 0,
+        pres: -1,
+        chan: -1,
+        lastPres: -1,
+        lastChan: -1,
+        govs: [],
+        fail: 0,
+        round: 0,
+        special: -1,
+        votes: {},
+        drawn: [],
+        hand: [],
+        peeked: false,
+        used: {},
+        ready: {},
+        log: [],
+        last: null,
+        step: (S.step0 = (S.step0 || 0) + 1000),
+        phase: 'roles',
+        result: null,
+        info: null
+      };
+      pushLog(S.g, '🎮 بدأت اللعبة!', 'gold');
+    }
+
+    const bridge = window.GamiezRoomBridge.create({
+      gameType: 'muamara',
+      gameTitle: 'المؤامرة',
+      gameIcon: '🕵️',
+      maxPlayers: 16,
+      isMuted: Sound.muted,
+      onToggleMute: () => {
+        Sound.muted = !Sound.muted;
+        store.set('mu-mute', Sound.muted ? '1' : '');
+        FB.UI.setMuted(Sound.muted);
+      },
+
+      createInitialState: function (hostSid, hostName) {
+        let savedOpt = {};
+        try { savedOpt = JSON.parse(store.get('al_muamara_settings')) || {}; } catch (e) {}
+        return {
+          m: { [hostSid]: { n: hostName } },
+          order: [hostSid],
+          g: null,
+          settings: { ...DEFAULTS, ...savedOpt }
+        };
+      },
+
+      handleAction: function (S, a, ctx) {
+        if (!S || !a || !a.type) return false;
+        let m = S.m[a.id];
+        const host = a.id === ctx.hostSid;
+
+        if (a.type === 'hello') {
+          let name = String(a.name || '').trim().slice(0, 12) || 'لاعب';
+          if (!m) {
+            if (S.order.length >= 16) {
+              const gone = S.order.find((u) => !ctx.isOnline(u) && !(S.g && S.g.players.some((p) => p.u === u)));
+              if (!gone) return false;
+              S.order = S.order.filter((u) => u !== gone);
+              delete S.m[gone];
+            }
+            const base = name;
+            for (let n = 2; S.order.some((u) => S.m[u].n === name); n++) name = base + ' ' + n;
+            m = S.m[a.id] = { n: name };
+            S.order.push(a.id);
+          } else if (a.name && !S.g) {
+            m.n = name;
+          }
+          return true;
+        }
+        if (!m) return false;
+
+        if (host && !S.g) {
+          if (a.type === 'settings' && a.v) {
+            for (const k in DEFAULTS) {
+              const v = a.v[k];
+              if (typeof v === typeof DEFAULTS[k]) S.settings[k] = v;
+            }
+            return true;
+          }
+          if (a.type === 'start') {
+            startGame(S, ctx);
+            return true;
+          }
+        }
+
+        const g = S.g;
+        if (!g) return false;
+        if (host && a.type === 'lobby') {
+          S.g = null;
+          return true;
+        }
+
+        const s = g.players.findIndex((p) => p.u === a.id);
+        const pres = s === g.pres && s >= 0;
+        const fresh = a.step === g.step;
+        const i = a.i;
+
+        if (g.phase === 'roles') {
+          if (a.type === 'ready' && s >= 0) {
+            g.ready[s] = true;
+            if (g.players.every((_, k) => g.ready[k])) nextPresident(g);
+            return true;
+          }
+          if (host && a.type === 'force' && fresh) {
+            nextPresident(g);
+            return true;
+          }
+          return false;
+        }
+
+        if (!fresh) return false;
+
+        if (g.phase === 'nominate' && a.type === 'nominate' && pres && eligible(g).includes(i)) {
+          nominate(g, i);
+          return true;
+        }
+        if (g.phase === 'vote' && a.type === 'vote' && s >= 0 && g.players[s].alive && typeof a.v === 'boolean') {
+          if (g.opt.votingMode === 'public' || !(s in g.votes)) {
+            g.votes[s] = a.v;
+            if (g.players.every((p, k) => !p.alive || k in g.votes)) tally(g);
+            return true;
+          }
+          return false;
+        }
+        if (g.phase === 'vote' && a.type === 'force' && host) {
+          tally(g);
+          return true;
+        }
+        if (g.phase === 'presCards' && a.type === 'discard' && pres && [0, 1, 2].includes(i)) {
+          g.discard.push(g.drawn[i]);
+          g.hand = g.drawn.filter((_, k) => k !== i);
+          g.drawn = [];
+          pushLog(g, '👑 الرئيس تخلص من بطاقة سرًا');
+          go(g, 'chanCards');
+          return true;
+        }
+        if (g.phase === 'chanCards' && a.type === 'play' && s === g.chan && [0, 1].includes(i)) {
+          const c = g.hand[i];
+          g.discard.push(g.hand[1 - i]);
+          g.hand = [];
+          g.last = c;
+          if (c === 'green') { g.green++; g.players[g.chan].green++; }
+          else g.red++;
+          pushLog(g, c === 'green' ? '🟢 تم تمرير بطاقة خضراء!' : '🔴 تم تمرير بطاقة حمراء!', c);
+          go(g, 'played');
+          return true;
+        }
+        if (g.phase === 'power' && a.type === 'target' && pres && targets(g, g.info.power).includes(i)) {
+          const t = g.players[i];
+          const p = g.info.power;
+          if (p === 'investigate') {
+            t.investigated = true;
+            g.info = { power: p, i, citizen: t.role === 'citizen' || t.role === 'imposter' };
+            pushLog(g, `🔍 الرئيس حقق مع ${t.name}`, 'gold');
+            go(g, 'powerDone');
+          } else if (p === 'pick_president') {
+            g.special = i;
+            g.info = { power: p, i };
+            pushLog(g, `🎯 الرئيس اختار ${t.name} ليكون الرئيس القادم`, 'gold');
+            go(g, 'powerDone');
+          } else {
+            t.alive = false;
+            g.info = { power: p, i };
+            pushLog(g, `⚔️ تم إقصاء ${t.name} من اللعبة!`, 'red');
+            if (t.role === 'criminal') end(g, 'citizens', 'تم إقصاء المجرم الأساسي! ⚔️');
+            else go(g, 'powerDone');
+          }
+          return true;
+        }
+        if (a.type === 'next' && (host || pres)) {
+          proceed(g);
+          return true;
+        }
+        if (a.type === 'cancel' && host && ['nominate', 'vote', 'presCards', 'chanCards', 'power'].includes(g.phase)) {
+          g.discard.push(...g.drawn, ...g.hand);
+          g.drawn = [];
+          g.hand = [];
+          pushLog(g, '⏭️ صاحب الغرفة تخطى دور الحكومة الحالية');
+          nextPresident(g);
+          return true;
+        }
+        return false;
+      },
+
+      buildBundle: function (S, ctx) {
+        const playersPatch = {};
+        const privateStates = {};
+        const g = S.g;
+
+        const members = S.order.map((u, idx) => {
+          const seat = g ? g.players.findIndex((p) => p.u === u) : -1;
+          const gp = seat >= 0 ? g.players[seat] : null;
+          playersPatch[u] = {
+            name: S.m[u].n,
+            isHost: u === ctx.hostSid,
+            score: gp ? gp.green : 0,
+            status: !g ? 'ready' : !gp ? 'spectator' : gp.alive ? 'alive' : 'eliminated',
+            turnOrder: idx
+          };
+          return { id: u, n: S.m[u].n, meHost: u === ctx.hostSid };
+        });
+
+        let publicG = null;
+        if (g) {
+          const over = g.phase === 'over';
+          const ph = g.phase;
+          const evilSeats = g.players.map((p, i) => (p.role === 'criminal' || p.role === 'assistant' ? i : -1)).filter((i) => i >= 0);
+          const showVotes = ph === 'vote' && g.opt.votingMode === 'public';
+
+          publicG = {
+            step: g.step,
+            phase: ph,
+            round: g.round,
+            green: g.green,
+            red: g.red,
+            fail: g.fail,
+            pres: g.pres,
+            chan: g.chan,
+            mode: g.opt.votingMode,
+            mvp: mvp(g),
+            log: g.log.slice(-40),
+            last: g.last,
+            players: g.players.map((p, i) => ({
+              id: p.u,
+              name: p.name,
+              alive: p.alive,
+              green: p.green,
+              role: over ? p.role : null,
+              voted: ph === 'vote' ? i in g.votes : ph === 'roles' ? !!g.ready[i] : false,
+              vote: showVotes && i in g.votes ? g.votes[i] : null
+            })),
+            result: ph === 'voteResult' ? g.result : null,
+            eligible: ph === 'nominate' ? eligible(g) : null,
+            info: over
+              ? g.info
+              : ph === 'power'
+              ? { power: g.info.power }
+              : ph === 'powerDone'
+              ? { power: g.info.power, i: g.info.i }
+              : null
+          };
+
+          S.order.forEach((u) => {
+            const s = g.players.findIndex((p) => p.u === u);
+            const mine = s >= 0 ? g.players[s] : null;
+            const isPres = s >= 0 && s === g.pres;
+            const isEvil = mine && (mine.role === 'criminal' || mine.role === 'assistant');
+            privateStates[u] = {
+              seat: s,
+              role: mine ? mine.role : null,
+              allies: isEvil
+                ? evilSeats.filter((i) => i !== s).map((i) => ({ name: g.players[i].name, boss: g.players[i].role === 'criminal' }))
+                : [],
+              myVote: ph === 'vote' && s in g.votes ? g.votes[s] : null,
+              cards: ph === 'presCards' && isPres ? g.drawn : ph === 'chanCards' && s === g.chan ? g.hand : null,
+              peek: ph === 'peek' && isPres && g.info ? g.info.peek : null,
+              targets: ph === 'power' && isPres && g.info ? targets(g, g.info.power) : null,
+              invCitizen: ph === 'powerDone' && isPres && g.info && g.info.power === 'investigate' ? g.info.citizen : null
+            };
+          });
+        } else {
+          S.order.forEach((u) => { privateStates[u] = {}; });
+        }
+
+        return {
+          metaPatch: { phase: g ? g.phase : 'lobby', round: g ? g.round : 0, settings: S.settings },
+          timer: ctx.buildTimer({ phaseId: g ? g.phase : 'lobby', durationMs: 0, status: 'idle' }),
+          playersPatch,
+          publicState: { members, settings: S.settings, g: publicG },
+          privateStates
+        };
+      },
+
+      onSnapshot: function (snap) {
+        const pub = snap.publicState || {};
+        const priv = snap.privateState || {};
+        const rtdbPlayers = snap.players || {};
+
+        const members = (pub.members || []).map((m) => ({
+          ...m,
+          me: m.id === snap.sid,
+          host: m.id === (snap.meta && snap.meta.hostSessionId),
+          on: rtdbPlayers[m.id] ? rtdbPlayers[m.id].isConnected !== false : true
+        }));
+
+        let gView = null;
+        if (pub.g) {
+          const pg = pub.g;
+          gView = {
+            ...pg,
+            seat: typeof priv.seat === 'number' ? priv.seat : -1,
+            players: (pg.players || []).map((p) => ({
+              ...p,
+              on: rtdbPlayers[p.id] ? rtdbPlayers[p.id].isConnected !== false : true
+            })),
+            role: priv.role || null,
+            allies: Array.isArray(priv.allies) ? priv.allies : [],
+            myVote: priv.myVote ?? null,
+            cards: priv.cards || null,
+            peek: priv.peek || null,
+            targets: priv.targets || null,
+            info: pg.info && pg.phase === 'powerDone' && pg.info.power === 'investigate'
+              ? { ...pg.info, citizen: priv.invCitizen ?? undefined }
+              : pg.info
+          };
+        }
+
+        const nextV = {
+          you: snap.sid,
+          isHost: snap.isHost,
+          settings: pub.settings || DEFAULTS,
+          members,
+          g: gView
+        };
+
+        if (!gView || lastStepSeen !== gView.step) {
+          pickSel = null;
+          if (gView) {
+            Sound.play({
+              vote: 'reveal',
+              voteResult: 'vote',
+              presCards: 'card',
+              chanCards: 'card',
+              played: gView.last === 'green' ? 'greenCard' : 'redCard',
+              chaos: 'redCard',
+              power: 'reveal',
+              over: 'victory',
+              powerDone: gView.info && gView.info.power === 'execute' ? 'execute' : 'click'
+            }[gView.phase]);
+            lastStepSeen = gView.step;
+          } else {
+            lastStepSeen = -1;
+          }
+        }
+
+        const prevY = scrollY;
+        const samePhase = V && V.g && gView && V.g.step === gView.step;
+        V = nextV;
+        setErr('');
+        render();
+        scrollTo(0, samePhase ? prevY : 0);
+      },
+
+      onLeft: function () {
+        V = null;
+        home();
+      },
+
+      onRoomClosed: function (msg) {
+        V = null;
+        setErr(msg);
+        home();
+      }
+    });
+
+    function send(a, opts) {
+      if (V && V.g && a.step === undefined) a.step = V.g.step;
+      return bridge.send(a, opts || { dedupeScope: 'step', step: (V && V.g && V.g.step) || 0 });
+    }
+
+    const rules = () =>
+      el(
+        'details',
+        { class: 'panel' },
+        el('summary', {}, '📖 القواعد والأدوار'),
+        P('المواطنون 🛡️: يمررون 5 بطاقات خضراء أو يعدمون كبير المجرمين.'),
+        P('المجرمون 🔪: يتخفون ويحاولون تمرير 6 بطاقات حمراء.'),
+        P('المحتال 🎭 (اختياري): يظهر كمواطن عند التحقيق، ويفوز إذا بقي حيًا حتى النهاية.'),
+        P('كل جولة: الرئيس يرشح مستشارًا، الجميع يصوت، الرئيس يتخلص من بطاقة من ثلاث، والمستشار يلعب واحدة من اثنتين. فشل التصويت مرتين = بطاقة حمراء تلقائية.')
+      );
+    const screen = (...k) => $('view').replaceChildren(...k.flat(9).filter(Boolean));
+
+    function home() {
+      const name = el('input', { class: 'input-field', maxLength: 12, placeholder: 'اسمك', 'aria-label': 'اسمك' });
+      name.value = store.get('tr-name') || '';
+      const room = el('input', { class: 'input-field', maxLength: 6, placeholder: 'كود الغرفة', 'aria-label': 'كود الغرفة', inputmode: 'numeric', autocomplete: 'off' });
+      room.value = H.sanitizeRoomCode(location.hash.slice(1));
+
+      const need = (fn) => async () => {
+        const n = name.value.trim();
+        if (!n) { name.focus(); return setErr('اكتب اسمك أولًا'); }
+        store.set('tr-name', n);
+        setErr('');
+        try { await fn(n); } catch (err) { setErr(err.message || 'تعذر الاتصال'); }
+      };
+
+      const saved = FB.loadActiveSession('muamara');
+      screen(
+        T('div', '🕵️', 'huge'),
+        T('h1', 'المؤامرة'),
+        P('خداع · تحليل · إدارة ثقة · من 5 إلى 16 لاعبًا'),
+        name,
+        B('إنشاء غرفة جديدة 🎮', need((n) => bridge.createRoom({ playerName: n })), 'btn-primary btn-lg btn-block'),
+        room,
+        B(
+          'دخول الغرفة',
+          () => {
+            const c = H.sanitizeRoomCode(room.value);
+            if (c.length < 4) return setErr('الكود 4 أرقام');
+            return need((n) => bridge.joinRoom({ roomCode: c, playerName: n }))();
+          },
+          'btn-ghost btn-block'
+        ),
+        saved && saved.roomCode && B('🔄 العودة لغرفتي (' + saved.roomCode + ')', need((n) => bridge.joinRoom({ roomCode: saved.roomCode, playerName: n, reconnectOnly: true })), 'btn-ghost btn-sm'),
+        rules()
+      );
+    }
+
+    function settingsPanel() {
+      const box = el('details', { class: 'panel', id: 'settings' }, el('summary', {}, '⚙️ إعدادات المباراة'));
+      if (logOpen === 'settings') box.open = true;
+      box.ontoggle = () => (logOpen = box.open ? 'settings' : false);
+      box.append($('settings-tpl').content.cloneNode(true));
+      for (const k in OPT) {
+        const x = box.querySelector('#' + OPT[k]);
+        if (x.type === 'checkbox') x.checked = V.settings[k];
+        else x.value = V.settings[k];
+        x.onchange = () => {
+          const v = { ...V.settings, [k]: x.type === 'checkbox' ? x.checked : x.value };
+          store.set('al_muamara_settings', JSON.stringify(v));
+          send({ type: 'settings', v }, { dedupeScope: 'unique' });
+        };
+      }
+      box.append(
+        B(
+          '🎲 إعدادات عشوائية',
+          () => {
+            const r = () => Math.random() > 0.5;
+            const any = (a) => a[(Math.random() * a.length) | 0];
+            send(
+              {
+                type: 'settings',
+                v: {
+                  votingMode: any(['secret', 'public']),
+                  mvpVoter: r(),
+                  termRestriction: any(['auto', 'none', 'chancellor', 'president', 'both']),
+                  peekDeckOn3Green: r(),
+                  randomGovernment: r(),
+                  randomPresident: r(),
+                  masterElectionWin: r(),
+                  imposterRole: r(),
+                  customEvilCount: 'auto'
+                }
+              },
+              { dedupeScope: 'unique' }
+            );
+          },
+          'btn-ghost btn-sm'
+        )
+      );
+      return box;
+    }
+
+    function render() {
+      const v = V;
+      if (!v) return;
+      const g = v.g;
+      const host = v.isHost;
+      const code = bridge.getRoomCode();
+
+      if (!g) {
+        const n = v.members.filter((m) => m.on).length;
+        const link = location.protocol.startsWith('http') ? location.href.split('#')[0] + '#' + code : null;
+        let preview = null;
+        if (n >= 5) {
+          const k = Math.min(n, 16);
+          let [c, a] = CONFIG.roles[k];
+          const e = v.settings.customEvilCount;
+          if (e !== 'auto') { const x = Math.max(1, Math.min(+e, k - 1)); a = x - 1; c = k - x; }
+          preview = P(`${c} مواطن · 1 مجرم + ${a} مساعد`);
+        }
+        return screen(
+          T('h1', 'المؤامرة'),
+          el(
+            'div',
+            { class: 'panel center' },
+            P('كود الغرفة'),
+            T('div', code, 'code'),
+            link &&
+              B('نسخ رابط الدعوة', (b) => navigator.clipboard.writeText(link).then(() => (b.textContent = 'تم النسخ ✅'), () => (b.textContent = link)), 'btn-ghost btn-sm')
+          ),
+          T('h3', `اللاعبون (${n})`),
+          el(
+            'div',
+            { class: 'player-grid' },
+            v.members.map((m) =>
+              el(
+                'div',
+                { class: 'player-card' + (m.on ? '' : ' off') },
+                T('div', m.n.charAt(0), 'player-avatar'),
+                T('div', m.n + (m.me ? ' (أنت)' : ''), 'player-name'),
+                T('div', [el('span', { class: 'gz-presence-dot ' + (m.on ? 'is-on' : 'is-off') }), m.host ? 'صاحب الغرفة' : m.on ? 'متصل' : 'غير متصل'], 'player-status')
+              )
+            )
+          ),
+          preview,
+          host ? [settingsPanel(), B('🚀 ابدأ!', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'btn-primary btn-lg btn-block', n < 5), n < 5 && P('يلزم 5 لاعبين على الأقل')] : P('في انتظار صاحب الغرفة…'),
+          rules()
+        );
+      }
+
+      const me_ = g.seat >= 0 ? g.players[g.seat] : null;
+      const nm = (i) => (g.players[i] ? g.players[i].name : 'لاعب');
+      const pres = g.seat === g.pres;
+      const ph = g.phase;
+      const live = me_ && me_.alive;
+      const next = (label = 'متابعة ←', c = 'btn-primary') => (host || pres ? B(label, () => send({ type: 'next' }), c + ' btn-lg') : P('في انتظار الرئيس…'));
+      const roleCard = () => {
+        const r = ROLE[g.role];
+        return el(
+          'div',
+          { class: 'gz-cue-secret role-reveal-card ' + r[2] },
+          T('div', r[1], 'huge'),
+          T('h2', r[0]),
+          g.allies.length > 0 &&
+            el(
+              'div',
+              { class: 'known-allies-box' },
+              T('div', g.role === 'criminal' ? 'المساعدون:' : 'فريق الجريمة:', 'known-allies-title'),
+              T('div', g.allies.map((a) => a.name + (a.boss ? ' 👑' : '')).join('، '), 'known-allies-list')
+            )
+        );
+      };
+      const cardBtns = (cards, act) => el('div', { class: 'row' }, cards.map((c, i) => B(c === 'green' ? '🟢 خضراء' : '🔴 حمراء', () => send({ type: act, i }), (c === 'green' ? 'btn-green' : 'btn-red') + ' card-btn')));
+      const grid = (allowed) =>
+        el(
+          'div',
+          { class: 'player-grid' },
+          g.players.map((p, i) => {
+            const ok = allowed && allowed.includes(i);
+            const c = el(
+              'button',
+              {
+                type: 'button',
+                disabled: !ok,
+                class: 'player-card' + (p.alive ? '' : ' eliminated') + (i === g.pres ? ' is-president' : '') + (pickSel === i ? ' selected' : '') + (allowed && !ok ? ' dim' : '') + (p.on ? '' : ' off'),
+                onclick: () => { if (ok) { pickSel = i; render(); } }
+              },
+              T('div', p.name.charAt(0), 'player-avatar'),
+              T('div', p.name + (i === g.seat ? ' (أنت)' : ''), 'player-name'),
+              T('div', [el('span', { class: 'gz-presence-dot ' + (p.on ? 'is-on' : 'is-off') }), !p.alive ? 'مُقصى' : i === g.pres ? 'الرئيس' : i === g.chan ? 'المستشار' : !p.on ? 'غير متصل' : ''], 'player-status'),
+              T('div', '🟢 ' + p.green, 'player-green-counter')
+            );
+            return c;
+          })
+        );
+      const slots = (color, total, done) =>
+        el(
+          'div',
+          { class: 'score-slots' },
+          Array.from({ length: total }, (_, i) => T('div', i < done ? '✓' : color === 'red' ? ({ 2: '🔍', 3: '🎯', 4: '⚔️', 5: '⚔️' }[i + 1] || i + 1) : i + 1, 'score-slot ' + color + (i < done ? ' filled' : '')))
+        );
+      const head = el(
+        'div',
+        { class: 'center' },
+        T('div', 'المواطنون', 'lbl green'),
+        slots('green', 5, g.green),
+        T('div', 'المجرمون', 'lbl red'),
+        slots('red', 6, g.red),
+        el('div', { class: 'fail-counter' }, [0, 1].map((i) => T('div', i < g.fail ? '✕' : '', 'fail-dot' + (i < g.fail ? ' active' : ''))), T('span', 'عداد الفشل', 'lbl')),
+        g.round > 0 && T('div', `الجولة ${g.round} | الرئيس: ${nm(g.pres)} | أحياء: ${g.players.filter((p) => p.alive).length}`, 'lbl')
+      );
+      const hostBox =
+        host &&
+        el(
+          'div',
+          { class: 'gz-host-dock row' },
+          ph === 'vote' && B('احسب الأصوات دلوقتي', () => send({ type: 'force' }), 'btn-ghost btn-sm'),
+          ['nominate', 'vote', 'presCards', 'chanCards', 'power'].includes(ph) && B('⏭️ تخطي الحكومة', () => send({ type: 'cancel' }), 'btn-ghost btn-sm'),
+          B(
+            'إنهاء والعودة للغرفة',
+            (b) => {
+              if (b.dataset.sure) send({ type: 'lobby' }, { dedupeScope: 'unique' });
+              else { b.dataset.sure = 1; b.textContent = 'اضغط مرة أخرى للتأكيد'; }
+            },
+            'btn-ghost btn-sm'
+          )
+        );
+
+      if (ph === 'over') {
+        const w = g.info.winner === 'citizens';
+        const imp = g.players.filter((p) => p.alive && p.role === 'imposter').map((p) => p.name);
+        return screen(
+          T('div', w ? '🛡️' : '🔪', 'huge'),
+          T('h1', w ? 'فوز المواطنين!' : 'فوز المجرمين!'),
+          P(g.info.reason),
+          imp.length > 0 && T('h3', `🎭 انتصار للمحتال (${imp.join('، ')}) بالبقاء حيًا!`),
+          T('h3', 'كشف الأدوار وإنجازات المستشارين'),
+          g.players.map((p) => el('div', { class: 'line' }, el('b', {}, p.name + (p.alive ? '' : ' (مُقصى)')), T('span', '🟢 ' + p.green), T('span', ROLE[p.role][0]))),
+          host ? B('🔄 لعبة جديدة', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'btn-primary btn-lg') : P('في انتظار صاحب الغرفة…')
+        );
+      }
+
+      if (ph === 'roles') {
+        if (!me_) return screen(P('المباراة بدأت، ستنضم في المباراة القادمة'), hostBox);
+        return screen(
+          T('h3', me_.name + '، دورك السري'),
+          roleCard(),
+          me_.voted ? P('في انتظار الباقين…') : B('فهمت ✓', () => send({ type: 'ready' }, { dedupeScope: 'phase' }), 'btn-primary btn-lg'),
+          P(`جاهزون: ${g.players.filter((p) => p.voted).length}/${g.players.length}`),
+          host && B('ابدأ دون انتظار', () => send({ type: 'force' }), 'btn-ghost btn-sm'),
+          hostBox
+        );
+      }
+
+      let body = [];
+      if (ph === 'nominate') {
+        body = [
+          T('h3', pres ? '👑 أنت الرئيس: اختر المستشار' : `👑 ${nm(g.pres)} يختار المستشار`),
+          grid(pres ? g.eligible : null),
+          pres && pickSel != null && B(`اختيار ${nm(pickSel)} مستشارًا ✓`, () => send({ type: 'nominate', i: pickSel }), 'btn-primary btn-lg')
+        ];
+      } else if (ph === 'vote') {
+        const pub_ = g.mode === 'public';
+        body = [
+          T('h3', pub_ ? '📢 تصويت علني' : '🗳️ تصويت سري'),
+          el('div', { class: 'panel center' }, T('div', '👑 الرئيس: ' + nm(g.pres)), T('div', '📋 المستشار: ' + nm(g.chan))),
+          g.mvp === g.seat && g.seat >= 0 && T('h3', '⭐ صوتك محسوب بصوتين!'),
+          !live
+            ? P('تتابع التصويت فقط')
+            : !pub_ && g.myVote != null
+            ? P('تم تسجيل صوتك ' + (g.myVote ? '👍' : '👎'))
+            : el(
+                'div',
+                { class: 'row' },
+                B('موافق 👍', () => send({ type: 'vote', v: true }, { dedupeScope: pub_ ? 'step' : 'phase', step: g.step }), 'btn-green vote-btn' + (g.myVote === true ? ' chosen' : '')),
+                B('رافض 👎', () => send({ type: 'vote', v: false }, { dedupeScope: pub_ ? 'step' : 'phase', step: g.step }), 'btn-red vote-btn' + (g.myVote === false ? ' chosen' : ''))
+              ),
+          el('div', { class: 'vote-results' }, g.players.map((p, i) => p.alive && T('div', p.name + (i === g.mvp ? ' ⭐x2' : '') + ' ' + (p.vote === true ? '👍' : p.vote === false ? '👎' : p.voted ? '✅' : '⏳'), 'vote-chip ' + (p.vote === true ? 'approve' : p.vote === false ? 'reject' : 'wait'))))
+        ];
+      } else if (ph === 'voteResult') {
+        const r = g.result;
+        body = [
+          T('h2', r.ok ? 'تمت الموافقة ✓' : 'تم الرفض ✕'),
+          r.tie && T('h3', '⚖️ تعادل! تم الحسم عشوائيًا'),
+          el('div', { class: 'vote-results' }, r.list.map((x) => T('div', nm(x.i) + (x.x2 ? ' ⭐x2' : '') + ' ' + (x.v ? '👍' : '👎'), 'vote-chip ' + (x.v ? 'approve' : 'reject')))),
+          T('h3', `${r.yes} 👍 مقابل ${r.no} 👎`),
+          next('متابعة ←', r.ok ? 'btn-green' : 'btn-red')
+        ];
+      } else if (ph === 'chaos') {
+        body = [T('div', '💥', 'huge'), T('h2', 'فوضى!'), P('فشل التصويت مرتين متتاليتين، فتم تطبيق بطاقة حمراء تلقائية دون قدرات رئاسية'), next()];
+      } else if (ph === 'presCards') {
+        body = g.cards
+          ? [el('div', { class: 'gz-cue-secret center' }, T('h3', '👑 اختر بطاقة للتخلص منها'), P('الباقي يذهب للمستشار'), cardBtns(g.cards, 'discard'))]
+          : [T('div', '🃏', 'huge'), P(`الرئيس ${nm(g.pres)} يختار البطاقات…`)];
+      } else if (ph === 'chanCards') {
+        body = g.cards
+          ? [el('div', { class: 'gz-cue-secret center' }, T('h3', '📋 المستشار: اختر بطاقة لتمريرها'), cardBtns(g.cards, 'play'))]
+          : [T('div', '📋', 'huge'), P(`المستشار ${nm(g.chan)} يختار البطاقة…`)];
+      } else if (ph === 'played') {
+        const gr = g.last === 'green';
+        body = [T('div', gr ? '🟢' : '🔴', 'huge'), T('h2', gr ? 'بطاقة خضراء!' : 'بطاقة حمراء!'), next('متابعة', gr ? 'btn-green' : 'btn-red')];
+      } else if (ph === 'peek') {
+        body = g.peek
+          ? [el('div', { class: 'gz-cue-secret center' }, T('h3', '👁️ البطاقات الثلاث القادمة'), T('h2', g.peek.map((c) => (c === 'green' ? '🟢' : '🔴')).join(' ')), P('⚠️ سر للرئيس فقط!'))]
+          : [T('div', '👁️', 'huge'), P('الرئيس يطّلع على البطاقات القادمة…')];
+        body.push(next());
+      } else if (ph === 'power') {
+        const [title, desc] = POWER[g.info.power];
+        body = g.targets
+          ? [T('h3', title), P(desc), grid(g.targets), pickSel != null && B('تأكيد: ' + nm(pickSel), () => send({ type: 'target', i: pickSel }), (g.info.power === 'execute' ? 'btn-red' : 'btn-primary') + ' btn-lg')]
+          : [T('h2', title), P(`الرئيس ${nm(g.pres)} يستخدم قدرته…`)];
+      } else if (ph === 'powerDone') {
+        const t = nm(g.info.i);
+        const p = g.info.power;
+        body = [
+          T('h2', t),
+          p === 'execute'
+            ? P('⚔️ تم إقصاؤه من اللعبة نهائيًا')
+            : p === 'pick_president'
+            ? P('🎯 سيكون الرئيس القادم')
+            : pres
+            ? el('div', { class: 'gz-cue-secret center' }, T('h3', g.info.citizen ? '🛡️ من فريق المواطنين' : '🔪 من فريق المجرمين'), P('⚠️ سر لك وحدك!'))
+            : P('🔍 الرئيس حقق معه'),
+          next()
+        ];
+      }
+
+      const mine =
+        g.role &&
+        el(
+          'div',
+          { class: 'center' },
+          B(showRole ? '🙈 إخفاء دوري' : '👁️ دوري السري', () => { showRole = !showRole; render(); }, 'btn-ghost btn-sm'),
+          showRole && roleCard()
+        );
+      const logBox = el('details', { class: 'panel' }, el('summary', {}, '📋 سجل الأحداث'), [...g.log].reverse().map((l) => T('div', l.t, 'log-entry log-' + l.type)));
+      if (logOpen === 'log') logBox.open = true;
+      logBox.ontoggle = () => (logOpen = logBox.open ? 'log' : false);
+      screen(head, me_ && !me_.alive && T('h3', '💀 تم إقصاؤك، تابع بصمت'), el('div', { class: 'stage' }, body), mine, ['nominate', 'power'].includes(ph) ? null : grid(null), logBox, hostBox);
+    }
+
+    (async function boot() {
+      await bridge.init();
+      const rejoined = await bridge.tryAutoRejoin();
+      if (!rejoined) home();
+    })();
+  </script>
 </body>
 </html>
