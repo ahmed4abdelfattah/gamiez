@@ -15,6 +15,13 @@
     : (deviceSkewMs ? -deviceSkewMs : 0);
   var latencyMs = Number(initCfg.latencyMs || 0) || 0;
   var isOnline = initCfg.offline ? false : true;
+  var mockNavOnline = initCfg.browserOffline ? false : true;
+  try {
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      get: function () { return mockNavOnline; }
+    });
+  } catch (e) {}
   var clientId = initCfg.clientId || null;
 
   var sse = null;
@@ -294,6 +301,12 @@
     },
     setLatency: function (ms) {
       latencyMs = Math.max(0, Number(ms) || 0);
+    },
+    simulateBrowserOffline: function (offline) {
+      mockNavOnline = !offline;
+      try {
+        window.dispatchEvent(new Event(offline ? 'offline' : 'online'));
+      } catch (e) {}
     },
     setOffline: async function (offline) {
       var next = !offline;

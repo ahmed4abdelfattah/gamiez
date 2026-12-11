@@ -125,12 +125,12 @@ def atrash_create_and_join_3(browser, off1=0, off2=0, off3=0, lat3=0):
         p.click('button:has-text("خش على القعدة")')
         p.wait_for_selector('.code')
 
-    wait_until(lambda: p1.locator('button:has-text("يلا نلعب"):not([disabled])').count() > 0, msg='Host start button did not enable')
+    wait_until(lambda: p1.locator('button:has-text("يلا نلعب"):not([disabled])').count() > 0, timeout_s=15.0, msg='Host start button did not enable')
     return code, [(c1, p1, e1), (c2, p2, e2), (c3, p3, e3)]
 
 
 def scenario_offline_queue_recovery(browser):
-    print('=== 2. Scenario: Offline/Online Mid-Round & ActionQueue Recovery (atrash) ===')
+    print('=== 2. Scenario: Offline/Online Mid-Round, Mid-Vote & 4-State Banner (atrash) ===')
     reset_mock_db()
     code, clients = atrash_create_and_join_3(browser)
     [(c1, p1, e1), (c2, p2, e2), (c3, p3, e3)] = clients
@@ -139,9 +139,26 @@ def scenario_offline_queue_recovery(browser):
         for p in (p1, p2, p3):
             p.wait_for_selector('#ans')
 
-        # Toggle Guest 2 offline cleanly through mock RTDB
+        wait_until(lambda: 'متصل ومزامن' in p2.locator('#gz-conn-txt').inner_text(), msg='Initial connected pill label missing on p2')
+
+        # 1) RTDB socket disconnect -> 'جاري إعادة الاتصال بالغرفة...' without resetting screen
         p2.evaluate('window.__MOCK_RTDB__.setOffline(true)')
-        wait_until(lambda: p2.locator('.gz-net-banner').is_visible(), msg='Offline banner did not appear on p2')
+        wait_until(
+            lambda: p2.locator('.gz-net-banner').is_visible()
+            and 'جاري إعادة الاتصال بالغرفة...' in p2.locator('.gz-net-banner').inner_text()
+            and 'جاري إعادة الاتصال بالغرفة...' in p2.locator('#gz-conn-txt').inner_text(),
+            msg='Reconnecting banner/pill did not appear on p2'
+        )
+        assert p2.locator('#ans').is_visible(), 'Game screen wiped/reset while reconnecting'
+
+        # 2) Browser offline -> 'غير متصل بالإنترنت' without resetting screen
+        p2.evaluate('window.__MOCK_RTDB__.simulateBrowserOffline(true)')
+        wait_until(
+            lambda: p2.locator('.gz-net-banner').is_visible()
+            and 'غير متصل بالإنترنت' in p2.locator('.gz-net-banner').inner_text()
+            and 'غير متصل بالإنترنت' in p2.locator('#gz-conn-txt').inner_text(),
+            msg='Offline banner/pill did not appear on p2'
+        )
         assert p2.locator('#ans').is_visible(), 'Game screen wiped/reset while offline'
 
         sid2 = p2.evaluate('window.__MOCK_RTDB__.getClientId()')
@@ -158,20 +175,54 @@ def scenario_offline_queue_recovery(browser):
         actions_offline = aud_offline['db']['rooms'][code].get('actions') or {}
         assert not any(a.get('playerSessionId') == sid2 for a in actions_offline.values()), 'Action flushed while offline!'
 
-        # Bring p2 back online -> ActionQueue flushes automatically and host applies answer
+        # Bring p2 back online -> ActionQueue flushes automatically and connection returns to 'متصل ومزامن'
+        p2.evaluate('window.__MOCK_RTDB__.simulateBrowserOffline(false)')
         p2.evaluate('window.__MOCK_RTDB__.setOffline(false)')
         wait_until(lambda: 'إجابتك: شاي' in p2.locator('body').inner_text(), msg='Queued offline answer did not flush and reconcile')
+        wait_until(
+            lambda: 'متصل ومزامن' in p2.locator('#gz-conn-txt').inner_text()
+            and not p2.locator('.gz-net-banner.is-offline, .gz-net-banner.is-reconnecting').is_visible(),
+            msg='Connection state did not recover to متصل ومزامن'
+        )
+
+        # 3) Advance to voting (.picks), take p2 offline mid-vote, queue vote, reconnect, verify 1 idempotent write
+        p1.fill('#ans', 'ماء')
+        p1.click('button:has-text("ابعت")')
+        p3.fill('#ans', 'عصير')
+        p3.click('button:has-text("ابعت")')
+        wait_until(lambda: p1.locator('button:has-text("يلا نصوّت")').is_visible(), msg='Talk phase button not visible on host')
+        p1.click('button:has-text("يلا نصوّت")')
+        p2.wait_for_selector('.picks button')
+
+        p2.evaluate('window.__MOCK_RTDB__.simulateBrowserOffline(true); window.__MOCK_RTDB__.setOffline(true);')
+        wait_until(lambda: 'غير متصل بالإنترنت' in p2.locator('.gz-net-banner').inner_text(), msg='Offline banner missing mid-vote')
+        assert p2.locator('.picks button').first.is_visible(), 'Voting choices wiped while offline'
+        p2.locator('.picks button').first.click()
+        p2.wait_for_timeout(250)
+        pre_flush = audit_mock_db()
+        assert not [w for w in pre_flush['writeLog'] if w.get('clientId') == sid2 and (w.get('value') or {}).get('type') == 'vote'], 'Vote flushed while offline!'
+
+        p2.evaluate('window.__MOCK_RTDB__.simulateBrowserOffline(false); window.__MOCK_RTDB__.setOffline(false);')
+        wait_until(
+            lambda: [w for w in audit_mock_db()['writeLog'] if w.get('clientId') == sid2 and (w.get('value') or {}).get('type') == 'vote'] or False,
+            msg='Queued mid-vote action did not flush after reconnect'
+        )
+        p2.wait_for_timeout(300)
+        vote_writes_after = [w for w in audit_mock_db()['writeLog'] if w.get('clientId') == sid2 and (w.get('value') or {}).get('type') == 'vote']
+        assert len(vote_writes_after) == 1, f'Expected 1 vote write, got {len(vote_writes_after)}: {vote_writes_after}'
+        v_obj = vote_writes_after[0].get('value') or {}
+        assert v_obj.get('actionId') and v_obj.get('idempotencyKey') == v_obj.get('actionId'), f'Vote missing matching idempotencyKey: {v_obj}'
         assert not (e1 + e2 + e3), f'Runtime errors: {e1 + e2 + e3}'
-        print('  OK offline banner + ActionQueue flush verified')
+        print('  OK 4-state offline/reconnect + mid-round & mid-vote ActionQueue flush verified')
     finally:
         for c, _, _ in clients:
             c.close()
 
 
 def scenario_slow_double_click_idempotency(browser):
-    print('=== 3. Scenario: Slow Network (500ms) + Rapid Double-Click Idempotency (atrash) ===')
+    print('=== 3. Scenario: Slow Network (2600ms Weak Banner) + Rapid Double-Click Idempotency (atrash) ===')
     reset_mock_db()
-    code, clients = atrash_create_and_join_3(browser, lat3=500)
+    code, clients = atrash_create_and_join_3(browser)
     [(c1, p1, e1), (c2, p2, e2), (c3, p3, e3)] = clients
     try:
         p1.click('button:has-text("يلا نلعب")')
@@ -179,7 +230,8 @@ def scenario_slow_double_click_idempotency(browser):
             p.wait_for_selector('#ans')
 
         sid3 = p3.evaluate('window.__MOCK_RTDB__.getClientId()')
-        # Rapidly trigger send twice while 500ms latency delays network
+        p3.evaluate('window.__MOCK_RTDB__.setLatency(2600)')
+        # Rapidly trigger send twice while 2600ms latency triggers weak-connection health banner
         p3.evaluate('''() => {
             const inp = document.getElementById('ans');
             inp.value = 'قهوة';
@@ -187,12 +239,21 @@ def scenario_slow_double_click_idempotency(browser):
             const btns = Array.from(document.querySelectorAll('button')).filter(b => b.textContent.trim() === 'ابعت');
             if (btns[0]) { btns[0].click(); btns[0].click(); }
         }''')
-        wait_until(lambda: 'إجابتك: قهوة' in p3.locator('body').inner_text(), msg='Slow-network double-click answer not applied')
+        wait_until(lambda: 'إجابتك: قهوة' in p3.locator('body').inner_text(), timeout_s=10.0, msg='Slow-network double-click answer not applied')
+        wait_until(
+            lambda: p3.locator('.gz-net-banner').is_visible()
+            and 'الاتصال ضعيف — جاري المزامنة' in p3.locator('.gz-net-banner').inner_text()
+            and 'الاتصال ضعيف — جاري المزامنة' in p3.locator('#gz-conn-txt').inner_text(),
+            timeout_s=10.0,
+            msg='Weak-connection banner/pill did not appear under 2600ms latency'
+        )
         aud = audit_mock_db()
-        p3_writes = [w for w in aud['writeLog'] if w.get('clientId') == sid3 and '_answer_' in w.get('path', '')]
+        p3_writes = [w for w in aud['writeLog'] if w.get('clientId') == sid3 and (w.get('value') or {}).get('type') == 'answer']
         assert len(p3_writes) == 1, f'Expected 1 idempotent action write, got {len(p3_writes)}: {p3_writes}'
+        a_obj = p3_writes[0].get('value') or {}
+        assert a_obj.get('actionId') and a_obj.get('idempotencyKey') == a_obj.get('actionId'), f'Answer missing matching idempotencyKey: {a_obj}'
         assert not (e1 + e2 + e3), f'Runtime errors: {e1 + e2 + e3}'
-        print('  OK double-click idempotency verified (1 RTDB write)')
+        print('  OK weak-connection banner + double-click idempotency verified (1 RTDB write)')
     finally:
         for c, _, _ in clients:
             c.close()

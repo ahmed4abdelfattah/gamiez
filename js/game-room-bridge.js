@@ -54,10 +54,16 @@
         roomMeta: state.roomMeta,
         roomTimer: state.roomTimer,
         serverNow: function () {
-          return FB.serverNow();
+          return FB.getEstimatedServerNowMs();
         },
         remainingMs: function (timerOverride) {
-          return FB.remainingMs(timerOverride || state.roomTimer);
+          return FB.computeRemainingTimer(timerOverride || state.roomTimer).remainingMs;
+        },
+        computeRemainingTimer: function (timerOverride) {
+          return FB.computeRemainingTimer(timerOverride || state.roomTimer);
+        },
+        setPhaseTimer: function (opts) {
+          return FB.setPhaseTimer(state.roomCode, opts);
         },
         serverTimestamp: function () {
           return FB.serverTimestamp();
@@ -437,7 +443,7 @@
       state.closing = false;
       state.playerName = String(opts.playerName || 'لاعب').trim().slice(0, 24) || 'لاعب';
 
-      var joined = await FB.RoomRepo.joinRoom({
+      var reqOpts = {
         gameType: adapter.gameType,
         roomCode: opts.roomCode,
         playerName: state.playerName,
@@ -445,7 +451,8 @@
         color: opts.color,
         reconnectOnly: opts.reconnectOnly,
         extraPlayerFields: opts.extraPlayerFields
-      });
+      };
+      var joined = opts.reconnectOnly ? await FB.rejoinRoom(reqOpts) : await FB.RoomRepo.joinRoom(reqOpts);
 
       state.roomCode = joined.roomCode;
       state.roomMeta = joined.meta;
@@ -545,7 +552,7 @@
       delete payload.type;
       delete payload.id;
 
-      return FB.RoomRepo.submitAction(state.roomCode, {
+      return FB.submitGameAction(state.roomCode, {
         type: action.type,
         round: action.round !== undefined ? action.round : (state.roomMeta && state.roomMeta.round) || 0,
         phase: action.phase || (state.roomMeta && state.roomMeta.phase) || 'lobby',
@@ -553,7 +560,8 @@
         dedupeScope: scope,
         replaceOnChange: Boolean(actionOpts.replaceOnChange),
         nonce: actionOpts.nonce,
-        actionId: actionOpts.actionId,
+        idempotencyKey: actionOpts.idempotencyKey || actionOpts.actionId,
+        actionId: actionOpts.actionId || actionOpts.idempotencyKey,
         payload: payload
       });
     }
@@ -592,10 +600,23 @@
 
     return {
       init: init,
+      getEngine: function () {
+        return FB.getEngine();
+      },
+      getConnectionHealth: function () {
+        return FB.getConnectionHealth();
+      },
       createRoom: createRoom,
       joinRoom: joinRoom,
+      rejoinRoom: function (opts) {
+        return FB.rejoinRoom(Object.assign({ gameType: adapter.gameType }, opts || {}));
+      },
       tryAutoRejoin: tryAutoRejoin,
       send: send,
+      submitGameAction: send,
+      flushPendingActions: function () {
+        return FB.flushPendingActions(state.roomCode);
+      },
       sync: syncHost,
       leaveRoom: leaveRoom,
       getSid: function () {
@@ -608,10 +629,19 @@
         return state.isHost;
       },
       serverNow: function () {
-        return FB.serverNow();
+        return FB.getEstimatedServerNowMs();
+      },
+      getEstimatedServerNowMs: function () {
+        return FB.getEstimatedServerNowMs();
       },
       remainingMs: function () {
-        return FB.remainingMs(state.roomTimer);
+        return FB.computeRemainingTimer(state.roomTimer).remainingMs;
+      },
+      computeRemainingTimer: function () {
+        return FB.computeRemainingTimer(state.roomTimer);
+      },
+      setPhaseTimer: function (opts) {
+        return FB.setPhaseTimer(state.roomCode, opts);
       },
       getHostState: function () {
         return state.S;

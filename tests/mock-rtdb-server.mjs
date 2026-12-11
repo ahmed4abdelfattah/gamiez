@@ -210,7 +210,13 @@ const server = http.createServer(async (req, res) => {
 
     if (op === 'set') {
       setAtPath(db, norm, value, now);
-      writeLog.push({ clientId, op, path: norm, ts: now });
+      writeLog.push({
+        clientId,
+        op,
+        path: norm,
+        ts: now,
+        ...(norm.includes('/actions/') ? { value: deepClone(value) } : {})
+      });
       rev++;
       broadcastRev();
       return sendJson(res, 200, { ok: true, rev, val: getAtPath(db, norm) });

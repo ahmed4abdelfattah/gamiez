@@ -1,6 +1,6 @@
 # إعداد وتأمين Firebase Realtime Database لمنصة ألعابنا
 
-تعتمد المنصة بالكامل على **Firebase Realtime Database** عبر الطبقة الموحدة [`js/firebase-core.js`](../js/firebase-core.js) وإعدادات الاتصال في [`js/firebase-config.js`](../js/firebase-config.js)، دون أي خادم خلفي (Static / Vercel Hosting).
+تعتمد المنصة بالكامل على **Firebase Realtime Database** عبر محرك [`FirebaseRealtimeEngine`](../js/firebase-realtime-engine.js) والغلاف الموحد [`js/firebase-core.js`](../js/firebase-core.js) وإعدادات الاتصال في [`js/firebase-config.js`](../js/firebase-config.js)، دون أي خادم خلفي (Static / Vercel Hosting).
 
 ---
 
@@ -17,9 +17,15 @@ rooms/
     privateState/
       {playerSessionId}/     # الأسرار الشخصية للاعب فقط (الدور السري، السؤال، الأوراق، الرصاصة، شات المافيا)
     actions/
-      {actionId}/            # أوامر اللاعبين الموثّقة بمفتاح عدم التكرار (idempotency key) + timestamp
+      {actionId}/            # actionId, idempotencyKey, type, playerSessionId, round, phase, payload, timestamp
     hostState/               # لقطة مشفّرة لحالة المحرك تُستخدم لنقل إدارة الغرفة تلقائياً عند فصل المضيف
 ```
+
+حالات الاتصال الأربع المدعومة في واجهة المنصة (`getConnectionHealth()`):
+- `connected`: **متصل ومزامن**
+- `weak`: **الاتصال ضعيف — جاري المزامنة**
+- `reconnecting`: **جاري إعادة الاتصال بالغرفة...**
+- `offline`: **غير متصل بالإنترنت**
 
 ---
 
@@ -37,9 +43,9 @@ rooms/
    - الكتابة حصرية للمضيف المسجل في `meta/hostSessionId`.
    - التحقق الصارم (`.validate`) من أنواع البيانات: عدم قبول نقاط سالبة (`score >= 0`)، التحقق من قيم `gameType` الـ 13، التحقق من حالات `timer.status` (`idle | running | paused | ended`) و`player.status`.
 4. **نقل المضيف الآمن (`meta/hostSessionId`)**:
-   - يُسمح للاعب موجود بالفعل في الغرفة أن يتولى الإدارة عبر `transaction()` ذرية **فقط** إذا كان المضيف السابق مسجلاً كمنفصل (`isConnected === false`).
-5. **أوامر اللاعبين (`actions/$actionId`)**:
-   - كل لاعب يكتب أوامره بمعرّفه فقط (`newData.child('playerSessionId').val() === auth.uid`) ولا يمكنه تزوير أوامر لاعب آخر.
+   - يُسمح للاعب موجود بالفعل في الغرفة أن يتولى الإدارة عبر `transaction()` ذرية **فقط** إذا كان المضيف السابق مسجلاً كمنفصل (`isConnected === false`) أو انتهت مهلة نبضته (`lastSeen`).
+5. **أوامر اللاعبين ومنع التكرار (`actions/$actionId`)**:
+   - كل لاعب يكتب أوامره بمعرّفه فقط (`newData.child('playerSessionId').val() === auth.uid`) مع مطابقة `actionId === $actionId` و`idempotencyKey === $actionId` لمنع التزوير أو تكرار الأصوات.
 
 ### ما تستطيع القواعد فرضه وما تتطلبه البيئة الخالية من الخادم (بدون Cloud Functions)
 - **ما تفرضه القواعد مباشرةً:** عزل `privateState` كل لاعب، منع قراءة أسرار الآخرين عبر شبكة المتصفح، منع تلاعب الضيوف بالنقاط أو المؤقت أو المرحلة، منع تزوير `playerSessionId` في الـ `actions`.

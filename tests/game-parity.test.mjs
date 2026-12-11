@@ -128,11 +128,15 @@ function loadGameEnvironment(htmlName) {
     },
     webkitAudioContext: undefined,
     THREE: null,
+    FirebaseRealtimeEngine: function () {},
     GamiezHelpers: Helpers,
     GamiezFirebase: {
       computeServerNowMs: Helpers.computeServerNowMs,
       computeRemainingMs: Helpers.computeRemainingMs,
       buildTimerState: Helpers.buildTimerState,
+      getEstimatedServerNowMs: () => Date.now() + clockOffset,
+      computeRemainingTimer: (t) => ({ remainingMs: Helpers.computeRemainingMs(t, Date.now() + clockOffset), remainingSec: 0, durationMs: 0, progress: 0, expired: false, status: 'idle', phaseId: 'idle', endsAt: 0 }),
+      getConnectionHealth: () => ({ state: 'connected', label: 'متصل ومزامن' }),
       UI: {
         mountTopBar: () => ({ setRoom() {}, setConnectionState() {}, setMuted() {}, setHostVisible() {}, showBanner() {}, showToast() {} }),
         setMuted() {},
@@ -143,6 +147,9 @@ function loadGameEnvironment(htmlName) {
       loadActiveSession: () => null,
       saveActiveSession: () => {},
       clearActiveSession: () => {},
+      rejoinRoom: async () => ({ rejoined: false }),
+      submitGameAction: async () => ({}),
+      flushPendingActions: async () => ({}),
       normalizeArabic: Helpers.normalizeArabic
     },
     GamiezRoomBridge: {
@@ -151,13 +158,17 @@ function loadGameEnvironment(htmlName) {
         return {
           init: async () => {},
           tryAutoRejoin: async () => false,
+          rejoinRoom: async () => ({ rejoined: false }),
           onLeave: () => {},
           createRoom: async () => ({}),
           joinRoom: async () => ({}),
           send: async () => ({}),
+          submitGameAction: async () => ({}),
           leaveRoom: async () => {},
           remainingMs: () => 0,
           serverNow: () => Date.now() + clockOffset,
+          getEstimatedServerNowMs: () => Date.now() + clockOffset,
+          getConnectionHealth: () => ({ state: 'connected', label: 'متصل ومزامن' }),
           getState: () => ({ connected: true, mySid: 'h1', hostSid: 'h1' })
         };
       }
@@ -186,6 +197,15 @@ function loadGameEnvironment(htmlName) {
     get EGY() { return typeof EGY !== 'undefined' ? EGY : null; },
     get PAIRS() { return typeof PAIRS !== 'undefined' ? PAIRS : null; },
     get CATD() { return typeof CATD !== 'undefined' ? CATD : null; },
+    get TILES() { return typeof TILES !== 'undefined' ? TILES : null; },
+    get ACTS() { return typeof ACTS !== 'undefined' ? ACTS : null; },
+    get newDeck() { return typeof newDeck === 'function' ? newDeck : null; },
+    get score() { return typeof score === 'function' ? score : null; },
+    get receive() { return typeof receive === 'function' ? receive : null; },
+    get buildDeck() { return typeof buildDeck === 'function' ? buildDeck : null; },
+    get doPlay() { return typeof doPlay === 'function' ? doPlay : null; },
+    get doLiar() { return typeof doLiar === 'function' ? doLiar : null; },
+    get finishShot() { return typeof finishShot === 'function' ? finishShot : null; },
     get clueConflictsWithBoard() { return typeof clueConflictsWithBoard === 'function' ? clueConflictsWithBoard : null; },
     get doDraw() { return typeof doDraw === 'function' ? doDraw : null; },
     get doHit() { return typeof doHit === 'function' ? doHit : null; },
@@ -543,4 +563,90 @@ test('dmaghna-wahda, domino, and huroof preserve datasets and secret isolation',
 
   const hu = loadGameEnvironment('huroof.html');
   assert.equal(Object.keys(hu.exports.CATD).length, 37, '37 huroof categories preserved');
+});
+
+test('domino.html preserves 36 tiles, 2v2 teams, and private hand isolation', () => {
+  const { adapter, exports } = loadGameEnvironment('domino.html');
+  assert.equal(exports.TILES.length, 28, '28 numeric domino tiles preserved');
+  assert.equal(exports.ACTS.length, 8, '8 action tiles preserved (36 total)');
+
+  const ctx = makeCtx('h1');
+  const S = adapter.createInitialState('h1', 'Host');
+  ['p2', 'p3', 'p4'].forEach((id) => adapter.handleAction(S, { type: 'hello', id, name: id }, ctx));
+  adapter.handleAction(S, { type: 'set', id: 'h1', set: { target: 150, draw: 'until', teams: true, turn: 30 } }, ctx);
+  assert.equal(adapter.handleAction(S, { type: 'start', id: 'h1' }, ctx), true);
+  assert.equal(S.g.teams, true, '2v2 teams enabled for 4 players');
+  assert.equal(S.g.board.length, 1, 'round 1 starter automatically places highest tile on board');
+  const starterIdx = S.g.start;
+  S.g.players.forEach((p, idx) => {
+    assert.equal(p.hand.length, idx === starterIdx ? 6 : 7, 'starter has 6 left, others hold 7');
+  });
+
+  const bundle = adapter.buildBundle(S, ctx);
+  assert.equal(bundle.publicState.g.players[0].hand, undefined, 'publicState omits tile hand');
+  assert.equal(bundle.publicState.g.players[0].n, S.g.players[0].hand.length, 'publicState exposes card count only');
+  assert.equal(bundle.privateStates.h1.hand.length, S.g.players[0].hand.length, 'privateState holds own tiles');
+  assert.equal(bundle.privateStates.p2.hand.length, S.g.players[1].hand.length);
+});
+
+test('eqlib7.html preserves 94-card deck, Flip-7 + x2 scoring, and Second Chance save', () => {
+  const { adapter, exports } = loadGameEnvironment('eqlib7.html');
+  assert.equal(exports.newDeck().length, 94, '94-card Flip-7 deck preserved');
+
+  // Verify score(): sum of numbers * x2 + flat modifiers + 15 Flip-7 bonus
+  const flipHand = {
+    status: 'stay',
+    line: [
+      { t: 'n', v: 1 }, { t: 'n', v: 2 }, { t: 'n', v: 3 }, { t: 'n', v: 4 },
+      { t: 'n', v: 5 }, { t: 'n', v: 6 }, { t: 'n', v: 7 },
+      { t: 'm', v: 'x2' }, { t: 'm', v: 10 }
+    ]
+  };
+  // Numbers sum = 28, x2 = 56, +10 = 66, +15 Flip-7 = 81
+  assert.equal(exports.score(flipHand), 81);
+  assert.equal(exports.score({ status: 'bust', line: [{ t: 'n', v: 12 }] }), 0);
+
+  // Verify Second Chance saves duplicate number once without busting, then second duplicate busts
+  const S = {
+    g: {
+      players: [{ u: 'h1', name: 'H1', line: [{ t: 'n', v: 5 }], sc: true, status: 'active' }],
+      q: [], discard: [], step: 1, ev: { n: 0 }, log: [], next: 0, phase: 'play', wait: null, target: 200
+    }
+  };
+  exports.receive(S, 0, { t: 'n', v: 5 });
+  assert.equal(S.g.players[0].status, 'active', 'Second Chance prevented bust on first duplicate');
+  assert.equal(S.g.players[0].sc, false, 'Second Chance consumed');
+  exports.receive(S, 0, { t: 'n', v: 5 });
+  assert.equal(S.g.players[0].status, 'bust', 'Second duplicate busts once sc is spent');
+});
+
+test('liarsbar.html preserves 20-card deck, isolates bluff/bullet until reveal, and handles liar resolution', () => {
+  const { adapter, exports } = loadGameEnvironment('liarsbar.html');
+  const ctx = makeCtx('h1');
+  const S = adapter.createInitialState('h1', 'Host');
+  adapter.handleAction(S, { type: 'hello', id: 'p2', name: 'P2' }, ctx);
+  adapter.handleAction(S, { type: 'hello', id: 'p3', name: 'P3' }, ctx);
+  assert.equal(exports.buildDeck({ g: { players: [{}, {}, {}], cfg: { hand: 5, devil: 0 } } }).length, 20, '20-card Liars Bar deck preserved');
+
+  assert.equal(adapter.handleAction(S, { type: 'start', id: 'h1' }, ctx), true);
+  // Set deterministic turn & hand for h1 to play a lie card
+  S.g.phase = 'play';
+  S.g.turn = 0;
+  S.g.table = 'Q';
+  S.g.players[0].hand = ['K', 'A', 'Q', 'K', 'A'];
+  assert.equal(exports.doPlay(S, { id: 'h1', i: [0] }, ctx), true);
+
+  // During active play, publicState hides actual played card & revolver bullet chamber
+  const playBundle = adapter.buildBundle(S, ctx);
+  assert.equal(playBundle.publicState.g.last.cards, undefined, 'bluff cards hidden before reveal');
+  assert.equal(playBundle.publicState.g.last.n, 1);
+  assert.equal(playBundle.publicState.g.players[0].bullet, undefined, 'bullet chamber hidden');
+  assert.equal(playBundle.publicState.g.players[0].hand, undefined, 'player hand hidden');
+  assert.equal(playBundle.privateStates.h1.hand.length, 4);
+
+  // Next player calls Liar -> reveals bluff cards and triggers shot against liar (h1)
+  assert.equal(exports.doLiar(S, { id: S.g.players[S.g.turn].u }, ctx), true);
+  assert.equal(S.g.phase, 'reveal');
+  assert.equal(S.g.reveal.liar, true);
+  assert.equal(S.g.shots[0].p, 0);
 });

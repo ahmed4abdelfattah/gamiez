@@ -53,7 +53,7 @@
           "$actionId": {
             ".read": "auth != null && (root.child('rooms').child($roomCode).child('meta').child('hostSessionId').val() === auth.uid || data.child('playerSessionId').val() === auth.uid)",
             ".write": "auth != null && (root.child('rooms').child($roomCode).child('meta').child('hostSessionId').val() === auth.uid || (newData.exists() && newData.child('playerSessionId').val() === auth.uid && (!data.exists() || data.child('playerSessionId').val() === auth.uid)))",
-            ".validate": "newData.hasChildren(['actionId', 'type', 'playerSessionId', 'round', 'phase', 'timestamp']) && newData.child('type').isString() && newData.child('type').val().length >= 1 && newData.child('type').val().length <= 40 && newData.child('playerSessionId').isString() && newData.child('round').isNumber() && newData.child('round').val() >= 0 && newData.child('phase').isString() && newData.child('timestamp').isNumber()"
+            ".validate": "newData.hasChildren(['actionId', 'type', 'playerSessionId', 'round', 'phase', 'timestamp']) && newData.child('actionId').isString() && newData.child('actionId').val() === $actionId && (!newData.child('idempotencyKey').exists() || (newData.child('idempotencyKey').isString() && newData.child('idempotencyKey').val() === $actionId)) && newData.child('type').isString() && newData.child('type').val().length >= 1 && newData.child('type').val().length <= 40 && newData.child('playerSessionId').isString() && newData.child('round').isNumber() && newData.child('round').val() >= 0 && newData.child('phase').isString() && newData.child('timestamp').isNumber()"
           }
         },
         "hostState": {

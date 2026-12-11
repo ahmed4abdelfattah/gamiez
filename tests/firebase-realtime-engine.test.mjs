@@ -1,0 +1,291 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const FirebaseRealtimeEngine = require('../js/firebase-realtime-engine.js');
+
+function createInMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem(k) { return map.has(k) ? map.get(k) : null; },
+    setItem(k, v) { map.set(k, String(v)); },
+    removeItem(k) { map.delete(k); },
+    dump() { return Object.fromEntries(map.entries()); }
+  };
+}
+
+function createMemoryRtdbAdapter() {
+  let db = {};
+  let serverSkewMs = 0;
+  let connected = true;
+  let forceWriteFailOnce = 0;
+  const infoConnListeners = [];
+  const infoSkewListeners = [];
+  const pathListeners = [];
+  const disconnectOps = [];
+
+  const split = (p) => String(p || '').split('/').filter(Boolean);
+  const clone = (v) => (v == null || typeof v !== 'object' ? v : JSON.parse(JSON.stringify(v)));
+  const resolveSv = (val, now) => {
+    if (val === null || val === undefined) return null;
+    if (typeof val !== 'object') return val;
+    if (val['.sv'] === 'timestamp') return now;
+    if (Array.isArray(val)) return val.map((x) => resolveSv(x, now));
+    const o = {};
+    for (const k of Object.keys(val)) {
+      const c = resolveSv(val[k], now);
+      if (c !== null && c !== undefined) o[k] = c;
+    }
+    return o;
+  };
+  const getAt = (p) => {
+    let cur = db;
+    for (const s of split(p)) {
+      if (!cur || typeof cur !== 'object' || !(s in cur)) return null;
+      cur = cur[s];
+    }
+    return clone(cur);
+  };
+  const setAt = (p, v, now) => {
+    const segs = split(p);
+    const rv = resolveSv(v, now);
+    if (!segs.length) { db = rv || {}; return; }
+    let cur = db;
+    for (let i = 0; i < segs.length - 1; i++) {
+      if (!cur[segs[i]] || typeof cur[segs[i]] !== 'object') {
+        if (rv == null) return;
+        cur[segs[i]] = {};
+      }
+      cur = cur[segs[i]];
+    }
+    const last = segs[segs.length - 1];
+    if (rv == null) delete cur[last];
+    else cur[last] = rv;
+  };
+  const snap = (k, v) => ({
+    key: k,
+    val: () => clone(v),
+    exists: () => v !== null && v !== undefined
+  });
+  const notifyAll = () => {
+    for (const l of pathListeners) l.fn(snap(split(l.path).pop() || null, getAt(l.path)));
+  };
+
+  function ref(rawPath) {
+    const path = split(rawPath).join('/');
+    return {
+      key: split(path).pop() || null,
+      child: (sub) => ref(path ? `${path}/${split(sub).join('/')}` : split(sub).join('/')),
+      on(evt, fn) {
+        if (path === '.info/connected') { infoConnListeners.push(fn); fn(snap('connected', connected)); return fn; }
+        if (path === '.info/serverTimeOffset') { infoSkewListeners.push(fn); fn(snap('serverTimeOffset', serverSkewMs)); return fn; }
+        if (evt === 'value') { pathListeners.push({ path, evt, fn }); fn(snap(this.key, getAt(path))); }
+        return fn;
+      },
+      off(evt, fn) {
+        if (path === '.info/connected') {
+          const i = infoConnListeners.indexOf(fn);
+          if (i >= 0) infoConnListeners.splice(i, 1);
+          return;
+        }
+        if (path === '.info/serverTimeOffset') {
+          const i = infoSkewListeners.indexOf(fn);
+          if (i >= 0) infoSkewListeners.splice(i, 1);
+          return;
+        }
+        for (let i = pathListeners.length - 1; i >= 0; i--) {
+          if (pathListeners[i].path === path && (!fn || pathListeners[i].fn === fn)) pathListeners.splice(i, 1);
+        }
+      },
+      async once() {
+        if (!connected) throw new Error('DISCONNECTED');
+        return snap(split(path).pop() || null, getAt(path));
+      },
+      async set(val) {
+        if (forceWriteFailOnce > 0) { forceWriteFailOnce--; throw new Error('TRANSIENT_ERR'); }
+        if (!connected) throw new Error('DISCONNECTED');
+        setAt(path, val, Date.now() + serverSkewMs);
+        notifyAll();
+      },
+      async update(map) {
+        if (forceWriteFailOnce > 0) { forceWriteFailOnce--; throw new Error('TRANSIENT_ERR'); }
+        if (!connected) throw new Error('DISCONNECTED');
+        const now = Date.now() + serverSkewMs;
+        for (const rel of Object.keys(map || {})) setAt(path ? `${path}/${rel}` : rel, map[rel], now);
+        notifyAll();
+      },
+      async remove() {
+        setAt(path, null, Date.now());
+        notifyAll();
+      },
+      async transaction(fn) {
+        const cur = getAt(path);
+        const next = fn(clone(cur));
+        if (next === undefined) return { committed: false, snapshot: snap(split(path).pop() || null, cur) };
+        setAt(path, next, Date.now() + serverSkewMs);
+        notifyAll();
+        return { committed: true, snapshot: snap(split(path).pop() || null, getAt(path)) };
+      },
+      onDisconnect() {
+        return {
+          set(val) { disconnectOps.push({ path, val }); return Promise.resolve(); },
+          cancel() {
+            for (let i = disconnectOps.length - 1; i >= 0; i--) {
+              if (disconnectOps[i].path === path) disconnectOps.splice(i, 1);
+            }
+            return Promise.resolve();
+          }
+        };
+      }
+    };
+  }
+
+  return {
+    db: { ref },
+    setSkew(ms) { serverSkewMs = ms; infoSkewListeners.forEach((fn) => fn(snap('serverTimeOffset', ms))); },
+    setConnected(ok) {
+      connected = ok;
+      if (!ok) {
+        const now = Date.now() + serverSkewMs;
+        while (disconnectOps.length) {
+          const op = disconnectOps.shift();
+          setAt(op.path, op.val, now);
+        }
+      }
+      infoConnListeners.forEach((fn) => fn(snap('connected', ok)));
+      notifyAll();
+    },
+    failNextWrites(n) { forceWriteFailOnce = n; },
+    getDb: () => db
+  };
+}
+
+test('FirebaseRealtimeEngine persists session, computes server timers, and rejoins without resetting player score', async () => {
+  const mem = createMemoryRtdbAdapter();
+  const storage = createInMemoryStorage();
+  const eng = new FirebaseRealtimeEngine({
+    gameType: 'village',
+    storage,
+    testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
+  });
+
+  await eng.init('village');
+  mem.setSkew(30000); // Server is +30s relative to local clock
+  const est = eng.getEstimatedServerNowMs();
+  assert.ok(Math.abs(est - (Date.now() + 30000)) < 100);
+
+  const created = await eng.createRoom({ gameType: 'village', hostName: 'Host', roomCode: '4242' });
+  assert.equal(created.roomCode, '4242');
+  assert.equal(eng.roomCode, '4242');
+  assert.ok(eng.sessionId.length >= 4);
+
+  // Set phase timer using server clock & verify dynamic remaining computation
+  const timer = await eng.setPhaseTimer('4242', { phaseId: 'night', durationMs: 45000, status: 'running' });
+  assert.equal(timer.phaseId, 'night');
+  assert.equal(timer.durationMs, 45000);
+  const rem = eng.computeRemainingTimer(timer);
+  assert.ok(rem.remainingMs >= 44500 && rem.remainingMs <= 45000);
+  assert.equal(rem.remainingSec, 45);
+  assert.equal(rem.expired, false);
+
+  // Award player points before simulating disconnect & reload
+  await eng.commitHostBundle('4242', {
+    metaPatch: { phase: 'NIGHT', round: 1 },
+    playersPatch: { [eng.sessionId]: { score: 25, status: 'alive' } },
+    privateStates: { [eng.sessionId]: { role: 'seer' } }
+  });
+
+  // Abrupt disconnect fires onDisconnect -> isConnected=false, score & role preserved!
+  mem.setConnected(false);
+  const droppedPlayer = mem.getDb().rooms['4242'].players[eng.sessionId];
+  assert.equal(droppedPlayer.isConnected, false);
+  assert.equal(droppedPlayer.score, 25);
+  assert.equal(mem.getDb().rooms['4242'].privateState[eng.sessionId].role, 'seer');
+
+  // Reconnect & rejoin with fresh engine instance sharing storage (simulating F5 reload)
+  mem.setConnected(true);
+  const engReloaded = new FirebaseRealtimeEngine({
+    gameType: 'village',
+    storage,
+    testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
+  });
+  const rejoined = await engReloaded.rejoinRoom();
+  assert.equal(rejoined.rejoined, true);
+  assert.equal(rejoined.isRejoin, true);
+  assert.equal(rejoined.roomCode, '4242');
+  assert.equal(engReloaded.sessionId, eng.sessionId);
+  assert.equal(mem.getDb().rooms['4242'].players[eng.sessionId].isConnected, true);
+  assert.equal(mem.getDb().rooms['4242'].players[eng.sessionId].score, 25);
+
+  eng.destroy();
+  engReloaded.destroy();
+});
+
+test('FirebaseRealtimeEngine exposes 4-state health copy and idempotent offline ActionQueue recovery', async () => {
+  const mem = createMemoryRtdbAdapter();
+  const storage = createInMemoryStorage();
+  const eng = new FirebaseRealtimeEngine({
+    gameType: 'atrash',
+    storage,
+    backoffSchedule: [5, 10],
+    weakRttMs: 20,
+    testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
+  });
+
+  await eng.init('atrash');
+  assert.equal(eng.getConnectionHealth().state, 'connected');
+  assert.equal(eng.getConnectionHealth().label, 'متصل ومزامن');
+
+  await eng.createRoom({ gameType: 'atrash', hostName: 'Host', roomCode: '7777' });
+
+  // 1. Reconnecting state when socket disconnects while browser is online
+  mem.setConnected(false);
+  assert.equal(eng.getConnectionHealth().state, 'reconnecting');
+  assert.equal(eng.getConnectionHealth().label, 'جاري إعادة الاتصال بالغرفة...');
+
+  // 2. Offline state when browser is offline
+  eng._navigatorOnline = false;
+  eng._evaluateConnectionHealth();
+  assert.equal(eng.getConnectionHealth().state, 'offline');
+  assert.equal(eng.getConnectionHealth().label, 'غير متصل بالإنترنت');
+
+  // Queue idempotent action offline + verify duplicate idempotencyKey deduplicates
+  const q1 = await eng.submitGameAction('7777', {
+    type: 'vote',
+    round: 1,
+    phase: 'vote',
+    idempotencyKey: 'r1_vote_u1',
+    payload: { to: 'u2' }
+  });
+  const qDup = await eng.submitGameAction('7777', {
+    type: 'vote',
+    round: 1,
+    phase: 'vote',
+    idempotencyKey: 'r1_vote_u1',
+    payload: { to: 'u2' }
+  });
+  assert.equal(q1.queued, true);
+  assert.equal(q1.offline, true);
+  assert.equal(qDup.queued, false);
+  assert.equal(qDup.deduplicated, true);
+
+  // 3. Reconnect -> transient write failure triggers backoff & flushes exactly 1 action with idempotencyKey
+  eng._navigatorOnline = true;
+  mem.failNextWrites(1);
+  mem.setConnected(true);
+  await new Promise((r) => setTimeout(r, 40));
+
+  const actions = mem.getDb().rooms['7777'].actions;
+  assert.ok(actions && actions.r1_vote_u1, 'queued action flushed automatically');
+  assert.equal(actions.r1_vote_u1.idempotencyKey, 'r1_vote_u1');
+  assert.equal(Object.keys(actions).length, 1);
+
+  // 4. Weak state reported when RTT exceeds threshold
+  eng._lastWriteRttMs = 5000;
+  const weakHealth = eng._evaluateConnectionHealth();
+  assert.equal(weakHealth.state, 'weak');
+  assert.equal(weakHealth.label, 'الاتصال ضعيف — جاري المزامنة');
+
+  eng.destroy();
+});
