@@ -700,7 +700,13 @@
         const rPlayers = snap.players || {};
         const members = (pub.members || []).map(m => ({ ...m, me: m.id === snap.sid, on: rPlayers[m.id] ? rPlayers[m.id].isConnected !== false : true }));
         const rawG = pub.g || null;
-        const normG = rawG ? { ...rawG, used: rawG.used || {}, players: Array.isArray(rawG.players) ? rawG.players : [], alive: Array.isArray(rawG.alive) ? rawG.alive : [], pts: Array.isArray(rawG.pts) ? rawG.pts : [] } : null;
+        const normG = rawG ? {
+          ...rawG,
+          used: rawG.used || {},
+          players: (Array.isArray(rawG.players) ? rawG.players : []).map(p => ({ ...p, on: rPlayers[p.id] ? rPlayers[p.id].isConnected !== false : true })),
+          alive: Array.isArray(rawG.alive) ? rawG.alive : [],
+          pts: Array.isArray(rawG.pts) ? rawG.pts : []
+        } : null;
         OV = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { rounds: 3, secs: 7, cats: CATS }, members, g: normG };
         const key = JSON.stringify(OV);
         if (key === olLastKey) return;
@@ -747,9 +753,10 @@
         $('ov').classList.remove('on');
         $('olLobbyCode').textContent = bridge.getRoomCode();
         $('olPlayersTitle').textContent = `👥 اللاعبين في الغرفة (${OV.members.length}/10)`;
-        $('olPlayersList').innerHTML = OV.members.map(m =>
-          `<div class="prow"><div class="av">${esc(m.f)}</div><div style="flex:1;font-weight:900">${esc(m.n)}${m.me ? ' (أنت)' : ''}${m.host ? ' 👑' : ''}${m.on ? '' : ' 💤'}</div></div>`
-        ).join('');
+        $('olPlayersList').innerHTML = OV.members.map(m => {
+          const on = m.on !== false;
+          return `<div class="prow${on ? '' : ' gz-player-offline'}"><div class="av">${esc(m.f)}</div><div style="flex:1;font-weight:900;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${window.GamiezFirebase.UI.presenceDotHtml(on)}<span>${esc(m.n)}${m.me ? ' (أنت)' : ''}${m.host ? ' 👑' : ''}</span>${window.GamiezFirebase.UI.offlineBadgeHtml(on, true)}</div></div>`;
+        }).join('');
         $('olRounds').innerHTML = [3, 5, 7, 10].map(v => `<button type="button" class="chip ${OV.set.rounds === v ? 'sel' : ''}" ${OV.isHost ? '' : 'disabled'} onclick="bridge.send({type:'set',rounds:${v}},{dedupeScope:'unique'})">${v}</button>`).join('');
         $('olSecs').innerHTML = [5, 7, 10, 15].map(v => `<button type="button" class="chip ${OV.set.secs === v ? 'sel' : ''}" ${OV.isHost ? '' : 'disabled'} onclick="bridge.send({type:'set',secs:${v}},{dedupeScope:'unique'})">${v}</button>`).join('');
         $('olCatsSummary').textContent = `🗂️ ${(OV.set.cats || []).length} فئة مفعّلة` + (OV.isHost ? ' (يمكنك التعديل من زر الفئات فوق)' : '');
@@ -769,18 +776,23 @@
       $('gLeft').textContent = `باقي ${alive} من ${g.players.length} 👥`;
       $('gCat').textContent = g.cat;
       const curP = g.players[g.turn];
+      const curOn = !curP || curP.on !== false;
       const turnSig = g.round + ':' + g.turn + ':' + Object.keys(g.used).length;
       if (turnSig !== olLastTurnSig) {
         olLastTurnSig = turnSig;
         const tb = $('turnBox'); tb.classList.remove('bump'); void tb.offsetWidth; tb.classList.add('bump');
         if (curP && curP.id === OV.sid) vib(80);
       }
-      $('gName').textContent = curP.n + (curP.id === OV.sid ? ' (دورك!)' : '');
+      $('gName').innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">${window.GamiezFirebase.UI.presenceDotHtml(curOn)}<span>${esc(curP.n + (curP.id === OV.sid ? ' (دورك!)' : ''))}</span>${window.GamiezFirebase.UI.offlineBadgeHtml(curOn, true)}</span>`;
       $('gAv').textContent = curP.f;
+      $('gAv').classList.toggle('gz-player-offline', !curOn);
       $('gTurnSub').textContent = curP.id === OV.sid ? '🎯 دورك الآن' : 'دور';
       const order = []; let i = g.turn;
-      for (let k = 0; k < g.players.length - 1; k++) { i = (i + 1) % g.players.length; if (g.alive[i]) order.push(g.players[i].n); }
-      $('gNext').innerHTML = order.slice(0, 3).map(n => `<span class="c">${esc(n)}</span>`).join(' ') || '-';
+      for (let k = 0; k < g.players.length - 1; k++) { i = (i + 1) % g.players.length; if (g.alive[i]) order.push(g.players[i]); }
+      $('gNext').innerHTML = order.slice(0, 3).map(p => {
+        const pOn = p.on !== false;
+        return `<span class="c${pOn ? '' : ' gz-player-offline'}" style="display:inline-flex;align-items:center;gap:4px">${window.GamiezFirebase.UI.presenceDotHtml(pOn)}${esc(p.n)}${window.GamiezFirebase.UI.offlineBadgeHtml(pOn, true)}</span>`;
+      }).join(' ') || '-';
 
       const canTap = OV.isHost || (curP && curP.id === OV.sid);
       document.querySelectorAll('.key').forEach(k => {
@@ -802,7 +814,11 @@
       if (g.over) {
         const idx = g.players.map((_, k) => k).sort((a, b) => g.pts[b] - g.pts[a]);
         const max = Math.max(...g.pts);
-        const rowsHtml = idx.map(k => `<div class="${g.finished && g.pts[k] === max ? 'win' : ''}"><span style="font-size:24px">${esc(g.players[k].f)}</span>${esc(g.players[k].n)}<b>${g.pts[k]}</b></div>`).join('');
+        const rowsHtml = idx.map(k => {
+          const p = g.players[k];
+          const pOn = p.on !== false;
+          return `<div class="${(g.finished && g.pts[k] === max ? 'win' : '') + (pOn ? '' : ' gz-player-offline')}"><span style="font-size:24px">${esc(p.f)}</span><span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">${window.GamiezFirebase.UI.presenceDotHtml(pOn)}${esc(p.n)}${window.GamiezFirebase.UI.offlineBadgeHtml(pOn, true)}</span><b>${g.pts[k]}</b></div>`;
+        }).join('');
         let msg = '';
         if (g.endWhy === 'win') { const w = g.alive.findIndex(Boolean); msg = `${esc(g.players[w].f)} <b>${esc(g.players[w].n)}</b> كسب الجولة!`; }
         else msg = 'الحروف خلصت! 🤝 كل لاعب باقي ياخد نقطة.';

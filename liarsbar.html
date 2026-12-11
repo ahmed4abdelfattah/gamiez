@@ -492,10 +492,10 @@
           const t = takenBy(i), mine = mineM && mineM.c === i;
           return el('button', { type: 'button', class: 'pick' + (mine ? ' on' : '') + (t && !mine ? ' taken' : ''), onclick: () => send({ type: 'char', c: i }, { dedupeScope: 'unique' }), disabled: t && !mine ? 'disabled' : null }, el('div', { class: 'pcv', 'data-s': 'idle' }, charSvg(i)), T('small', c.n + (t && !mine ? ' (' + t.n + ')' : '')));
         }))),
-        el('div', { class: 'panel' }, T('h3', `على الترابيزة (${n}/8)`), el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.on ? '' : ' off') },
+        el('div', { class: 'panel' }, T('h3', `على الترابيزة (${n}/8)`), el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline') },
           el('div', { class: 'pcv sm', 'data-s': 'idle' }, charSvg(m.c)),
-          T('b', [el('span', { class: 'gz-presence-dot ' + (m.on ? 'is-on' : 'is-off') }), ' ' + m.n]),
-          T('small', m.host ? '👑 صاحب الترابيزة' : m.me ? 'انت' : m.on ? 'جاهز' : '💤'),
+          T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
+          T('small', m.host ? '👑 صاحب الترابيزة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل'),
           H_ && !m.me && B('طرد ❌', () => send({ type: 'kick', t: m.u }, { dedupeScope: 'unique' }), 'sm x'))))),
         el('div', { class: 'panel' }, T('h3', '⚙️ إعدادات اللعبة'), (() => {
           const set = v.set || DEFSET, upd = (k, d) => send({ type: 'set', set: { ...set, [k]: set[k] + d } }, { dedupeScope: 'unique' });
@@ -686,9 +686,9 @@
         const c = charSvg(p.c); c.style.setProperty('--lx', lx); c.style.setProperty('--ly', ly);
         const dots = el('div', { class: 'dots', 'aria-label': `${p.pulls} من ${g.cfg.chambers}` }, Array.from({ length: g.cfg.chambers }, (_, k) => el('i', { class: k < p.pulls ? 'used' : '' })));
         const hand = p.alive && el('div', { class: 'mh' }, Array.from({ length: Math.min(5, p.n) }, () => back('mini')), p.n > 0 && T('small', NUM[p.n] || p.n));
-        return el('div', { class: `seat ${g.phase === 'play' && g.turn === i ? 'turn ' : ''}${!p.alive ? 'out ' : ''}${i === seat ? 'me ' : ''}`, 'data-i': i, 'data-s': st, style: `left:${x}%;top:${y}%` },
+        return el('div', { class: `seat ${g.phase === 'play' && g.turn === i ? 'turn ' : ''}${!p.alive ? 'out ' : ''}${p.on ? '' : 'gz-player-offline '}${i === seat ? 'me ' : ''}`, 'data-i': i, 'data-s': st, style: `left:${x}%;top:${y}%` },
           bub[i] && el('div', { class: 'bubble' }, bub[i].t), el('div', { class: 'cwrap' }, c),
-          el('div', { class: 'np' }, T('b', p.name + (i === seat ? ' (أنت)' : '')), !p.on && T('small', '📵')), dots, i === seat ? null : hand);
+          el('div', { class: 'np' }, T('b', [FB.UI.presenceDotEl(p.on), p.name + (i === seat ? ' (أنت)' : ''), FB.UI.offlineBadgeEl(p.on, true)])), dots, i === seat ? null : hand);
       });
 
       let center;

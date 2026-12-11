@@ -555,9 +555,9 @@
         el('div', { class: 'panel' }, P_('كود الطاولة'), el('div', { class: 'code' }, [...code].map(c => T('span', c))),
           link && B('📨 انسخ لينك الدعوة', b => navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)), 'ghost sm')),
         el('div', { class: 'panel' }, T('h3', `اللاعبين (${n}/6)`),
-          el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off'), style: `border-color:${PC[i % 6]}99` },
-            T('div', AV[i % 6], 'av2'), T('b', [el('span', { class: 'gz-presence-dot ' + (m.on ? 'is-on' : 'is-off') }), ' ' + m.n]),
-            T('small', m.host ? '👑 صاحب الطاولة' : m.me ? 'انت' : m.on ? 'جاهز' : '💤'),
+          el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline'), style: `border-color:${PC[i % 6]}99` },
+            T('div', AV[i % 6], 'av2'), T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
+            T('small', m.host ? '👑 صاحب الطاولة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل'),
             H_ && !m.me && B('طرد ❌', () => send({ type: 'kick', t: m.u }, { dedupeScope: 'unique' }), 'sm x'))))),
         el('div', { class: 'panel' }, T('h3', '⚡ الوضع السريع والإعدادات'),
           row('📋 ترتيب المراحل', opt([['seq', 'بالترتيب'], ['any', 'اختيار حر']], s.order, x => upd({ order: x }))),
@@ -617,8 +617,8 @@
 
       const pl = el('div', { class: 'plrow' }, g.players.map((p, i) => {
         const u = g.units.find(x => x.k === p.uk);
-        return el('div', { class: 'pl' + (play && g.turn === i ? ' turn' : '') + (i === seat ? ' me' : '') + (p.on ? '' : ' off'), style: `--c:${g.teams ? PC[p.uk === 'T0' ? 0 : 1] : PC[i % 6]}` },
-          T('div', AV[i % 6], 'av'), T('b', p.name + (i === seat ? ' (أنت)' : '')), el('div', { class: 'meta' }, T('span', '🂠 ' + p.n), T('span', 'م' + u.cur), u.done && T('span', '✅')),
+        return el('div', { class: 'pl' + (play && g.turn === i ? ' turn' : '') + (i === seat ? ' me' : '') + (p.on ? '' : ' off gz-player-offline'), style: `--c:${g.teams ? PC[p.uk === 'T0' ? 0 : 1] : PC[i % 6]}` },
+          T('div', AV[i % 6], 'av'), T('b', [FB.UI.presenceDotEl(p.on), p.name + (i === seat ? ' (أنت)' : ''), FB.UI.offlineBadgeEl(p.on, true)]), el('div', { class: 'meta' }, T('span', '🂠 ' + p.n), T('span', 'م' + u.cur), u.done && T('span', '✅')),
           T('small', u.score + ' نقطة'), p.skipped && T('em', '⛔ هيتمنع'));
       }));
 
@@ -641,12 +641,13 @@
       const tbl = el('div', { class: 'panel tblp' }, el('div', { class: 'piles' }, stockEl, discEl), blocks.length > 0 ? el('div', { class: 'ubs' }, blocks) : P_('لسه محدش نزّل مرحلته'));
 
       let status;
+      const curTurnPl = g.players[g.turn];
       if (g.phase === 'roundEnd') status = 'خلصت الجولة';
       else if (g.phase === 'over') status = 'انتهت المباراة';
       else if (seat < 0) status = 'بتتفرج على اللعبة';
       else if (drawing) status = 'دورك! اسحب كارت';
       else if (acting) status = bm ? 'ركّب مرحلتك من كروتك' : myU.done ? 'ضيف كروتك على الطاولة أو ارمي كارت' : 'نزّل مرحلتك لو جاهزة، أو ارمي كارت';
-      else status = `دور ${g.players[g.turn].name}…`;
+      else status = curTurnPl && !curTurnPl.on ? [`دور ${curTurnPl.name}…`, FB.UI.offlineBadgeEl(false, true)] : `دور ${curTurnPl ? curTurnPl.name : ''}…`;
       const tm = el('div', { class: 'tmr gz-cue-timer', id: 'tmr' }, '--');
 
       const mine = myU && el('div', { class: 'mph' }, el('div', { class: 'chips' }, spec.map((s, i) => el('span', { class: 'chip' + (filled.has(i) ? ' ok' : '') }, (filled.has(i) ? '✅ ' : '') + specLabel(s)))),
@@ -716,8 +717,13 @@
         sheet = el('div', { class: 'veil' }, el('div', { class: 'sheet' },
           over ? [T('div', '🏆', 'trophy'), T('h2', r.winners.length > 1 ? 'تعادل! ' + r.winners.map(nmU).join(' و ') : nmU(r.winners[0]) + ' كسب المباراة!'), r.fin.length > 1 && P_('أكتر من واحد كمّلوا المرحلة الأخيرة — فاز الأقل نقط')]
             : [T('h2', `🏁 ${g.players[r.w].name} خلّص كروته`), P_('الجولة اللي جاية بتبدأ بـ ' + g.players[g.starter].name)],
-          el('div', { class: 'rhands' }, g.players.map((p, i) => el('div', { class: 'rh' }, T('b', p.name + (i === seat ? ' (أنت)' : '') + (i === r.w ? ' 🏁' : '')),
-            el('div', { class: 'rcards' }, r.hands[i].length ? r.hands[i].map(c => pcard(c, 'mini')) : T('small', 'فاضية ✅')), T('small', r.pts[i] + ' نقطة' + (r.done[p.uk] && !g.teams ? ' · نزّل المرحلة ' + r.curs[p.uk] + ' ✅' : '') + (g.teams ? '' : !r.done[p.uk] ? ' · هيعيد المرحلة ' + r.curs[p.uk] : ''))))),
+          el('div', { class: 'rhands' }, g.players.map((p, i) => {
+            const on = p.on !== false;
+            return el('div', { class: 'rh' + (on ? '' : ' gz-player-offline') },
+              el('b', {}, window.GamiezFirebase.UI.presenceDotEl(on), p.name + (i === seat ? ' (أنت)' : '') + (i === r.w ? ' 🏁' : ''), window.GamiezFirebase.UI.offlineBadgeEl(on, true)),
+              el('div', { class: 'rcards' }, r.hands[i].length ? r.hands[i].map(c => pcard(c, 'mini')) : T('small', 'فاضية ✅')),
+              T('small', r.pts[i] + ' نقطة' + (r.done[p.uk] && !g.teams ? ' · نزّل المرحلة ' + r.curs[p.uk] + ' ✅' : '') + (g.teams ? '' : !r.done[p.uk] ? ' · هيعيد المرحلة ' + r.curs[p.uk] : '')));
+          })),
           el('table', { class: 'scoret' }, el('tbody', {}, sorted.map(u => el('tr', {}, T('td', u.name), T('td', r.done[u.k] ? '✅ م' + r.curs[u.k] : '🔁 م' + r.curs[u.k]), T('td', '+' + r.gain[u.k]), T('td', u.score, 'tot'))))),
           over ? (H_ ? B('🔄 ماتش جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'gold big') : P_('مستنيين صاحب الطاولة…'))
             : (canNext ? B('الجولة اللي بعدها ⬅', () => send({ type: 'next' }), 'gold big') : P_(`مستنيين ${g.players[g.starter].name} أو صاحب الطاولة…`))));

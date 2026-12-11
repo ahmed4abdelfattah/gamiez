@@ -886,10 +886,10 @@
             v.members.map((m) =>
               el(
                 'div',
-                { class: 'player-card' + (m.on ? '' : ' off') },
+                { class: 'player-card' + (m.on ? '' : ' off gz-player-offline') },
                 T('div', m.n.charAt(0), 'player-avatar'),
-                T('div', m.n + (m.me ? ' (أنت)' : ''), 'player-name'),
-                T('div', [el('span', { class: 'gz-presence-dot ' + (m.on ? 'is-on' : 'is-off') }), m.host ? 'صاحب الغرفة' : m.on ? 'متصل' : 'غير متصل'], 'player-status')
+                T('div', [window.GamiezFirebase.UI.presenceDotEl(m.on), m.n + (m.me ? ' (أنت)' : ''), window.GamiezFirebase.UI.offlineBadgeEl(m.on, true)], 'player-name'),
+                T('div', m.host ? 'صاحب الغرفة' : m.on ? 'متصل' : 'غير متصل', 'player-status')
               )
             )
           ),
@@ -933,12 +933,12 @@
               {
                 type: 'button',
                 disabled: !ok,
-                class: 'player-card' + (p.alive ? '' : ' eliminated') + (i === g.pres ? ' is-president' : '') + (pickSel === i ? ' selected' : '') + (allowed && !ok ? ' dim' : '') + (p.on ? '' : ' off'),
+                class: 'player-card' + (p.alive ? '' : ' eliminated') + (i === g.pres ? ' is-president' : '') + (pickSel === i ? ' selected' : '') + (allowed && !ok ? ' dim' : '') + (p.on ? '' : ' off gz-player-offline'),
                 onclick: () => { if (ok) { pickSel = i; render(); } }
               },
               T('div', p.name.charAt(0), 'player-avatar'),
-              T('div', p.name + (i === g.seat ? ' (أنت)' : ''), 'player-name'),
-              T('div', [el('span', { class: 'gz-presence-dot ' + (p.on ? 'is-on' : 'is-off') }), !p.alive ? 'مُقصى' : i === g.pres ? 'الرئيس' : i === g.chan ? 'المستشار' : !p.on ? 'غير متصل' : ''], 'player-status'),
+              T('div', [window.GamiezFirebase.UI.presenceDotEl(p.on), p.name + (i === g.seat ? ' (أنت)' : ''), window.GamiezFirebase.UI.offlineBadgeEl(p.on, true)], 'player-name'),
+              T('div', !p.alive ? 'مُقصى' : i === g.pres ? 'الرئيس' : i === g.chan ? 'المستشار' : !p.on ? 'غير متصل' : '', 'player-status'),
               T('div', '🟢 ' + p.green, 'player-green-counter')
             );
             return c;
@@ -958,7 +958,17 @@
         T('div', 'المجرمون', 'lbl red'),
         slots('red', 6, g.red),
         el('div', { class: 'fail-counter' }, [0, 1].map((i) => T('div', i < g.fail ? '✕' : '', 'fail-dot' + (i < g.fail ? ' active' : ''))), T('span', 'عداد الفشل', 'lbl')),
-        g.round > 0 && T('div', `الجولة ${g.round} | الرئيس: ${nm(g.pres)} | أحياء: ${g.players.filter((p) => p.alive).length}`, 'lbl')
+        g.round > 0 && (() => {
+          const presP = g.players[g.pres];
+          const presOn = !presP || presP.on;
+          return T('div', [
+            `الجولة ${g.round} | الرئيس: `,
+            window.GamiezFirebase.UI.presenceDotEl(presOn),
+            ` ${nm(g.pres)}`,
+            window.GamiezFirebase.UI.offlineBadgeEl(presOn, true),
+            ` | أحياء: ${g.players.filter((p) => p.alive).length}`
+          ], 'lbl');
+        })()
       );
       const hostBox =
         host &&
@@ -986,7 +996,7 @@
           P(g.info.reason),
           imp.length > 0 && T('h3', `🎭 انتصار للمحتال (${imp.join('، ')}) بالبقاء حيًا!`),
           T('h3', 'كشف الأدوار وإنجازات المستشارين'),
-          g.players.map((p) => el('div', { class: 'line' }, el('b', {}, p.name + (p.alive ? '' : ' (مُقصى)')), T('span', '🟢 ' + p.green), T('span', ROLE[p.role][0]))),
+          g.players.map((p) => el('div', { class: 'line' + (p.on ? '' : ' gz-player-offline') }, el('b', {}, window.GamiezFirebase.UI.presenceDotEl(p.on), p.name + (p.alive ? '' : ' (مُقصى)'), window.GamiezFirebase.UI.offlineBadgeEl(p.on, true)), T('span', '🟢 ' + p.green), T('span', ROLE[p.role][0]))),
           host ? B('🔄 لعبة جديدة', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'btn-primary btn-lg') : P('في انتظار صاحب الغرفة…')
         );
       }
@@ -1026,7 +1036,12 @@
                 B('موافق 👍', () => send({ type: 'vote', v: true }, { dedupeScope: pub_ ? 'step' : 'phase', step: g.step }), 'btn-green vote-btn' + (g.myVote === true ? ' chosen' : '')),
                 B('رافض 👎', () => send({ type: 'vote', v: false }, { dedupeScope: pub_ ? 'step' : 'phase', step: g.step }), 'btn-red vote-btn' + (g.myVote === false ? ' chosen' : ''))
               ),
-          el('div', { class: 'vote-results' }, g.players.map((p, i) => p.alive && T('div', p.name + (i === g.mvp ? ' ⭐x2' : '') + ' ' + (p.vote === true ? '👍' : p.vote === false ? '👎' : p.voted ? '✅' : '⏳'), 'vote-chip ' + (p.vote === true ? 'approve' : p.vote === false ? 'reject' : 'wait'))))
+          el('div', { class: 'vote-results' }, g.players.map((p, i) => p.alive && T('div', [
+            window.GamiezFirebase.UI.presenceDotEl(p.on),
+            p.name + (i === g.mvp ? ' ⭐x2' : ''),
+            window.GamiezFirebase.UI.offlineBadgeEl(p.on, true),
+            ' ' + (p.vote === true ? '👍' : p.vote === false ? '👎' : p.voted ? '✅' : '⏳')
+          ], 'vote-chip ' + (p.vote === true ? 'approve' : p.vote === false ? 'reject' : 'wait') + (p.on ? '' : ' gz-player-offline'))))
         ];
       } else if (ph === 'voteResult') {
         const r = g.result;

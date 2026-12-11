@@ -355,7 +355,7 @@
       const teams = () => el('div', { class: 'teams' }, [0, 1].map(t => el('div', { class: 'team' + (activeTeam === t ? ' act' : ''), style: '--c:' + Th.c[t] },
         el('div', { class: 'th' }, el('b', {}, team(t)), v.score && el('span', { class: 'pips' }, Array.from({ length: v.rounds }, (_, k) => el('i', { class: k < v.score[t] ? 'on' : '' })))),
         el('small', {}, t === 0 ? '↕ فوق وتحت' : '↔ يمين وشمال'),
-        el('div', { class: 'mem' }, v.players.filter(p => p.t === t).map(p => el('span', { class: 'chip' + (p.on ? '' : ' off') }, ava(p.n, Th.c[t]), el('span', { class: 'gz-presence-dot ' + (p.on ? 'is-on' : 'is-off') }), el('em', {}, p.n + (p.id === v.you ? ' (إنت)' : ''))))))));
+        el('div', { class: 'mem' }, v.players.filter(p => p.t === t).map(p => el('span', { class: 'chip' + (p.on ? '' : ' off gz-player-offline') }, ava(p.n, Th.c[t]), FB.UI.presenceDotEl(p.on), el('em', {}, p.n + (p.id === v.you ? ' (إنت)' : '')), FB.UI.offlineBadgeEl(p.on, true)))))));
 
       if (v.phase === 'lobby') {
         const link = location.protocol.startsWith('http') ? location.href.split('#')[0] + '#' + code : null;

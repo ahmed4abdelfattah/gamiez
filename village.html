@@ -2088,7 +2088,7 @@
           inline = '<span class="vl-badge vl-badge-mafia">' + esc(p.deathReason || 'خرج من الجولة 💀') + '</span>' +
                    '<span class="vl-badge ' + (p.team === 'mafia' ? 'vl-badge-mafia' : 'vl-badge-village') + '">الشخصية: ' + esc(rLbl) + '</span>';
         }
-        let badges = '<span class="gz-presence-dot ' + (p.isConnected ? 'is-on' : 'is-off') + '" title="' + (p.isConnected ? 'متصل' : 'غير متصل') + '"></span>';
+        let badges = '';
         if (p.id === data.hostId) badges += '<span class="vl-badge vl-badge-gold">المدير 👑</span>';
         if (p.id === myId) badges += '<span class="vl-badge vl-badge-indigo">أنت</span>';
         if (p.role === 'seer' && p.isRevealedSeer && data.phase !== 'LOBBY') badges += '<span class="vl-badge vl-badge-gold">شيخ القرية (×3) 📢</span>';
@@ -2139,9 +2139,9 @@
           }
         }
 
-        return '<div class="vl-player-card ' + (!p.isAlive ? 'is-dead' : (isMateMafia ? 'is-mafia-mate' : '')) + '">' +
+        return '<div class="vl-player-card ' + (!p.isAlive ? 'is-dead' : (isMateMafia ? 'is-mafia-mate' : '')) + (p.isConnected ? '' : ' is-offline gz-player-offline') + '">' +
           '<div class="vl-player-info">' +
-            '<div class="vl-player-name-row"><span class="vl-player-name">' + esc(p.name) + '</span>' + inline + '</div>' +
+            '<div class="vl-player-name-row">' + FB.UI.presenceDotHtml(p.isConnected) + '<span class="vl-player-name">' + esc(p.name) + '</span>' + FB.UI.offlineBadgeHtml(p.isConnected, true) + inline + '</div>' +
             '<div class="vl-player-badges">' + badges + '</div>' +
             votersHtml +
           '</div>' +

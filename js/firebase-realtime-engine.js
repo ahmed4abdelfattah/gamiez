@@ -91,6 +91,18 @@
       this._weakRttMs = Number(options.weakRttMs) > 0 ? Number(options.weakRttMs) : 2500;
       this._queueWarnMs = Number(options.queueWarnMs) > 0 ? Number(options.queueWarnMs) : 2000;
       this._sessionTtlMs = Number(options.sessionTtlMs) > 0 ? Number(options.sessionTtlMs) : 43200000;
+      this._heartbeatIntervalMs =
+        Number(options.heartbeatIntervalMs) > 0
+          ? Number(options.heartbeatIntervalMs)
+          : Helpers.PRESENCE_DEFAULTS.heartbeatIntervalMs;
+      this._staleThresholdMs =
+        Number(options.staleThresholdMs) > 0
+          ? Number(options.staleThresholdMs)
+          : Helpers.PRESENCE_DEFAULTS.staleThresholdMs;
+      this._livenessCheckIntervalMs =
+        Number(options.livenessCheckIntervalMs) > 0
+          ? Number(options.livenessCheckIntervalMs)
+          : Helpers.PRESENCE_DEFAULTS.livenessCheckIntervalMs;
 
       this._initialized = false;
       this._initPromise = null;
@@ -107,6 +119,7 @@
       this._activePlayerSid = null;
       this._presenceHandles = [];
       this._heartbeatTimer = null;
+      this._roomLivenessTimers = new Set();
       this._weakCheckTimer = null;
       this._wakeLock = null;
       this._offlineSinceMs = 0;
@@ -462,6 +475,46 @@
       return this._initPromise;
     }
 
+    isPlayerOnline(player) {
+      return Helpers.isPlayerOnline(player, this.getEstimatedServerNowMs(), this._staleThresholdMs);
+    }
+
+    evaluateRoomPresence(playersMap) {
+      return Helpers.evaluateRoomPresence(playersMap, this.getEstimatedServerNowMs(), this._staleThresholdMs);
+    }
+
+    getActiveTimerCount() {
+      return (this._heartbeatTimer ? 1 : 0) + (this._roomLivenessTimers ? this._roomLivenessTimers.size : 0);
+    }
+
+    _clearRoomLivenessTimers() {
+      if (!this._roomLivenessTimers) return;
+      this._roomLivenessTimers.forEach(function (t) {
+        try { clearInterval(t); } catch (e) {}
+      });
+      this._roomLivenessTimers.clear();
+    }
+
+    async sendHeartbeat() {
+      if (!this._activeRoomCode || !this._activePlayerSid || !this._socketConnected || !this._navigatorOnline || !this._db) {
+        return false;
+      }
+      var tStart = Date.now();
+      try {
+        await this._db
+          .ref('rooms/' + this._activeRoomCode + '/players/' + this._activePlayerSid)
+          .update({
+            isConnected: true,
+            lastSeen: this._ServerValue.TIMESTAMP
+          });
+        this._lastWriteRttMs = Date.now() - tStart;
+        this._evaluateConnectionHealth();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
     configurePresence(roomCode, sid) {
       this._clearPresenceHandles(false);
       if (!this._db || !roomCode || !sid) return;
@@ -478,38 +531,13 @@
         this._presenceHandles.push(isConnRef, lastSeenRef);
       } catch (e) {}
 
-      var self = this;
-      if (this._socketConnected && this._navigatorOnline) {
-        var t0 = Date.now();
-        playerRef
-          .update({
-            isConnected: true,
-            lastSeen: this._ServerValue.TIMESTAMP
-          })
-          .then(function () {
-            self._lastWriteRttMs = Date.now() - t0;
-            self._evaluateConnectionHealth();
-          })
-          .catch(function () {});
-      }
+      this.sendHeartbeat();
 
+      var self = this;
       if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
       this._heartbeatTimer = setInterval(function () {
-        if (!self._activeRoomCode || !self._activePlayerSid || !self._socketConnected || !self._navigatorOnline) return;
-        if (typeof document !== 'undefined' && document.hidden) return;
-        var tStart = Date.now();
-        self._db
-          .ref('rooms/' + self._activeRoomCode + '/players/' + self._activePlayerSid)
-          .update({
-            isConnected: true,
-            lastSeen: self._ServerValue.TIMESTAMP
-          })
-          .then(function () {
-            self._lastWriteRttMs = Date.now() - tStart;
-            self._evaluateConnectionHealth();
-          })
-          .catch(function () {});
-      }, 15000);
+        self.sendHeartbeat();
+      }, this._heartbeatIntervalMs);
       if (this._heartbeatTimer.unref) this._heartbeatTimer.unref();
 
       this._requestWakeLock();
@@ -820,6 +848,10 @@
       var base = 'rooms/' + roomCode;
       var listeners = [];
       var db = this._db;
+      var self = this;
+      var latestRawPlayers = null;
+      var lastPresenceSig = '';
+      var livenessTimer = null;
 
       function attach(subPath, cb, decodeState) {
         if (typeof cb !== 'function') return;
@@ -834,12 +866,52 @@
 
       attach('meta', handlers.onMeta, false);
       attach('timer', handlers.onTimer, false);
-      attach('players', handlers.onPlayers, false);
+
+      if (typeof handlers.onPlayers === 'function' || typeof handlers.onPresenceChange === 'function') {
+        var playersRef = db.ref(base + '/players');
+        var onPlayersVal = function (snap) {
+          var raw = snap ? snap.val() : null;
+          latestRawPlayers = raw && typeof raw === 'object' ? raw : {};
+          var evalRes = self.evaluateRoomPresence(latestRawPlayers);
+          lastPresenceSig = evalRes.signature;
+          if (typeof handlers.onPlayers === 'function') {
+            handlers.onPlayers(evalRes.players, snap, latestRawPlayers);
+          }
+          if (typeof handlers.onPresenceChange === 'function') {
+            handlers.onPresenceChange(evalRes.players, evalRes);
+          }
+        };
+        playersRef.on('value', onPlayersVal);
+        listeners.push({ ref: playersRef, event: 'value', fn: onPlayersVal });
+
+        livenessTimer = setInterval(function () {
+          if (!latestRawPlayers) return;
+          var evalRes = self.evaluateRoomPresence(latestRawPlayers);
+          if (evalRes.signature !== lastPresenceSig) {
+            lastPresenceSig = evalRes.signature;
+            if (typeof handlers.onPlayers === 'function') {
+              handlers.onPlayers(evalRes.players, null, latestRawPlayers);
+            }
+            if (typeof handlers.onPresenceChange === 'function') {
+              handlers.onPresenceChange(evalRes.players, evalRes);
+            }
+          }
+        }, self._livenessCheckIntervalMs);
+        if (livenessTimer.unref) livenessTimer.unref();
+        self._roomLivenessTimers.add(livenessTimer);
+      }
+
       attach('publicState', handlers.onPublicState, true);
       attach('privateState/' + sid, handlers.onPrivateState, true);
 
       return {
         unsubscribe: function () {
+          if (livenessTimer) {
+            try { clearInterval(livenessTimer); } catch (e) {}
+            self._roomLivenessTimers.delete(livenessTimer);
+            livenessTimer = null;
+          }
+          latestRawPlayers = null;
           for (var i = 0; i < listeners.length; i++) {
             try {
               listeners[i].ref.off(listeners[i].event, listeners[i].fn);
@@ -1121,6 +1193,7 @@
       opts = opts || {};
       var sid = mySid || this._mySid;
       var code = roomCode || this._activeRoomCode;
+      this._clearRoomLivenessTimers();
       await this._clearPresenceHandles(true);
       this.clearSession(opts.gameType || this._gameType);
       this._clearPersistedQueue(code);
@@ -1145,6 +1218,7 @@
     }
 
     destroy() {
+      this._clearRoomLivenessTimers();
       this._clearPresenceHandles(true);
       if (this._weakCheckTimer) {
         clearInterval(this._weakCheckTimer);

@@ -200,7 +200,7 @@ button.pc { cursor: pointer; }
 .plrow { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; scroll-snap-type: x proximity; }
 .pl {
   flex: none;
-  min-width: 96px;
+  min-width: 108px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -217,7 +217,7 @@ button.pc { cursor: pointer; }
 .pl.turn { box-shadow: 0 0 0 2px var(--gold), 0 0 20px #ffc94a77; animation: bob 1.1s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(-3px); } }
 .pl .av { font-size: 1.4rem; }
-.pl b { font-size: 0.78rem; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl b { font-size: 0.78rem; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl .meta { display: flex; gap: 6px; font-size: 0.72rem; font-weight: 800; color: var(--gold); }
 .pl em { font-style: normal; font-size: 0.68rem; color: #ff9c94; }
 

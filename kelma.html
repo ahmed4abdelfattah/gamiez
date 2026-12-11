@@ -361,13 +361,13 @@
         const n = v.players.filter(p => p.on).length;
         return show(title(), el('div', { class: 'box center' }, P('كود القعدة'), el('div', { class: 'code' }, [...code].map(c => el('span', {}, c))),
           link && B('📨 انسخ لينك الدعوة', e => { const b = e.currentTarget; navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)); }, 'ghost sm')),
-          el('h3', {}, `على التربيزة (${n})`), el('div', { class: 'lobby' }, v.players.map(p => el('div', { class: 'guest' + (p.on ? '' : ' off') }, ava(p.n), el('b', {}, p.n), el('small', {}, p.id === v.host ? '⭐ صاحب القعدة' : p.id === v.you ? 'إنت' : p.on ? 'جاهز' : '💤')))),
+          el('h3', {}, `على التربيزة (${n})`), el('div', { class: 'lobby' }, v.players.map(p => el('div', { class: 'guest' + (p.on ? '' : ' off gz-player-offline') }, ava(p.n), el('b', {}, FB.UI.presenceDotEl(p.on), p.n, FB.UI.offlineBadgeEl(p.on, true)), el('small', {}, p.id === v.host ? '⭐ صاحب القعدة' : p.id === v.you ? 'إنت' : p.on ? 'جاهز' : 'غير متصل')))),
           isH ? [time, dic, B('🎬 يلا نلعب', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'big', n < 2), n < 2 && P('محتاجين لاعبين على الأقل')] : P(`وقت الدور ${v.time} ثانية · ${v.egy ? 'فصحى وعامية' : 'فصحى بس'} · مستنيين صاحب القعدة`), how());
       }
 
       const players = el('div', { class: 'players' }, v.players.filter(p => p.in).map(p => {
         const now = p.id === v.turn && v.phase === 'play';
-        return el('div', { class: 'pl' + (now ? ' now' : '') + (p.on ? '' : ' off') + (p.id === v.you ? ' me' : '') }, ava(p.n), el('span', { class: 'pn' }, p.id === v.you ? 'إنت' : p.n), el('span', { class: 'cnt' + (p.cards <= 2 ? ' hot' : '') }, p.cards));
+        return el('div', { class: 'pl' + (now ? ' now' : '') + (p.on ? '' : ' off gz-player-offline') + (p.id === v.you ? ' me' : '') }, ava(p.n), el('span', { class: 'pn' }, FB.UI.presenceDotEl(p.on), p.id === v.you ? 'إنت' : p.n, FB.UI.offlineBadgeEl(p.on, true)), el('span', { class: 'cnt' + (p.cards <= 2 ? ' hot' : '') }, p.cards));
       }));
 
       const mine = v.phase === 'play' && v.turn === v.you && v.hand;
@@ -390,7 +390,7 @@
       if (v.phase === 'end') {
         const rank = [...v.players.filter(p => p.in)].sort((a, b) => a.cards - b.cards);
         return show(head, el('div', { class: 'center' }, el('div', { class: 'trophy' }, '🏆'), el('h1', {}, v.winner === v.you ? 'كسبت!' : name(v.winner) + ' كسب!')), P(v.msg), table(false),
-          el('div', { class: 'box' }, rank.map((p, k) => el('div', { class: 'rank' + (k === 0 ? ' first' : '') }, el('span', {}, ['🥇', '🥈', '🥉'][k] || k + 1), ava(p.n), el('b', {}, p.n), el('span', { class: 'cnt' }, p.cards + ' 🂠')))),
+          el('div', { class: 'box' }, rank.map((p, k) => el('div', { class: 'rank' + (k === 0 ? ' first' : '') + (p.on ? '' : ' gz-player-offline') }, el('span', {}, ['🥇', '🥈', '🥉'][k] || k + 1), ava(p.n), el('b', {}, FB.UI.presenceDotEl(p.on), p.n, FB.UI.offlineBadgeEl(p.on, true)), el('span', { class: 'cnt' }, p.cards + ' 🂠')))),
           isH ? B('🔄 دور جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'big') : P('مستنيين صاحب القعدة…'));
       }
 

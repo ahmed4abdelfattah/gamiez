@@ -472,14 +472,14 @@
       const v = V, host = v.isHost, code = bridge.getRoomCode();
       const link = location.protocol.startsWith('http') ? location.href.split('#')[0] + '#' + code : null;
       const col = t => el('div', { class: 'team t' + t }, T('h3', TEAMS[t]),
-        v.members.filter(m => m.t === t).map(m => T('div', [el('span', { class: 'gz-presence-dot ' + (m.on ? 'is-on' : 'is-off') }), (m.cap ? '👑 ' : '') + m.n + (m.me ? ' (انت)' : '') + (m.on ? '' : ' 💤')], 'who')),
+        v.members.filter(m => m.t === t).map(m => T('div', [FB.UI.presenceDotEl(m.on), (m.cap ? '👑 ' : '') + m.n + (m.me ? ' (انت)' : ''), FB.UI.offlineBadgeEl(m.on, true)], 'who' + (m.on ? '' : ' gz-player-offline'))),
         !v.boss && (v.t !== t ? B('انضم', () => send({ type: 'team', t }, { dedupeScope: 'unique' }), 'sm') : !v.members.find(m => m.me).cap && B('أنا القائد 👑', () => send({ type: 'cap' }, { dedupeScope: 'unique' }), 'sm')));
       const none = v.members.filter(m => m.t == null);
       const sel = (label, val, opts, f) => { const s = el('select', { 'aria-label': label }, opts.map(([k, t]) => el('option', { value: k }, t))); s.value = val; s.onchange = () => f(s.value); return el('label', { class: 'set' }, T('span', label), s); };
       const ready = [0, 1].every(t => v.members.some(m => m.t === t));
       screen(logo(), el('div', { class: 'panel' }, P('كود القعدة'), T('div', code, 'code'), link && B('انسخ لينك الدعوة', b => navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)), 'sm')),
         el('div', { class: 'teams' }, col(0), col(1)),
-        none.length > 0 && P((v.set.judge === 'host' ? 'المقدّم / لسه ماختاروش: ' : 'لسه ماختاروش: ') + none.map(m => m.n + (m.host && v.set.judge === 'host' ? ' 🎤' : '')).join('، ')),
+        none.length > 0 && el('div', { class: 'gz-roster-bar' }, P((v.set.judge === 'host' ? 'المقدّم / لسه ماختاروش: ' : 'لسه ماختاروش: ')), none.map(m => el('span', { class: 'gz-roster-chip' + (m.on ? '' : ' gz-player-offline') }, FB.UI.presenceDotEl(m.on), m.n + (m.host && v.set.judge === 'host' ? ' 🎤' : ''), FB.UI.offlineBadgeEl(m.on, true)))),
         host ? el('div', { class: 'panel' },
           sel('مين بيحكم؟', v.set.judge, [['auto', 'تلقائي (انت بتلعب معاهم)'], ['host', 'أنا المقدّم (مش هلعب)']], judge => send({ type: 'set', judge }, { dedupeScope: 'unique' })),
           sel('وقت الإجابة', v.set.time, [[0, 'من غير وقت'], [5, '5 ثواني'], [10, '10 ثواني'], [20, '20 ثانية'], [30, '30 ثانية'], [45, '45 ثانية']], t => send({ type: 'set', time: +t }, { dedupeScope: 'unique' })))
@@ -493,8 +493,10 @@
       const host = v.isHost, boss = v.boss, ph = g.phase;
       const side = t => el('div', { class: 'score t' + t + (g.ctrl != null && ((ph === 'steal' ? 1 - g.ctrl : g.ctrl) === t) && ['choose', 'play', 'steal'].includes(ph) ? ' on' : '') }, T('small', TEAMS[t]), T('b', g.score[t]));
       const top = el('div', { class: 'scores' }, side(0), ph !== 'over' && el('div', { class: 'bank' }, T('small', 'نقط الجولة'), T('b', g.bank)), side(1));
+      const rosterBar = el('div', { class: 'gz-roster-bar' }, v.members.filter(m => m.t != null).map(m => el('span', { class: 'gz-roster-chip' + (m.on ? '' : ' gz-player-offline') }, FB.UI.presenceDotEl(m.on), (m.t === 0 ? '🔴 ' : '🔵 ') + (m.cap ? '👑 ' : '') + m.n + (m.me ? ' (انت)' : ''), FB.UI.offlineBadgeEl(m.on, true))));
+      const turnMember = v.members.find(m => m.n === g.turn && m.on === false);
       const quit = host && B('إنهاء والرجوع للأوضة', b => { if (b.dataset.s) send({ type: 'lobby' }, { dedupeScope: 'unique' }); else { b.dataset.s = 1; b.textContent = 'دوس تاني للتأكيد'; } }, 'ghost sm');
-      if (ph === 'over') { const w = g.score[0] > g.score[1] ? 0 : 1; return screen(logo(), T('div', '🏆', 'huge'), T('h1', TEAMS[w] + ' كسبت!'), top, host ? B('🔄 ماتش جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'gold big') : P('مستنيين صاحب القعدة…')); }
+      if (ph === 'over') { const w = g.score[0] > g.score[1] ? 0 : 1; return screen(logo(), T('div', '🏆', 'huge'), T('h1', TEAMS[w] + ' كسبت!'), top, rosterBar, host ? B('🔄 ماتش جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'gold big') : P('مستنيين صاحب القعدة…')); }
       const judging = boss && ['face', 'play', 'steal'].includes(ph);
       const board = el('div', { class: 'board' }, g.board.map((c, i) => {
         const known = c.label != null;
@@ -509,7 +511,7 @@
         f.onkeydown = e => { if (e.key === 'Enter') go_(); };
         return el('div', { class: 'answer' }, f, B('ابعت', go_, 'gold'));
       };
-      const who = g.myTurn ? 'دورك!' : 'دور ' + g.turn;
+      const who = g.myTurn ? 'دورك!' : ['دور ' + g.turn, turnMember && FB.UI.offlineBadgeEl(false, true)];
       let act = [];
       if (ph === 'ready') act = boss ? [P('اقرا السؤال، وبعدين افتح الجرس'), B('🔔 اعرض السؤال وافتح الجرس', () => send({ type: 'open' }), 'gold big')] : [P('المقدّم بيجهّز السؤال…')];
       else if (ph === 'buzz') act = [T('h3', `⚔️ ${g.duel[0]} ضد ${g.duel[1]}`), g.inDuel ? B('🔔', () => send({ type: 'buzz' }), 'buzzer') : P('استنوا مين هيدوس الأول…')];
@@ -517,7 +519,7 @@
       else if (['face', 'play', 'steal'].includes(ph)) {
         act = [
           ph === 'steal' && T('h3', `🥷 فرصة سرقة: ${TEAMS[1 - g.ctrl]}`),
-          T('h2', ph === 'steal' ? (g.myTurn ? 'انت القائد: قول إجابة واحدة' : `القائد ${g.turn} هيجاوب`) : who, g.myTurn ? 'gz-cue-turn mine' : ''),
+          T('h2', ph === 'steal' ? (g.myTurn ? 'انت القائد: قول إجابة واحدة' : [`القائد ${g.turn} هيجاوب`, turnMember && FB.UI.offlineBadgeEl(false, true)]) : who, g.myTurn ? 'gz-cue-turn mine' : ''),
           g.timed && el('div', { id: 'timer', class: 'timer gz-cue-timer' }),
           g.myTurn && input(boss ? '' : v.set.judge === 'host' ? 'قولها بصوتك أو اكتبها' : 'اكتب إجابتك', 'ans'),
           ph === 'play' && !g.myTurn && v.t === g.ctrl && P('🤫 من غير تشاور'),
@@ -529,7 +531,7 @@
         act = [T('h2', `${r.why} ${TEAMS[r.team]} خدت ${r.points} نقطة`), host ? B('التالي ⬅', () => send({ type: 'next' }), 'gold big') : P('مستنيين صاحب القعدة…')];
       }
       const s = g.said;
-      screen(top, T('div', `الجولة ${g.round}${g.round > 4 ? ' (فاصلة)' : ''} · النقط ×${g.mult}`, 'round'),
+      screen(top, rosterBar, T('div', `الجولة ${g.round}${g.round > 4 ? ' (فاصلة)' : ''} · النقط ×${g.mult}`, 'round'),
         T('div', g.q || '؟؟؟', 'question'),
         s && T('div', s.dup ? `${s.name}: «${s.text}» اتقالت قبل كده، قول غيرها` : s.wait ? `${s.name}: «${s.text}»` : `${s.ok ? '✅' : '❌'} ${s.name}${s.text ? ': «' + s.text + '»' : ''}`, 'said t' + s.team),
         board,

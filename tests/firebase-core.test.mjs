@@ -223,3 +223,62 @@ test('database.rules.json is strict valid JSON with required privacy & authority
   assert.ok(room.actions['.read'].includes('hostSessionId'));
   assert.ok(room.actions['$actionId']['.validate'].includes('playerSessionId'));
 });
+
+test('PRESENCE_DEFAULTS, isPlayerOnline, and evaluateRoomPresence enforce heartbeat/stale semantics deterministically', () => {
+  assert.deepEqual(Helpers.PRESENCE_DEFAULTS, {
+    heartbeatIntervalMs: 5000,
+    staleThresholdMs: 15000,
+    livenessCheckIntervalMs: 3000
+  });
+
+  const serverNow = 1000000;
+  // 1. Fresh online player & exact threshold boundary
+  assert.equal(Helpers.isPlayerOnline({ isConnected: true, lastSeen: serverNow - 4000 }, serverNow), true);
+  assert.equal(Helpers.isPlayerOnline({ isConnected: true, lastSeen: serverNow - 15000 }, serverNow), true);
+  // 2. Explicit socket disconnect overrides fresh lastSeen
+  assert.equal(Helpers.isPlayerOnline({ isConnected: false, lastSeen: serverNow - 100 }, serverNow), false);
+  // 3. Silent drop exceeds 15000ms stale threshold even while isConnected is still true
+  assert.equal(Helpers.isPlayerOnline({ isConnected: true, lastSeen: serverNow - 15001 }, serverNow), false);
+  // 4. Unresolved RTDB serverTimestamp sentinel while connected
+  assert.equal(Helpers.isPlayerOnline({ isConnected: true, lastSeen: { '.sv': 'timestamp' } }, serverNow), true);
+  assert.equal(Helpers.isPlayerOnline(null, serverNow), false);
+
+  // Room-wide evaluator with skewed clock check (pass computed serverNow already adjusted for skew)
+  const skewMs = 120000;
+  const localNow = 1000000;
+  const skewedServerNow = localNow + skewMs;
+  const eval1 = Helpers.evaluateRoomPresence(
+    {
+      b: { name: 'B', isConnected: true, lastSeen: skewedServerNow - 16000 },
+      a: { name: 'A', isConnected: true, lastSeen: skewedServerNow - 2000 },
+      c: { name: 'C', isConnected: false, lastSeen: skewedServerNow - 500 },
+      d: { name: 'D', isConnected: true, lastSeen: { '.sv': 'timestamp' } }
+    },
+    skewedServerNow
+  );
+  const eval2 = Helpers.evaluateRoomPresence(
+    {
+      d: { name: 'D', isConnected: true, lastSeen: { '.sv': 'timestamp' } },
+      c: { name: 'C', isConnected: false, lastSeen: skewedServerNow - 500 },
+      a: { name: 'A', isConnected: true, lastSeen: skewedServerNow - 2000 },
+      b: { name: 'B', isConnected: true, lastSeen: skewedServerNow - 16000 }
+    },
+    skewedServerNow
+  );
+
+  assert.equal(eval1.players.a.isOnline, true);
+  assert.equal(eval1.players.a.isStale, false);
+  assert.equal(eval1.players.b.isOnline, false);
+  assert.equal(eval1.players.b.isStale, true);
+  assert.equal(eval1.players.b.rawIsConnected, true);
+  assert.equal(eval1.players.b.presenceStatus, 'offline');
+  assert.equal(eval1.players.c.isOnline, false);
+  assert.equal(eval1.players.c.isStale, false);
+  assert.equal(eval1.players.d.isOnline, true);
+  assert.equal(eval1.players.d.isStale, false);
+  assert.equal(eval1.onlineCount, 2);
+  assert.equal(eval1.offlineCount, 2);
+  assert.equal(eval1.signature, eval2.signature);
+  assert.notEqual(eval1.signature, '');
+});
+

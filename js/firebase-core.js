@@ -369,6 +369,43 @@
     };
   }
 
+  function presenceDotEl(isOnline) {
+    if (typeof document === 'undefined') return null;
+    var s = document.createElement('span');
+    s.className = 'gz-presence-dot ' + (isOnline !== false ? 'is-on' : 'is-off');
+    s.setAttribute('aria-hidden', 'true');
+    return s;
+  }
+
+  function offlineBadgeEl(isOnline, compact) {
+    if (typeof document === 'undefined' || isOnline !== false) return null;
+    var b = document.createElement('span');
+    b.className = 'gz-offline-badge' + (compact ? ' is-compact' : '');
+    b.setAttribute('dir', 'ltr');
+    b.setAttribute('data-presence', 'offline');
+    b.setAttribute('aria-label', 'Offline (غير متصل)');
+    b.setAttribute('title', 'Offline — غير متصل');
+    b.textContent = 'Offline';
+    return b;
+  }
+
+  function presenceDotHtml(isOnline) {
+    return (
+      '<span class="gz-presence-dot ' +
+      (isOnline !== false ? 'is-on' : 'is-off') +
+      '" aria-hidden="true"></span>'
+    );
+  }
+
+  function offlineBadgeHtml(isOnline, compact) {
+    if (isOnline !== false) return '';
+    return (
+      '<span class="gz-offline-badge' +
+      (compact ? ' is-compact' : '') +
+      '" dir="ltr" data-presence="offline" aria-label="Offline (غير متصل)" title="Offline — غير متصل">Offline</span>'
+    );
+  }
+
   var UI = {
     mountTopBar: function (opts) {
       _uiState.gameTitle = opts.gameTitle || '';
@@ -392,7 +429,11 @@
     },
     setConnectionState: updateConnectionUI,
     toast: showToast,
-    showRejoinToast: showRejoinToast
+    showRejoinToast: showRejoinToast,
+    presenceDotEl: presenceDotEl,
+    offlineBadgeEl: offlineBadgeEl,
+    presenceDotHtml: presenceDotHtml,
+    offlineBadgeHtml: offlineBadgeHtml
   };
 
   global.GamiezFirebase = {
@@ -433,6 +474,15 @@
     },
     getConnectionHealth: function () {
       return getEngine().getConnectionHealth();
+    },
+    sendHeartbeat: function () {
+      return getEngine().sendHeartbeat();
+    },
+    isPlayerOnline: function (player) {
+      return getEngine().isPlayerOnline(player);
+    },
+    evaluateRoomPresence: function (playersMap) {
+      return getEngine().evaluateRoomPresence(playersMap);
     },
     onConnectionChange: function (fn) {
       if (typeof fn === 'function') _connectionListeners.push(fn);

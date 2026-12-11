@@ -31,6 +31,7 @@
       roomMeta: null,
       roomTimer: null,
       roomPlayers: {},
+      rawRoomPlayers: {},
       publicState: null,
       privateState: null,
       actionStep: 0,
@@ -82,10 +83,11 @@
         isOnline: function (pid) {
           if (!pid) return false;
           if (pid === state.sid) return FB.isConnected();
+          var raw = state.rawRoomPlayers && state.rawRoomPlayers[pid];
+          if (raw) return FB.isPlayerOnline(raw);
           var rp = state.roomPlayers && state.roomPlayers[pid];
           if (!rp) return false;
-          if (rp.isConnected === false) return false;
-          return true;
+          return rp.isConnected === true;
         },
         sync: syncHost
       };
@@ -145,6 +147,8 @@
         state.roomSub.unsubscribe();
         state.roomSub = null;
       }
+      state.rawRoomPlayers = {};
+      state.roomPlayers = {};
     }
 
     async function syncHost(explicitClearActionIds) {
@@ -169,22 +173,22 @@
       state.privateState = (bundle.privateStates && bundle.privateStates[state.sid]) || {};
 
       var normalizedPlayersPatch = undefined;
-      // Normalize & merge host player updates into local roomPlayers while keeping live presence
+      // Normalize & merge host player updates onto rawRoomPlayers without overwriting presence timestamps
       if (bundle.playersPatch && typeof bundle.playersPatch === 'object') {
         normalizedPlayersPatch = {};
-        var prevPlayers = state.roomPlayers || {};
-        var nextPlayers = Object.assign({}, prevPlayers);
+        var prevRaw = state.rawRoomPlayers || {};
+        var nextRaw = Object.assign({}, prevRaw);
         Object.keys(bundle.playersPatch).forEach(function (pid) {
           var patch = bundle.playersPatch[pid];
           if (patch === null) {
             normalizedPlayersPatch[pid] = null;
-            delete nextPlayers[pid];
+            delete nextRaw[pid];
           } else if (patch && typeof patch === 'object') {
             var cleanPatch = Object.assign({}, patch);
             if (cleanPatch.score !== undefined) {
               cleanPatch.score = Math.max(0, Number(cleanPatch.score) || 0);
             }
-            if (!prevPlayers[pid] || !prevPlayers[pid].name) {
+            if (!prevRaw[pid] || !prevRaw[pid].name) {
               cleanPatch = Object.assign(
                 {
                   name: String(cleanPatch.name || 'لاعب').trim().slice(0, 30) || 'لاعب',
@@ -200,14 +204,22 @@
               cleanPatch.score = Math.max(0, Number(cleanPatch.score) || 0);
             }
             normalizedPlayersPatch[pid] = cleanPatch;
-            nextPlayers[pid] = Object.assign(
-              { isConnected: pid === state.sid ? true : nextPlayers[pid] ? nextPlayers[pid].isConnected : true },
-              nextPlayers[pid] || {},
+            var mergedRaw = Object.assign(
+              {},
+              prevRaw[pid] || {},
               cleanPatch
             );
+            if (pid === state.sid) {
+              mergedRaw.isConnected = FB.isConnected();
+              mergedRaw.lastSeen = FB.serverNow();
+            } else if (mergedRaw.lastSeen && typeof mergedRaw.lastSeen === 'object' && mergedRaw.lastSeen['.sv'] === 'timestamp') {
+              mergedRaw.lastSeen = FB.serverNow();
+            }
+            nextRaw[pid] = mergedRaw;
           }
         });
-        state.roomPlayers = nextPlayers;
+        state.rawRoomPlayers = nextRaw;
+        state.roomPlayers = FB.evaluateRoomPresence(nextRaw).players;
       }
 
       if (typeof adapter.onSnapshot === 'function') {
@@ -352,7 +364,8 @@
           state.roomTimer = timer;
           scheduleSnapshotEmit();
         },
-        onPlayers: function (players) {
+        onPlayers: function (players, _snap, rawPlayers) {
+          state.rawRoomPlayers = rawPlayers && typeof rawPlayers === 'object' ? rawPlayers : (players || {});
           state.roomPlayers = players || {};
           scheduleSnapshotEmit();
         },
@@ -594,6 +607,7 @@
       state.roomMeta = null;
       state.roomTimer = null;
       state.roomPlayers = {};
+      state.rawRoomPlayers = {};
       state.publicState = null;
       state.privateState = null;
 

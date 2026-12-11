@@ -593,9 +593,9 @@
         el('div', { class: 'panel' }, P_('كود الساحة'), el('div', { class: 'code' }, [...code].map(c => T('span', c))),
           link && B('📨 انسخ لينك الدعوة', b => navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)), 'ghost sm')),
         el('div', { class: 'panel' }, T('h3', `المحاربين (${n}/4)`),
-          el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off'), style: `border-color:${COL[i]}88` },
-            T('div', AV[i], 'av2'), T('b', [el('span', { class: 'gz-presence-dot ' + (m.on ? 'is-on' : 'is-off') }), ' ' + m.n]),
-            T('small', m.host ? '👑 صاحب الساحة' : m.me ? 'انت' : m.on ? 'جاهز' : '💤'),
+          el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline'), style: `border-color:${COL[i]}88` },
+            T('div', AV[i], 'av2'), T('b', [window.GamiezFirebase.UI.presenceDotEl(m.on), m.n, window.GamiezFirebase.UI.offlineBadgeEl(m.on, true)]),
+            T('small', m.host ? '👑 صاحب الساحة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل'),
             H_ && !m.me && B('طرد ❌', () => send({ type: 'kick', t: m.u }, { dedupeScope: 'unique' }), 'sm x'))))),
         el('div', { class: 'panel' }, T('h3', '⚙️ الإعدادات'),
           row('🎯 النقط لحد', opt([[100, '100'], [150, '150']], s.target, x => upd({ target: x }))),
@@ -656,8 +656,13 @@
             else bridge.leaveRoom();
           }, 'ghost sm x')));
 
-      const scores = el('div', { class: 'scores' }, g.score.map((s, k) => el('div', { class: 'sc' + ((g.teams ? (seat % 2) : seat) === k ? ' me' : ''), style: `border-color:${COL[k]}` },
-        T('small', label(g, k)), T('b', s), el('div', { class: 'bar' }, el('i', { style: `width:${Math.min(100, s / g.cfg.target * 100)}%;background:${COL[k]}` })))));
+      const scores = el('div', { class: 'scores' }, g.score.map((s, k) => {
+        const sp = !g.teams && g.players[k];
+        const spOn = sp ? sp.on : true;
+        return el('div', { class: 'sc' + ((g.teams ? (seat % 2) : seat) === k ? ' me' : '') + (sp && !spOn ? ' gz-player-offline' : ''), style: `border-color:${COL[k]}` },
+          T('small', sp ? [window.GamiezFirebase.UI.presenceDotEl(spOn), label(g, k), window.GamiezFirebase.UI.offlineBadgeEl(spOn, true)] : label(g, k)),
+          T('b', s), el('div', { class: 'bar' }, el('i', { style: `width:${Math.min(100, s / g.cfg.target * 100)}%;background:${COL[k]}` })));
+      }));
 
       const nP = g.players.length, posOf = {};
       if (seat < 0) {
@@ -673,8 +678,8 @@
 
       const mkSeat = (p, i, pos, isMe) => {
         const n = p.n, step = Math.max(4, Math.min(pos === 'left' || pos === 'right' ? 11 : 18, (pos === 'left' || pos === 'right' ? 130 : 170) / Math.max(1, n)));
-        return el('div', { class: 'seat ' + pos + (g.phase === 'play' && g.turn === i ? ' turn' : '') + (p.on ? '' : ' off') + (isMe ? ' me' : ''), 'data-i': i, 'aria-label': p.name + ': ' + n + ' ورقة', style: `--c:${COL[p.team % 4]};--st:${step}px` },
-          el('div', { class: 'sid' }, T('div', AV[i], 'av2'), T('b', isMe ? 'أنت' : p.name)),
+        return el('div', { class: 'seat ' + pos + (g.phase === 'play' && g.turn === i ? ' turn' : '') + (p.on ? '' : ' off gz-player-offline') + (isMe ? ' me' : ''), 'data-i': i, 'aria-label': p.name + ': ' + n + ' ورقة', style: `--c:${COL[p.team % 4]};--st:${step}px` },
+          el('div', { class: 'sid' }, T('div', AV[i], 'av2'), T('b', [window.GamiezFirebase.UI.presenceDotEl(p.on), isMe ? 'أنت' : p.name, window.GamiezFirebase.UI.offlineBadgeEl(p.on, true)])),
           el('div', { class: 'bk' }, Array.from({ length: n }, () => el('i', { class: 'dt hor back' }))));
       };
       const seatsAll = g.players.map((p, i) => posOf[i] ? mkSeat(p, i, posOf[i], false) : null).filter(Boolean);
@@ -765,7 +770,8 @@
           over ? [T('div', '🏆', 'trophy'), T('h2', r && r.kind === 'left' ? 'اللعبة خلصت' : label(g, bestK) + ' كسب المباراة!')]
             : T('h2', r.kind === 'domino' ? `🔥 ${g.players[r.ws].name} فضّى إيده!` : r.wk >= 0 ? `🔒 اللعب اتقفل · ${label(g, r.wk)} فاز` : '🔒 اللعب اتقفل وتعادلوا'),
           r.gain > 0 && T('p', `+${r.gain} نقطة لـ ${label(g, r.wk)}`, 'gain'),
-          el('div', { class: 'rhands' }, g.players.map((p, i) => el('div', { class: 'rh' }, T('b', p.name + (i === seat ? ' (أنت)' : '')),
+          el('div', { class: 'rhands' }, g.players.map((p, i) => el('div', { class: 'rh' + (p.on ? '' : ' gz-player-offline') },
+            T('b', [window.GamiezFirebase.UI.presenceDotEl(p.on), p.name + (i === seat ? ' (أنت)' : ''), window.GamiezFirebase.UI.offlineBadgeEl(p.on, true)]),
             el('div', { class: 'rcards' }, r.hands[i].length ? r.hands[i].map(c => card(c, 'mini')) : T('small', 'فاضية ✅')),
             T('small', `${r.pts[i]} نقطة في الإيد`)))),
           el('div', { class: 'scores' }, g.score.map((s, k) => el('div', { class: 'sc', style: `border-color:${COL[k]}` }, T('small', label(g, k)), T('b', s)))),

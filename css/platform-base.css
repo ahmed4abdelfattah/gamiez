@@ -453,11 +453,103 @@ body {
   margin-inline-end: 5px;
   background: var(--gz-ok);
   vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.gz-presence-dot.is-on {
+  background: var(--gz-ok);
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.65);
 }
 
 .gz-presence-dot.is-off {
   background: var(--gz-danger);
-  opacity: 0.85;
+  opacity: 0.92;
+}
+
+:has(> .gz-offline-badge) > .gz-presence-dot.is-off {
+  display: none;
+}
+
+.gz-offline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  margin-inline-start: 2px;
+  border-radius: 999px;
+  background: #dc2626;
+  border: 1px solid rgba(254, 202, 202, 0.72);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(185, 28, 28, 0.45);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  letter-spacing: 0;
+  white-space: nowrap;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.gz-offline-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fee2e2;
+  flex-shrink: 0;
+}
+
+.gz-offline-badge.is-compact {
+  padding: 1px 6px;
+  font-size: 10px;
+  margin-inline-start: 2px;
+}
+
+.gz-player-offline {
+  opacity: 1 !important;
+  filter: none !important;
+  border-color: rgba(239, 68, 68, 0.42) !important;
+}
+
+.gz-player-offline > *:not(.gz-offline-badge):not(:has(.gz-offline-badge)) {
+  opacity: 0.62;
+  filter: saturate(0.55);
+}
+
+:is(b, .player-name, .dw-pname, .pn, .chip em, .meta b, .np b, .seat b):has(.gz-offline-badge) {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  max-width: 100% !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: normal !important;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.gz-roster-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.gz-roster-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--gz-border);
+  font-size: 11.5px;
+  font-weight: 700;
+  max-width: 100%;
 }
 
 .gz-host-dock {

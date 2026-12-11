@@ -531,10 +531,11 @@
       const teams = () => el('div', { className: 'row', style: 'align-items:flex-start' },
         ...[0, 1].map(t => el('div', { className: 'card' + (v.phase !== 'lobby' && v.turn === t ? ' is-turn' : ''), style: 'flex:1;min-width:0' },
           el('h2', { textContent: T[t] + ' · ' + v.score[t] }),
-          ...v.players.filter(p => p.team === t).map(p => el('div', { className: 'chip' + (p.on ? '' : ' off') },
+          ...v.players.filter(p => p.team === t).map(p => el('div', { className: 'chip' + (p.on ? '' : ' off gz-player-offline') },
             el('span', { className: 'dw-pname' },
-              el('span', { className: 'gz-presence-dot ' + (p.on ? 'is-on' : 'is-off') }),
-              document.createTextNode(p.name + (p.id === v.you ? ' (انت)' : '') + (p.on ? '' : ' 💤'))
+              FB.UI.presenceDotEl(p.on),
+              document.createTextNode(p.name + (p.id === v.you ? ' (انت)' : '')),
+              FB.UI.offlineBadgeEl(p.on, true)
             ),
             el('span', { textContent: v.phase === 'guess' && p.voted ? '✅' : p.id === v.leader && v.phase !== 'lobby' ? '⭐' : '' })
           ))
@@ -568,9 +569,15 @@
         );
       }
 
+      const leaderPl = v.players.find(p => p.id === v.leader);
+      const leaderOn = leaderPl ? leaderPl.on : true;
       const k = [
         el('h2', { textContent: 'جولة ' + v.round + ' · دور ' + T[v.turn] }),
-        el('div', { className: 'dw-role-pill ' + (lead ? 'gz-cue-secret' : 'gz-cue-public'), textContent: lead ? '🔐 أنت القائد — شايف الهدف لوحدك' : 'صاحب التلميحة: ' + nm(v.leader) })
+        el('div', { className: 'dw-role-pill ' + (lead ? 'gz-cue-secret' : 'gz-cue-public') },
+          FB.UI.presenceDotEl(leaderOn),
+          document.createTextNode(lead ? '🔐 أنت القائد — شايف الهدف لوحدك' : 'صاحب التلميحة: ' + nm(v.leader)),
+          FB.UI.offlineBadgeEl(leaderOn, true)
+        )
       ];
 
       if (v.phase === 'clue') {

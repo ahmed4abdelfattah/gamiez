@@ -718,7 +718,7 @@
         const teamHtml = t => {
           const list = OV.members.filter(m => m.team === t);
           return `<div class="sf-team-box ${t}"><h3>${t === 'R' ? '🔴 الأحمر' : '🔵 الأزرق'}</h3>` +
-            (list.length ? list.map(m => `<div class="sf-member"><span>${esc(m.n)}${m.me ? ' (أنت)' : ''}${m.on ? '' : ' 💤'}</span><span>${m.role === 'spy' ? '🕵️ قائد' : '🎯 عميل'}</span></div>`).join('') : '<div style="font-size:12px;color:#94a3b8;text-align:center">فاضي</div>') + '</div>';
+            (list.length ? list.map(m => `<div class="sf-member${m.on ? '' : ' gz-player-offline'}"><span>${FB.UI.presenceDotHtml(m.on)}${esc(m.n)}${m.me ? ' (أنت)' : ''}${FB.UI.offlineBadgeHtml(m.on, true)}</span><span>${m.role === 'spy' ? '🕵️ قائد' : '🎯 عميل'}</span></div>`).join('') : '<div style="font-size:12px;color:#94a3b8;text-align:center">فاضي</div>') + '</div>';
         };
         $('olTeamsGrid').innerHTML = teamHtml('R') + teamHtml('B');
         $('olStartChips').innerHTML = [['rand', '🎲 عشوائي'], ['R', '🔴 الأحمر'], ['B', '🔵 الأزرق']].map(([k, lbl]) =>
@@ -762,7 +762,8 @@
             <div style="font-size:12px;color:#94a3b8;font-weight:800">دور ${esc(TEAM[g.turn].name)}</div>
           </div>
           <div class="score B ${g.turn === 'B' ? 'turn' : ''}"><div class="n">${g.remain.B}</div><div class="t">🔵 الأزرق</div></div>
-        </div>`;
+        </div>
+        <div class="gz-roster-bar">${OV.members.map(m => `<span class="gz-roster-chip${m.on ? '' : ' gz-player-offline'}">${FB.UI.presenceDotHtml(m.on)}${m.team === 'R' ? '🔴' : '🔵'} ${m.role === 'spy' ? '🕵️' : '🎯'} ${esc(m.n)}${FB.UI.offlineBadgeHtml(m.on, true)}</span>`).join('')}</div>`;
 
       if (isSpy && Array.isArray(OV.secretKey)) {
         html += `<div class="glass gz-cue-secret" style="margin-bottom:12px;padding:12px">

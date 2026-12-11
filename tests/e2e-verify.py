@@ -709,6 +709,198 @@ def scenario_all_games_start_and_play(browser):
             c.close()
 
 
+def assert_offline_badge_unclipped(page, selector):
+    info = page.evaluate('''(sel) => {
+        const badge = document.querySelector(sel);
+        if (!badge) return { ok: false, reason: 'badge not found: ' + sel };
+        const rect = badge.getBoundingClientRect();
+        if (rect.width < 36 || rect.height < 12) {
+            return { ok: false, reason: `badge too small (${rect.width}x${rect.height})` };
+        }
+        let effOpacity = 1;
+        let cur = badge;
+        while (cur && cur !== document.documentElement) {
+            const ccs = window.getComputedStyle(cur);
+            if (ccs.visibility === 'hidden' || ccs.display === 'none') {
+                return { ok: false, reason: `hidden style on ${cur.tagName}.${cur.className}` };
+            }
+            effOpacity *= Number(ccs.opacity || 1);
+            cur = cur.parentElement;
+        }
+        if (effOpacity < 0.85) {
+            return { ok: false, reason: `badge washed out by inherited opacity=${effOpacity.toFixed(2)}` };
+        }
+        const parent = badge.parentElement;
+        if (parent) {
+            const pcs = window.getComputedStyle(parent);
+            if (pcs.textOverflow === 'ellipsis' && parent.scrollWidth > parent.clientWidth + 1) {
+                return { ok: false, reason: `parent ellipsis clipping (scrollWidth=${parent.scrollWidth}, clientWidth=${parent.clientWidth})` };
+            }
+        }
+        let anc = parent;
+        while (anc && anc !== document.body && anc !== document.documentElement) {
+            const acs = window.getComputedStyle(anc);
+            if (acs.overflow === 'hidden' || acs.overflow === 'clip' || acs.overflowX === 'hidden' || acs.overflowX === 'clip') {
+                const ar = anc.getBoundingClientRect();
+                if (rect.left < ar.left - 1 || rect.right > ar.right + 1) {
+                    return { ok: false, reason: `clipped by ${anc.tagName}.${anc.className}: badge=[${rect.left},${rect.right}] anc=[${ar.left},${ar.right}]` };
+                }
+            }
+            anc = anc.parentElement;
+        }
+        return { ok: true, width: rect.width, height: rect.height, effOpacity };
+    }''', selector)
+    assert info and info.get('ok'), f'Visual Offline badge check failed ({selector}): {info}'
+
+
+def scenario_presence_offline_badge_and_heartbeat(browser):
+    print('=== 9. Scenario: Real-Time Offline Badges, Silent Stale Heartbeat & Zero Timer Leak ===')
+
+    # 9a. phase10.html Lobby + Active Game + Stale Heartbeat + Zero Timer Leak
+    reset_mock_db()
+    code, clients = _create_join_2(browser, 'phase10.html', 'اسمك', 'كود القعدة', 'اعمل طاولة جديدة', 'خش الطاولة')
+    [(c1, p1, e1), (c2, p2, e2)] = clients
+    try:
+        p1.on('dialog', lambda d: d.accept())
+        p2.on('dialog', lambda d: d.accept())
+
+        # Both online in lobby -> 0 Offline badges and green online dots visible
+        wait_until(lambda: p1.locator('.gz-presence-dot.is-on').count() >= 2, msg='Lobby online green dots missing')
+        assert p1.locator('.gz-offline-badge').count() == 0, 'Unexpected Offline badge when both players are online in lobby'
+
+        # Disconnect Guest -> Host sees 'Offline' pill + dimmed card in lobby
+        p2.evaluate('window.__MOCK_RTDB__.setOffline(true)')
+        wait_until(
+            lambda: p1.locator('.gz-offline-badge').count() >= 1
+            and p1.locator('.gz-player-offline').count() >= 1
+            and 'Offline' in p1.locator('.gz-offline-badge').first.inner_text(),
+            timeout_s=8.0,
+            msg='Host did not see Offline badge in lobby'
+        )
+        assert p1.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'Horizontal overflow with lobby Offline badge'
+        assert_offline_badge_unclipped(p1, '.gz-offline-badge')
+        p1.screenshot(path=str(SCREENSHOT_DIR / 'presence_lobby_offline.png'), full_page=False)
+
+        # Reconnect Guest -> badge clears automatically without reload
+        p2.evaluate('window.__MOCK_RTDB__.setOffline(false)')
+        wait_until(
+            lambda: p1.locator('.gz-offline-badge').count() == 0 and p1.locator('.gz-presence-dot.is-on').count() >= 2,
+            timeout_s=8.0,
+            msg='Lobby Offline badge did not clear after guest reconnect'
+        )
+
+        # Start active phase10 match -> both receive 10 cards
+        wait_until(lambda: p1.locator('button:has-text("ابدأ اللعبة"):not([disabled])').count() > 0, msg='phase10 start disabled')
+        p1.click('button:has-text("ابدأ اللعبة")')
+        for p, who in [(p1, 'host'), (p2, 'guest')]:
+            wait_until(lambda p=p: p.locator('.plrow').is_visible() and p.locator('.hand .pc').count() == 10, msg=f'phase10 {who} failed to enter play')
+
+        # Disconnect Guest mid-game -> Host sees Offline badge inside .plrow, guest hand remains intact
+        p2.evaluate('window.__MOCK_RTDB__.setOffline(true)')
+        wait_until(
+            lambda: p1.locator('.plrow .gz-offline-badge').count() >= 1
+            and p1.locator('.plrow .gz-player-offline').count() >= 1
+            and 'Offline' in p1.locator('.plrow .gz-offline-badge').first.inner_text(),
+            timeout_s=8.0,
+            msg='Host did not see Offline badge inside .plrow mid-game'
+        )
+        assert p1.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'Horizontal overflow with active game Offline badge'
+        assert p2.locator('.hand .pc').count() == 10, 'Disconnected guest cards were lost'
+        p1.evaluate('window.scrollTo(0, 0)')
+        p1.wait_for_timeout(150)
+        assert_offline_badge_unclipped(p1, '.plrow .gz-offline-badge')
+        p1.screenshot(path=str(SCREENSHOT_DIR / 'presence_play_offline.png'), full_page=False)
+
+        # Reconnect Guest -> badge disappears automatically
+        p2.evaluate('window.__MOCK_RTDB__.setOffline(false)')
+        wait_until(lambda: p1.locator('.gz-offline-badge').count() == 0, timeout_s=8.0, msg='Play Offline badge did not clear on reconnect')
+
+        # Silent stale drop: stop Guest heartbeat cleanly, leave isConnected:true, set lastSeen 12.5s old (still Online),
+        # then let Host's 3s liveness evaluator automatically flip Guest to Offline once age crosses 15000ms
+        sid2 = p2.evaluate('window.__MOCK_RTDB__.getClientId()')
+        p2.evaluate('window.GamiezFirebase.getEngine()._clearPresenceHandles(false)')
+        stale_ts = int(time.time() * 1000) - 12500
+        http_json('POST', f'{MOCK_BASE}/op', {
+            'op': 'update',
+            'path': f'rooms/{code}/players/{sid2}',
+            'value': {'isConnected': True, 'lastSeen': stale_ts}
+        })
+        p1.wait_for_timeout(400)
+        assert p1.locator('.plrow .gz-offline-badge').count() == 0, 'Guest should still appear Online while lastSeen age <= 15000ms'
+        wait_until(
+            lambda: p1.locator('.plrow .gz-offline-badge').count() >= 1
+            and 'Offline' in p1.locator('.plrow .gz-offline-badge').first.inner_text(),
+            timeout_s=9.0,
+            msg='Host 3s liveness evaluator did not flip aging stale guest to Offline past 15000ms'
+        )
+
+        # Trigger Guest heartbeat -> Host flips back to Online automatically within 5s
+        p2.evaluate('window.GamiezFirebase.sendHeartbeat()')
+        wait_until(lambda: p1.locator('.gz-offline-badge').count() == 0, timeout_s=5.0, msg='Host did not flip Guest back to Online after heartbeat')
+
+        # Leave room on both and verify zero active timers
+        for p in (p2, p1):
+            p.evaluate('''async () => {
+                const eng = window.GamiezFirebase && window.GamiezFirebase.getEngine();
+                const sess = window.GamiezFirebase && window.GamiezFirebase.loadActiveSession('phase10');
+                if (eng && sess && sess.roomCode) {
+                    await eng.leaveRoom(sess.roomCode, eng.sessionId, { gameType: 'phase10' });
+                } else if (eng) {
+                    eng.destroy();
+                }
+            }''')
+            wait_until(lambda p=p: p.evaluate('window.GamiezFirebase.getEngine().getActiveTimerCount()') == 0, timeout_s=5.0, msg='Active timers leaked after leaveRoom')
+
+        assert not (e1 + e2), f'phase10 scenario 9 errors: {e1 + e2}'
+        print('  OK phase10 lobby/play Offline badges, stale heartbeat recovery, & 0 timer leak verified')
+    finally:
+        for c, _, _ in clients:
+            c.close()
+
+    # 9b. village.html 4-player active game Offline badge + preserved role & alive slot
+    reset_mock_db()
+    v_clients = [make_client(browser, 390, 844) for _ in range(4)]
+    try:
+        names = ['خالد', 'منى', 'طارق', 'ياسمين']
+        _, vp1, _ = v_clients[0]
+        vp1.goto(f'{APP_BASE}/village.html', wait_until='domcontentloaded')
+        vp1.fill('#playerNameInput', names[0])
+        vp1.click('button:has-text("+ إنشاء غرفة جديدة")')
+        vp1.wait_for_selector('#displayRoomCode')
+        vcode = vp1.locator('#displayRoomCode').inner_text().strip()
+        for (_, vp, _), nm in zip(v_clients[1:], names[1:]):
+            vp.goto(f'{APP_BASE}/village.html', wait_until='domcontentloaded')
+            vp.fill('#playerNameInput', nm)
+            vp.fill('#roomCodeInput', vcode)
+            vp.click('button:has-text("انضمام")')
+            vp.wait_for_selector('#displayRoomCode')
+        wait_until(lambda: vp1.locator('#startGameBtn:not(.hidden)').count() > 0, msg='village start btn hidden')
+        vp1.click('#startGameBtn')
+        vp2 = v_clients[1][1]
+        wait_until(lambda: vp2.locator('#myRoleName').inner_text().strip() not in ('', '---'), timeout_s=8.0, msg='village role missing on p2')
+        role_p2 = vp2.locator('#myRoleName').inner_text().strip()
+
+        vp2.evaluate('window.__MOCK_RTDB__.setOffline(true)')
+        wait_until(
+            lambda: vp1.locator('#playersGrid .gz-offline-badge').count() >= 1
+            and vp1.locator('#playersGrid .gz-player-offline').count() >= 1
+            and 'Offline' in vp1.locator('#playersGrid .gz-offline-badge').first.inner_text(),
+            timeout_s=8.0,
+            msg='village host did not see Offline badge inside #playersGrid'
+        )
+        assert_offline_badge_unclipped(vp1, '#playersGrid .gz-offline-badge')
+        assert vp2.locator('#myRoleName').inner_text().strip() == role_p2, 'Village role altered during disconnect'
+
+        vp2.evaluate('window.__MOCK_RTDB__.setOffline(false)')
+        wait_until(lambda: vp1.locator('#playersGrid .gz-offline-badge').count() == 0, timeout_s=8.0, msg='village #playersGrid Offline badge did not clear')
+        all_v_errs = [err for _, _, errs in v_clients for err in errs]
+        assert not all_v_errs, f'village scenario 9 errors: {all_v_errs}'
+        print('  OK village 4-player active game Offline badge & role/alive preservation verified')
+    finally:
+        for c, _, _ in v_clients:
+            c.close()
+
+
 def main():
     mock_proc = subprocess.Popen(
         ['node', str(ROOT / 'tests' / 'mock-rtdb-server.mjs')],
@@ -731,6 +923,7 @@ def main():
                 scenario_clock_skew_sync(browser)
                 scenario_dual_mode_huroof_shefra(browser)
                 scenario_all_games_start_and_play(browser)
+                scenario_presence_offline_badge_and_heartbeat(browser)
             finally:
                 browser.close()
         print('\nALL E2E VERIFICATIONS PASSED (0 failures)!')

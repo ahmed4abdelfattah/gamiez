@@ -515,8 +515,8 @@
     function seat(i, mine) {
       const g = V.g, p = g.players[i], w = g.wait, pick = w && w.k === 'target' && w.p === g.seat && w.targets.includes(i);
       const lead = p.total > 0 && p.total === Math.max(...g.players.map(x => x.total));
-      const n = el('div', { class: `seat ${p.status}${w && w.p === i ? ' turn' : ''}${mine ? ' me' : ''}${pick ? ' pick' : ''}`, 'data-i': i },
-        el('div', { class: 'who' }, avatar(p.name), el('div', { class: 'meta' }, T('b', (lead ? '👑 ' : '') + p.name + (mine ? ' (انت)' : '')), T('small', (p.on ? '' : '📵 ') + (p.flip7 ? '🎉 قلب ٧' : STATUS[p.status] || (i === g.dealer ? '🎴 الموزّع' : 'بيلعب')))),
+      const n = el('div', { class: `seat ${p.status}${w && w.p === i ? ' turn' : ''}${mine ? ' me' : ''}${pick ? ' pick' : ''}${p.on ? '' : ' gz-player-offline'}`, 'data-i': i },
+        el('div', { class: 'who' }, avatar(p.name), el('div', { class: 'meta' }, T('b', [FB.UI.presenceDotEl(p.on), (lead ? '👑 ' : '') + p.name + (mine ? ' (انت)' : ''), FB.UI.offlineBadgeEl(p.on, true)]), T('small', p.flip7 ? '🎉 قلب ٧' : STATUS[p.status] || (i === g.dealer ? '🎴 الموزّع' : 'بيلعب'))),
           el('div', { class: 'nums' }, num(p.total, 't' + i, 'tot'), num(g.phase === 'play' ? p.score : p.got, 'r' + i, 'rs' + (p.status === 'bust' ? ' zero' : '')))),
         bar(p.total, g.target), hand(p, i, mine ? '' : 'mini'), mine && dots(p));
       if (pick) { n.onclick = () => send({ type: 'target', i }); n.setAttribute('role', 'button'); }
@@ -529,8 +529,8 @@
       return el('div', { class: 'veil' }, el('div', { class: 'sheet' },
         over ? [T('div', '🏆', 'trophy'), T('h2', g.winner + ' كسب!')] : T('h2', g.players.some(p => p.flip7) ? '🎉 قلب ٧ خلّص الجولة' : 'خلصت الجولة ' + g.round),
         order.map((i, rank) => {
-          const p = g.players[i], r = el('div', { class: 'rank' + (rank === 0 ? ' first' : '') }, T('span', ['🥇', '🥈', '🥉'][rank] || rank + 1, 'pos'), avatar(p.name),
-            el('div', { class: 'meta' }, T('b', p.name), bar(p.total, g.target)), T('span', p.got ? '+' + p.got : (p.status === 'bust' ? '💥' : '+0'), 'got'), T('span', p.total, 'tot'));
+          const p = g.players[i], r = el('div', { class: 'rank' + (rank === 0 ? ' first' : '') + (p.on ? '' : ' gz-player-offline') }, T('span', ['🥇', '🥈', '🥉'][rank] || rank + 1, 'pos'), avatar(p.name),
+            el('div', { class: 'meta' }, T('b', [FB.UI.presenceDotEl(p.on), p.name, FB.UI.offlineBadgeEl(p.on, true)]), bar(p.total, g.target)), T('span', p.got ? '+' + p.got : (p.status === 'bust' ? '💥' : '+0'), 'got'), T('span', p.total, 'tot'));
           r.style.animationDelay = rank * 70 + 'ms'; return r;
         }),
         over ? (H_ ? B('🔄 ماتش جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'gold big') : P('مستنيين صاحب القعدة…'))
@@ -550,9 +550,9 @@
           el('div', { class: 'panel' }, P('كود القعدة'), el('div', { class: 'code' }, [...code].map(c => T('span', c))),
             link && B('📨 انسخ لينك الدعوة', b => navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)), 'sm')),
           T('h3', `على الترابيزة (${n})`),
-          el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.on ? '' : ' off') }, avatar(m.n),
-            T('b', [el('span', { class: 'gz-presence-dot ' + (m.on ? 'is-on' : 'is-off') }), ' ' + m.n]),
-            T('small', m.host ? '👑 صاحب القعدة' : m.me ? 'انت' : m.on ? 'جاهز' : '💤')))),
+          el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline') }, avatar(m.n),
+            T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
+            T('small', m.host ? '👑 صاحب القعدة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل')))),
           H_ ? [el('label', { class: 'set' }, T('span', 'أول واحد يوصل'), sel),
             B('🎬 يلا نبدأ', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold big', n < 2),
             P(n < 2 ? 'لازم لاعبين على الأقل' : 'اللعبة أحلى من 3 لاعيبة وطالع')] : P(`الفوز عند ${v.set.target} · مستنيين صاحب القعدة…`),

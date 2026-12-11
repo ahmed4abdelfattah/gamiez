@@ -384,6 +384,68 @@
     return candidates.length > 0 ? candidates[0].sid : null;
   }
 
+  var PRESENCE_DEFAULTS = {
+    heartbeatIntervalMs: 5000,
+    staleThresholdMs: 15000,
+    livenessCheckIntervalMs: 3000
+  };
+
+  /**
+   * Evaluates whether a single RTDB player record is currently Online using both
+   * `isConnected` and `(serverNowMs - lastSeen) <= staleThresholdMs`.
+   */
+  function isPlayerOnline(player, serverNowMs, staleThresholdMs) {
+    if (!player || typeof player !== 'object') return false;
+    if (player.isConnected !== true) return false;
+    if (player.lastSeen && typeof player.lastSeen === 'object' && player.lastSeen['.sv'] === 'timestamp') {
+      return true;
+    }
+    var lastSeen = Number(player.lastSeen) || 0;
+    if (lastSeen <= 0) return false;
+    var now = Number.isFinite(Number(serverNowMs)) ? Number(serverNowMs) : Date.now();
+    var threshold = Number(staleThresholdMs) > 0 ? Number(staleThresholdMs) : PRESENCE_DEFAULTS.staleThresholdMs;
+    return now - lastSeen <= threshold;
+  }
+
+  /**
+   * Evaluates every player in a room map, preserving all fields while updating
+   * `isConnected`, `isOnline`, `rawIsConnected`, `isStale`, and `presenceStatus`,
+   * plus a deterministic `signature` to avoid redundant UI re-renders.
+   */
+  function evaluateRoomPresence(playersMap, serverNowMs, staleThresholdMs) {
+    var src = playersMap && typeof playersMap === 'object' ? playersMap : {};
+    var keys = Object.keys(src).sort();
+    var players = {};
+    var sigParts = [];
+    var onlineCount = 0;
+    var offlineCount = 0;
+
+    for (var i = 0; i < keys.length; i++) {
+      var sid = keys[i];
+      var raw = src[sid];
+      if (!raw || typeof raw !== 'object') continue;
+      var online = isPlayerOnline(raw, serverNowMs, staleThresholdMs);
+      var rawConn = raw.isConnected === true;
+      players[sid] = Object.assign({}, raw, {
+        isConnected: online,
+        isOnline: online,
+        rawIsConnected: rawConn,
+        isStale: rawConn && !online,
+        presenceStatus: online ? 'online' : 'offline'
+      });
+      if (online) onlineCount++;
+      else offlineCount++;
+      sigParts.push(sid + ':' + (online ? '1' : '0'));
+    }
+
+    return {
+      players: players,
+      signature: sigParts.join('|'),
+      onlineCount: onlineCount,
+      offlineCount: offlineCount
+    };
+  }
+
   /**
    * Unified Arabic normalizer for clue validation (preserves Shefra semantics).
    * Do NOT apply to Kelma dictionary matching (which intentionally preserves exact FUS+EGY forms).
@@ -399,6 +461,9 @@
   }
 
   return {
+    PRESENCE_DEFAULTS: PRESENCE_DEFAULTS,
+    isPlayerOnline: isPlayerOnline,
+    evaluateRoomPresence: evaluateRoomPresence,
     esc: esc,
     stripUndefined: stripUndefined,
     sanitizeRtdbTree: sanitizeRtdbTree,

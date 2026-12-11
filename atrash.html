@@ -479,9 +479,10 @@
       const isH = v.isHost;
       const code = bridge.getRoomCode();
       const nameOf = (i) => (v.players.find((p) => p.id === i) || {}).n || 'لاعب';
+      const isOn = (i) => { const pl = v.players.find((p) => p.id === i); return pl ? pl.on : true; };
       const secNow = Math.max(0, Math.ceil(bridge.remainingMs() / 1000));
       const timer = () => el('div', { class: 'timer gz-cue-timer', role: 'timer', id: 'timer' }, secNow);
-      const answers = () => el('div', { class: 'box gz-cue-public' }, (v.answers || []).map((x) => el('div', { class: 'card' }, el('small', {}, x.n), el('b', {}, x.a))));
+      const answers = () => el('div', { class: 'box gz-cue-public' }, (v.answers || []).map((x) => el('div', { class: 'card' + (isOn(x.id) ? '' : ' gz-player-offline') }, el('small', {}, FB.UI.presenceDotEl(isOn(x.id)), x.n, FB.UI.offlineBadgeEl(isOn(x.id), true)), el('b', {}, x.a))));
       const status = () =>
         el(
           'div',
@@ -489,9 +490,10 @@
           v.players.map((p) =>
             el(
               'div',
-              { class: 'card' + (p.on ? '' : ' off') },
-              el('span', { class: 'gz-presence-dot ' + (p.on ? 'is-on' : 'is-off') }),
-              (p.done ? '✅ ' : '⏳ ') + p.n
+              { class: 'card' + (p.on ? '' : ' off gz-player-offline') },
+              FB.UI.presenceDotEl(p.on),
+              (p.done ? '✅ ' : '⏳ ') + p.n,
+              FB.UI.offlineBadgeEl(p.on, true)
             )
           )
         );
@@ -533,9 +535,10 @@
             v.players.map((p) =>
               el(
                 'div',
-                { class: 'card' + (p.on ? '' : ' off') },
-                el('span', { class: 'gz-presence-dot ' + (p.on ? 'is-on' : 'is-off') }),
-                p.n + (p.id === v.you ? ' (إنت)' : '') + (p.id === v.host ? ' ⭐' : '')
+                { class: 'card' + (p.on ? '' : ' off gz-player-offline') },
+                FB.UI.presenceDotEl(p.on),
+                p.n + (p.id === v.you ? ' (إنت)' : '') + (p.id === v.host ? ' ⭐' : ''),
+                FB.UI.offlineBadgeEl(p.on, true)
               )
             )
           ),
@@ -550,7 +553,7 @@
         return show(
           el('h1', {}, 'مبروك يا معلّم!'),
           el('div', { class: 'big' }, (win.length > 1 ? 'تعادل: ' : 'الكسبان: ') + win.join(' و ')),
-          el('div', { class: 'box' }, rank.map((p) => el('div', { class: 'card' }, `${p.n}: ${p.score} نقطة`))),
+          el('div', { class: 'box' }, rank.map((p) => el('div', { class: 'card' + (p.on ? '' : ' gz-player-offline') }, FB.UI.presenceDotEl(p.on), `${p.n}: ${p.score} نقطة`, FB.UI.offlineBadgeEl(p.on, true)))),
           isH ? B('العبوا تاني', () => send({ type: 'lobby' }, { dedupeScope: 'unique' })) : P('مستنيين صاحب القعدة')
         );
       }
@@ -605,7 +608,9 @@
           (v.answers || [])
             .filter((x) => x.id !== v.you)
             .map((x) => {
-              const b = B(x.n, () => send({ type: 'vote', to: x.id, round: v.r, roundSeq: v.roundSeq }, { dedupeScope: 'phase', replaceOnChange: true }));
+              const online = isOn(x.id);
+              const b = B([FB.UI.presenceDotEl(online), x.n, FB.UI.offlineBadgeEl(online, true)], () => send({ type: 'vote', to: x.id, round: v.r, roundSeq: v.roundSeq }, { dedupeScope: 'phase', replaceOnChange: true }));
+              if (!online) b.classList.add('gz-player-offline');
               b.setAttribute('aria-pressed', String(v.vote === x.id));
               return b;
             })
