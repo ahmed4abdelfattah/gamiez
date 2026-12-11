@@ -84,10 +84,10 @@
           if (!pid) return false;
           if (pid === state.sid) return FB.isConnected();
           var raw = state.rawRoomPlayers && state.rawRoomPlayers[pid];
-          if (raw) return FB.isPlayerOnline(raw);
+          if (raw) return FB.isPlayerOnline(raw, pid);
           var rp = state.roomPlayers && state.roomPlayers[pid];
           if (!rp) return false;
-          return rp.isConnected === true;
+          return rp.isOnline !== undefined ? rp.isOnline === true : rp.isConnected === true;
         },
         sync: syncHost
       };
@@ -219,7 +219,7 @@
           }
         });
         state.rawRoomPlayers = nextRaw;
-        state.roomPlayers = FB.evaluateRoomPresence(nextRaw).players;
+        state.roomPlayers = FB.evaluatePlayersPresence(nextRaw).players;
       }
 
       if (typeof adapter.onSnapshot === 'function') {
@@ -369,6 +369,26 @@
           state.roomPlayers = players || {};
           scheduleSnapshotEmit();
         },
+        onPresenceUpdate: function (evaluatedPlayers, evalMeta) {
+          state.roomPlayers = evaluatedPlayers || {};
+          if (typeof adapter.onPresenceUpdate === 'function') {
+            try {
+              adapter.onPresenceUpdate(state.roomPlayers, evalMeta, ctxObj());
+            } catch (err) {
+              console.error('[GamiezRoomBridge] onPresenceUpdate error:', err);
+            }
+          }
+          scheduleSnapshotEmit();
+        },
+        onRoomUpdate: typeof adapter.onRoomUpdate === 'function'
+          ? function (roomData, meta) {
+              try {
+                adapter.onRoomUpdate(roomData, meta, ctxObj());
+              } catch (err) {
+                console.error('[GamiezRoomBridge] onRoomUpdate error:', err);
+              }
+            }
+          : null,
         onPublicState: function (pubState) {
           state.publicState = pubState;
           scheduleSnapshotEmit();

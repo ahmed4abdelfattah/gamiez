@@ -99,10 +99,14 @@
         Number(options.staleThresholdMs) > 0
           ? Number(options.staleThresholdMs)
           : Helpers.PRESENCE_DEFAULTS.staleThresholdMs;
-      this._livenessCheckIntervalMs =
-        Number(options.livenessCheckIntervalMs) > 0
-          ? Number(options.livenessCheckIntervalMs)
-          : Helpers.PRESENCE_DEFAULTS.livenessCheckIntervalMs;
+      var checkMs =
+        Number(options.presenceCheckIntervalMs) > 0
+          ? Number(options.presenceCheckIntervalMs)
+          : Number(options.livenessCheckIntervalMs) > 0
+            ? Number(options.livenessCheckIntervalMs)
+            : Helpers.PRESENCE_DEFAULTS.presenceCheckIntervalMs;
+      this._livenessCheckIntervalMs = checkMs;
+      this._presenceCheckIntervalMs = checkMs;
 
       this._initialized = false;
       this._initPromise = null;
@@ -113,13 +117,16 @@
       this._serverTimeOffsetMs = 0;
       this._socketConnected = false;
       this._navigatorOnline = isNavOnlineNow();
+      this._lastLocalOffline = !this._navigatorOnline || !this._socketConnected;
       this._connectionState = this._navigatorOnline ? 'reconnecting' : 'offline';
       this._connectionDetail = CONNECTION_LABELS[this._connectionState];
       this._activeRoomCode = null;
       this._activePlayerSid = null;
       this._presenceHandles = [];
       this._heartbeatTimer = null;
+      this._heartbeatInFlight = false;
       this._roomLivenessTimers = new Set();
+      this._roomPresenceEvaluators = new Set();
       this._weakCheckTimer = null;
       this._wakeLock = null;
       this._offlineSinceMs = 0;
@@ -308,6 +315,19 @@
       if (typeof fn === 'function') this._reconnectCallbacks.push(fn);
     }
 
+    _isLocallyOffline() {
+      return Boolean(!this._navigatorOnline || !this._socketConnected);
+    }
+
+    _notifyLocalPresenceEvaluators() {
+      if (!this._roomPresenceEvaluators || !this._roomPresenceEvaluators.size) return;
+      this._roomPresenceEvaluators.forEach(function (fn) {
+        try {
+          if (typeof fn === 'function') fn();
+        } catch (e) {}
+      });
+    }
+
     _evaluateConnectionHealth() {
       var now = Date.now();
       var nextState = 'connected';
@@ -342,6 +362,12 @@
             this._healthListeners[i](health);
           } catch (e) {}
         }
+      }
+
+      var localOffline = this._isLocallyOffline();
+      if (localOffline !== this._lastLocalOffline) {
+        this._lastLocalOffline = localOffline;
+        this._notifyLocalPresenceEvaluators();
       }
       return this.getConnectionHealth();
     }
@@ -475,12 +501,22 @@
       return this._initPromise;
     }
 
-    isPlayerOnline(player) {
+    isPlayerOnline(player, playerSid) {
+      if (this._isLocallyOffline() && playerSid && (playerSid === this._activePlayerSid || playerSid === this._mySid)) {
+        return false;
+      }
       return Helpers.isPlayerOnline(player, this.getEstimatedServerNowMs(), this._staleThresholdMs);
     }
 
     evaluateRoomPresence(playersMap) {
-      return Helpers.evaluateRoomPresence(playersMap, this.getEstimatedServerNowMs(), this._staleThresholdMs);
+      return Helpers.evaluateRoomPresence(playersMap, this.getEstimatedServerNowMs(), this._staleThresholdMs, {
+        localSessionId: this._activePlayerSid || this._mySid,
+        localOffline: this._isLocallyOffline()
+      });
+    }
+
+    evaluatePlayersPresence(playersMap) {
+      return this.evaluateRoomPresence(playersMap);
     }
 
     getActiveTimerCount() {
@@ -495,10 +531,18 @@
       this._roomLivenessTimers.clear();
     }
 
-    async sendHeartbeat() {
-      if (!this._activeRoomCode || !this._activePlayerSid || !this._socketConnected || !this._navigatorOnline || !this._db) {
+    async sendHeartbeatNow() {
+      if (
+        this._heartbeatInFlight ||
+        !this._activeRoomCode ||
+        !this._activePlayerSid ||
+        !this._socketConnected ||
+        !this._navigatorOnline ||
+        !this._db
+      ) {
         return false;
       }
+      this._heartbeatInFlight = true;
       var tStart = Date.now();
       try {
         await this._db
@@ -512,7 +556,13 @@
         return true;
       } catch (e) {
         return false;
+      } finally {
+        this._heartbeatInFlight = false;
       }
+    }
+
+    sendHeartbeat() {
+      return this.sendHeartbeatNow();
     }
 
     configurePresence(roomCode, sid) {
@@ -531,12 +581,12 @@
         this._presenceHandles.push(isConnRef, lastSeenRef);
       } catch (e) {}
 
-      this.sendHeartbeat();
+      this.sendHeartbeatNow();
 
       var self = this;
       if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
       this._heartbeatTimer = setInterval(function () {
-        self.sendHeartbeat();
+        self.sendHeartbeatNow();
       }, this._heartbeatIntervalMs);
       if (this._heartbeatTimer.unref) this._heartbeatTimer.unref();
 
@@ -852,57 +902,95 @@
       var latestRawPlayers = null;
       var lastPresenceSig = '';
       var livenessTimer = null;
+      var localEvalFn = null;
+      var roomData = {
+        roomCode: roomCode,
+        meta: null,
+        timer: null,
+        players: {},
+        rawPlayers: {},
+        publicState: null,
+        privateState: null,
+        presence: null
+      };
 
-      function attach(subPath, cb, decodeState) {
-        if (typeof cb !== 'function') return;
+      function emitRoomUpdate(changedKey, reason) {
+        if (typeof handlers.onRoomUpdate !== 'function') return;
+        handlers.onRoomUpdate(Object.assign({}, roomData), {
+          reason: reason,
+          changedKey: changedKey,
+          presenceSignature: lastPresenceSig
+        });
+      }
+
+      function attach(subPath, cb, decodeState, roomKey) {
+        if (typeof cb !== 'function' && typeof handlers.onRoomUpdate !== 'function') return;
         var r = db.ref(base + '/' + subPath);
         var wrapped = function (snap) {
           var val = snap ? snap.val() : null;
-          cb(decodeState ? Helpers.decodeRtdbState(val) : val, snap);
+          var decoded = decodeState ? Helpers.decodeRtdbState(val) : val;
+          if (roomKey) roomData[roomKey] = decoded;
+          if (typeof cb === 'function') cb(decoded, snap);
+          emitRoomUpdate(roomKey || subPath, 'snapshot');
         };
         r.on('value', wrapped);
         listeners.push({ ref: r, event: 'value', fn: wrapped });
       }
 
-      attach('meta', handlers.onMeta, false);
-      attach('timer', handlers.onTimer, false);
+      attach('meta', handlers.onMeta, false, 'meta');
+      attach('timer', handlers.onTimer, false, 'timer');
 
-      if (typeof handlers.onPlayers === 'function' || typeof handlers.onPresenceChange === 'function') {
+      if (
+        typeof handlers.onPlayers === 'function' ||
+        typeof handlers.onPresenceChange === 'function' ||
+        typeof handlers.onPresenceUpdate === 'function' ||
+        typeof handlers.onRoomUpdate === 'function'
+      ) {
+        var runPresenceEval = function (reason, snap) {
+          if (!latestRawPlayers) return;
+          var evalRes = self.evaluatePlayersPresence(latestRawPlayers);
+          var isSnapshot = reason === 'snapshot';
+          if (!isSnapshot && evalRes.signature === lastPresenceSig) return;
+          lastPresenceSig = evalRes.signature;
+          roomData.rawPlayers = latestRawPlayers;
+          roomData.players = evalRes.players;
+          roomData.presence = evalRes;
+          var evalMeta = Object.assign({ reason: reason }, evalRes);
+          if (typeof handlers.onPlayers === 'function') {
+            handlers.onPlayers(evalRes.players, isSnapshot ? snap : null, latestRawPlayers);
+          }
+          if (typeof handlers.onPresenceChange === 'function') {
+            handlers.onPresenceChange(evalRes.players, evalMeta);
+          }
+          if (typeof handlers.onPresenceUpdate === 'function') {
+            handlers.onPresenceUpdate(evalRes.players, evalMeta);
+          }
+          emitRoomUpdate('players', reason);
+        };
+
         var playersRef = db.ref(base + '/players');
         var onPlayersVal = function (snap) {
           var raw = snap ? snap.val() : null;
           latestRawPlayers = raw && typeof raw === 'object' ? raw : {};
-          var evalRes = self.evaluateRoomPresence(latestRawPlayers);
-          lastPresenceSig = evalRes.signature;
-          if (typeof handlers.onPlayers === 'function') {
-            handlers.onPlayers(evalRes.players, snap, latestRawPlayers);
-          }
-          if (typeof handlers.onPresenceChange === 'function') {
-            handlers.onPresenceChange(evalRes.players, evalRes);
-          }
+          runPresenceEval('snapshot', snap);
         };
         playersRef.on('value', onPlayersVal);
         listeners.push({ ref: playersRef, event: 'value', fn: onPlayersVal });
 
+        localEvalFn = function () {
+          if (latestRawPlayers) runPresenceEval('local_connection', null);
+        };
+        self._roomPresenceEvaluators.add(localEvalFn);
+
         livenessTimer = setInterval(function () {
-          if (!latestRawPlayers) return;
-          var evalRes = self.evaluateRoomPresence(latestRawPlayers);
-          if (evalRes.signature !== lastPresenceSig) {
-            lastPresenceSig = evalRes.signature;
-            if (typeof handlers.onPlayers === 'function') {
-              handlers.onPlayers(evalRes.players, null, latestRawPlayers);
-            }
-            if (typeof handlers.onPresenceChange === 'function') {
-              handlers.onPresenceChange(evalRes.players, evalRes);
-            }
-          }
-        }, self._livenessCheckIntervalMs);
+          runPresenceEval('liveness', null);
+        }, self._presenceCheckIntervalMs);
         if (livenessTimer.unref) livenessTimer.unref();
         self._roomLivenessTimers.add(livenessTimer);
       }
 
-      attach('publicState', handlers.onPublicState, true);
-      attach('privateState/' + sid, handlers.onPrivateState, true);
+      attach('publicState', handlers.onPublicState, true, 'publicState');
+      attach('privateState/' + sid, handlers.onPrivateState, true, 'privateState');
 
       return {
         unsubscribe: function () {
@@ -910,6 +998,10 @@
             try { clearInterval(livenessTimer); } catch (e) {}
             self._roomLivenessTimers.delete(livenessTimer);
             livenessTimer = null;
+          }
+          if (localEvalFn) {
+            self._roomPresenceEvaluators.delete(localEvalFn);
+            localEvalFn = null;
           }
           latestRawPlayers = null;
           for (var i = 0; i < listeners.length; i++) {
@@ -1194,6 +1286,8 @@
       var sid = mySid || this._mySid;
       var code = roomCode || this._activeRoomCode;
       this._clearRoomLivenessTimers();
+      if (this._roomPresenceEvaluators) this._roomPresenceEvaluators.clear();
+      this._heartbeatInFlight = false;
       await this._clearPresenceHandles(true);
       this.clearSession(opts.gameType || this._gameType);
       this._clearPersistedQueue(code);
@@ -1219,6 +1313,8 @@
 
     destroy() {
       this._clearRoomLivenessTimers();
+      if (this._roomPresenceEvaluators) this._roomPresenceEvaluators.clear();
+      this._heartbeatInFlight = false;
       this._clearPresenceHandles(true);
       if (this._weakCheckTimer) {
         clearInterval(this._weakCheckTimer);

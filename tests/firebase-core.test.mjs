@@ -222,13 +222,19 @@ test('database.rules.json is strict valid JSON with required privacy & authority
   assert.ok(room.hostState['.read'].includes('hostSessionId'));
   assert.ok(room.actions['.read'].includes('hostSessionId'));
   assert.ok(room.actions['$actionId']['.validate'].includes('playerSessionId'));
+  assert.ok(room.players['$playerSessionId'].isConnected['.write'].includes('auth.uid === $playerSessionId'));
+  assert.equal(room.players['$playerSessionId'].isConnected['.validate'], 'newData.isBoolean()');
+  assert.ok(room.players['$playerSessionId'].lastSeen['.write'].includes('auth.uid === $playerSessionId'));
+  assert.ok(room.players['$playerSessionId'].lastSeen['.validate'].includes('now + 60000'));
 });
 
-test('PRESENCE_DEFAULTS, isPlayerOnline, and evaluateRoomPresence enforce heartbeat/stale semantics deterministically', () => {
+test('PRESENCE_DEFAULTS, isPlayerOnline, and evaluatePlayersPresence enforce heartbeat/stale and local-offline semantics deterministically', () => {
+  assert.equal(Helpers.evaluatePlayersPresence, Helpers.evaluateRoomPresence);
   assert.deepEqual(Helpers.PRESENCE_DEFAULTS, {
-    heartbeatIntervalMs: 5000,
+    heartbeatIntervalMs: 1000,
     staleThresholdMs: 15000,
-    livenessCheckIntervalMs: 3000
+    livenessCheckIntervalMs: 300,
+    presenceCheckIntervalMs: 300
   });
 
   const serverNow = 1000000;
@@ -247,7 +253,7 @@ test('PRESENCE_DEFAULTS, isPlayerOnline, and evaluateRoomPresence enforce heartb
   const skewMs = 120000;
   const localNow = 1000000;
   const skewedServerNow = localNow + skewMs;
-  const eval1 = Helpers.evaluateRoomPresence(
+  const eval1 = Helpers.evaluatePlayersPresence(
     {
       b: { name: 'B', isConnected: true, lastSeen: skewedServerNow - 16000 },
       a: { name: 'A', isConnected: true, lastSeen: skewedServerNow - 2000 },
@@ -256,7 +262,7 @@ test('PRESENCE_DEFAULTS, isPlayerOnline, and evaluateRoomPresence enforce heartb
     },
     skewedServerNow
   );
-  const eval2 = Helpers.evaluateRoomPresence(
+  const eval2 = Helpers.evaluatePlayersPresence(
     {
       d: { name: 'D', isConnected: true, lastSeen: { '.sv': 'timestamp' } },
       c: { name: 'C', isConnected: false, lastSeen: skewedServerNow - 500 },
@@ -268,6 +274,7 @@ test('PRESENCE_DEFAULTS, isPlayerOnline, and evaluateRoomPresence enforce heartb
 
   assert.equal(eval1.players.a.isOnline, true);
   assert.equal(eval1.players.a.isStale, false);
+  assert.equal(eval1.players.a.isLocalOffline, false);
   assert.equal(eval1.players.b.isOnline, false);
   assert.equal(eval1.players.b.isStale, true);
   assert.equal(eval1.players.b.rawIsConnected, true);
@@ -280,5 +287,21 @@ test('PRESENCE_DEFAULTS, isPlayerOnline, and evaluateRoomPresence enforce heartb
   assert.equal(eval1.offlineCount, 2);
   assert.equal(eval1.signature, eval2.signature);
   assert.notEqual(eval1.signature, '');
+
+  // Local-offline override immediately marks local session offline while leaving fresh peer online
+  const localEval = Helpers.evaluatePlayersPresence(
+    {
+      a: { name: 'A', isConnected: true, lastSeen: skewedServerNow - 1000 },
+      d: { name: 'D', isConnected: true, lastSeen: skewedServerNow - 1000 }
+    },
+    skewedServerNow,
+    15000,
+    { localSessionId: 'a', localOffline: true }
+  );
+  assert.equal(localEval.players.a.isOnline, false);
+  assert.equal(localEval.players.a.isLocalOffline, true);
+  assert.equal(localEval.players.a.isStale, false);
+  assert.equal(localEval.players.a.presenceStatus, 'offline');
+  assert.equal(localEval.players.d.isOnline, true);
 });
 

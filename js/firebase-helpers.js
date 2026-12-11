@@ -385,9 +385,10 @@
   }
 
   var PRESENCE_DEFAULTS = {
-    heartbeatIntervalMs: 5000,
+    heartbeatIntervalMs: 1000,
     staleThresholdMs: 15000,
-    livenessCheckIntervalMs: 3000
+    livenessCheckIntervalMs: 300,
+    presenceCheckIntervalMs: 300
   };
 
   /**
@@ -409,10 +410,11 @@
 
   /**
    * Evaluates every player in a room map, preserving all fields while updating
-   * `isConnected`, `isOnline`, `rawIsConnected`, `isStale`, and `presenceStatus`,
-   * plus a deterministic `signature` to avoid redundant UI re-renders.
+   * `isConnected`, `isOnline`, `rawIsConnected`, `isStale`, `isLocalOffline`,
+   * and `presenceStatus`, plus a deterministic `signature` to avoid redundant UI re-renders.
    */
-  function evaluateRoomPresence(playersMap, serverNowMs, staleThresholdMs) {
+  function evaluateRoomPresence(playersMap, serverNowMs, staleThresholdMs, opts) {
+    opts = opts || {};
     var src = playersMap && typeof playersMap === 'object' ? playersMap : {};
     var keys = Object.keys(src).sort();
     var players = {};
@@ -424,13 +426,15 @@
       var sid = keys[i];
       var raw = src[sid];
       if (!raw || typeof raw !== 'object') continue;
-      var online = isPlayerOnline(raw, serverNowMs, staleThresholdMs);
       var rawConn = raw.isConnected === true;
+      var isLocalOffline = Boolean(opts.localOffline && opts.localSessionId && sid === opts.localSessionId);
+      var online = isLocalOffline ? false : isPlayerOnline(raw, serverNowMs, staleThresholdMs);
       players[sid] = Object.assign({}, raw, {
         isConnected: online,
         isOnline: online,
         rawIsConnected: rawConn,
-        isStale: rawConn && !online,
+        isStale: !isLocalOffline && rawConn && !online,
+        isLocalOffline: isLocalOffline,
         presenceStatus: online ? 'online' : 'offline'
       });
       if (online) onlineCount++;
@@ -464,6 +468,7 @@
     PRESENCE_DEFAULTS: PRESENCE_DEFAULTS,
     isPlayerOnline: isPlayerOnline,
     evaluateRoomPresence: evaluateRoomPresence,
+    evaluatePlayersPresence: evaluateRoomPresence,
     esc: esc,
     stripUndefined: stripUndefined,
     sanitizeRtdbTree: sanitizeRtdbTree,

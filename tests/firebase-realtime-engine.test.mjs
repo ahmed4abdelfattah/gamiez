@@ -326,14 +326,14 @@ test('FirebaseRealtimeEngine exposes 4-state health copy and idempotent offline 
   eng.destroy();
 });
 
-test('FirebaseRealtimeEngine runs periodic heartbeat, stale liveness loop without redundant emits, and cleans up all timers', async () => {
+test('FirebaseRealtimeEngine runs sendHeartbeatNow, presenceCheckIntervalMs liveness, onPresenceUpdate/onRoomUpdate, local-offline flip, and cleans up all timers', async () => {
   const mem = createMemoryRtdbAdapter();
   const hostEng = new FirebaseRealtimeEngine({
     gameType: 'phase10',
     storage: createInMemoryStorage(),
     heartbeatIntervalMs: 40,
     staleThresholdMs: 120,
-    livenessCheckIntervalMs: 30,
+    presenceCheckIntervalMs: 30,
     testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
   });
   const guestEng = new FirebaseRealtimeEngine({
@@ -341,7 +341,7 @@ test('FirebaseRealtimeEngine runs periodic heartbeat, stale liveness loop withou
     storage: createInMemoryStorage(),
     heartbeatIntervalMs: 40,
     staleThresholdMs: 120,
-    livenessCheckIntervalMs: 30,
+    presenceCheckIntervalMs: 30,
     testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
   });
 
@@ -350,11 +350,16 @@ test('FirebaseRealtimeEngine runs periodic heartbeat, stale liveness loop withou
   await guestEng.init('phase10');
   await guestEng.joinRoom({ gameType: 'phase10', roomCode: '8888', playerName: 'Guest' });
 
-  // 1. Periodic heartbeat advances host lastSeen while online & connected
+  // 1. Periodic heartbeat advances host lastSeen & in-flight guard skips overlapping writes
   const seen1 = mem.getDb().rooms['8888'].players[hostEng.sessionId].lastSeen;
   await new Promise((r) => setTimeout(r, 75));
   const seen2 = mem.getDb().rooms['8888'].players[hostEng.sessionId].lastSeen;
   assert.ok(seen2 > seen1, `Expected heartbeat to advance lastSeen (${seen1} -> ${seen2})`);
+
+  hostEng._heartbeatInFlight = true;
+  assert.equal(await hostEng.sendHeartbeatNow(), false, 'Expected concurrent sendHeartbeatNow to skip while in-flight');
+  hostEng._heartbeatInFlight = false;
+  assert.equal(await hostEng.sendHeartbeatNow(), true);
 
   // 2. Heartbeat pauses when browser is offline
   hostEng._navigatorOnline = false;
@@ -371,8 +376,10 @@ test('FirebaseRealtimeEngine runs periodic heartbeat, stale liveness loop withou
   await new Promise((r) => setTimeout(r, 15));
   assert.equal(mem.getDb().rooms['8888'].players[hostEng.sessionId].isConnected, true);
 
-  // 3. Stale liveness loop detects silent guest drop once (no duplicate unchanged emits), then auto-recovers
+  // 3. Stale liveness loop detects silent guest drop once across onPresenceUpdate & onRoomUpdate, then auto-recovers
   const presenceEvents = [];
+  const presenceUpdates = [];
+  const roomUpdates = [];
   const playersEmitStates = [];
   let lastPlayersMap = null;
   let sub = hostEng.subscribeRoom('8888', hostEng.sessionId, {
@@ -384,41 +391,70 @@ test('FirebaseRealtimeEngine runs periodic heartbeat, stale liveness loop withou
     onPresenceChange(players, evalRes) {
       const g = players && players[guestEng.sessionId];
       if (g) presenceEvents.push({ isOnline: g.isOnline, isStale: g.isStale, offlineCount: evalRes && evalRes.offlineCount });
+    },
+    onPresenceUpdate(evaluatedPlayers, evalMeta) {
+      const g = evaluatedPlayers && evaluatedPlayers[guestEng.sessionId];
+      if (g) presenceUpdates.push({ isOnline: g.isOnline, reason: evalMeta && evalMeta.reason, offlineCount: evalMeta && evalMeta.offlineCount });
+    },
+    onRoomUpdate(roomData, meta) {
+      if (meta && meta.changedKey === 'players') {
+        const g = roomData && roomData.players && roomData.players[guestEng.sessionId];
+        if (g) roomUpdates.push({ isOnline: g.isOnline, reason: meta.reason, metaCode: roomData.meta && roomData.meta.roomCode });
+      }
     }
   });
 
-  // Stop guest's own heartbeat silently without firing onDisconnect, and pause host's local
-  // heartbeat writes so no RTDB snapshot events occur during the pure liveness-loop assertion window
+  // Pause both heartbeats without marking host locally offline so only guest ages past 120ms staleThresholdMs
   guestEng._clearPresenceHandles(false);
-  hostEng._navigatorOnline = false;
+  hostEng._clearPresenceHandles(false);
   assert.equal(mem.getDb().rooms['8888'].players[guestEng.sessionId].isConnected, true);
 
   const countBeforeStale = presenceEvents.length;
+  const updatesBeforeStale = presenceUpdates.length;
+  const roomBeforeStale = roomUpdates.length;
   const playersBeforeStale = playersEmitStates.length;
   await new Promise((r) => setTimeout(r, 190));
+
   assert.equal(lastPlayersMap[guestEng.sessionId].isOnline, false, 'Evaluated guest isOnline must flip to false');
   assert.equal(lastPlayersMap[guestEng.sessionId].isStale, true, 'Silent stale guest must set isStale=true');
-  assert.equal(hostEng.isPlayerOnline(lastPlayersMap[guestEng.sessionId]), false, 'Silent stale guest must flip to Offline');
-  const countAfterStale = presenceEvents.length;
-  const playersAfterStale = playersEmitStates.length;
-  assert.equal(countAfterStale - countBeforeStale, 1, 'Expected exactly 1 onPresenceChange emit when flipping Offline');
-  assert.equal(playersAfterStale - playersBeforeStale, 1, 'Expected exactly 1 onPlayers emit when flipping Offline');
+  assert.equal(hostEng.isPlayerOnline(lastPlayersMap[guestEng.sessionId], guestEng.sessionId), false);
+  assert.equal(presenceEvents.length - countBeforeStale, 1, 'Expected exactly 1 onPresenceChange emit on stale flip');
+  assert.equal(presenceUpdates.length - updatesBeforeStale, 1, 'Expected exactly 1 onPresenceUpdate emit on stale flip');
+  assert.equal(roomUpdates.length - roomBeforeStale, 1, 'Expected exactly 1 onRoomUpdate emit on stale flip');
+  assert.equal(roomUpdates[roomUpdates.length - 1].reason, 'liveness');
+  assert.equal(playersEmitStates.length - playersBeforeStale, 1, 'Expected exactly 1 onPlayers emit on stale flip');
 
   // Additional liveness ticks must not spam duplicate unchanged emissions
+  const settledEvents = presenceEvents.length;
+  const settledUpdates = presenceUpdates.length;
   await new Promise((r) => setTimeout(r, 95));
-  assert.equal(presenceEvents.length, countAfterStale, 'Unchanged Offline state should not emit redundantly');
-  assert.equal(playersEmitStates.length, playersAfterStale, 'Unchanged Offline state should not re-trigger onPlayers');
+  assert.equal(presenceEvents.length, settledEvents, 'Unchanged Offline state should not emit redundantly');
+  assert.equal(presenceUpdates.length, settledUpdates, 'Unchanged Offline state should not re-trigger onPresenceUpdate');
 
-  // Guest recovers with a fresh heartbeat -> automatically flips back to Online
-  hostEng._navigatorOnline = true;
-  await guestEng.sendHeartbeat();
+  // Guest recovers with a fresh sendHeartbeatNow -> automatically flips back to Online
+  hostEng.configurePresence('8888', hostEng.sessionId);
+  await guestEng.sendHeartbeatNow();
   await new Promise((r) => setTimeout(r, 45));
-  assert.equal(lastPlayersMap[guestEng.sessionId].isOnline, true, 'Guest must auto-flip back to Online after heartbeat');
+  assert.equal(lastPlayersMap[guestEng.sessionId].isOnline, true, 'Guest must auto-flip back to Online after sendHeartbeatNow');
   assert.equal(lastPlayersMap[guestEng.sessionId].isStale, false);
 
-  // 4. Switching rooms / leaveRoom / destroy leave zero active timers
+  // Immediate local-offline self-flip propagates with zero delay before stale timeout expires
+  hostEng._navigatorOnline = false;
+  hostEng._evaluateConnectionHealth();
+  assert.equal(lastPlayersMap[hostEng.sessionId].isOnline, false, 'Local player must flip to Offline immediately');
+  assert.equal(lastPlayersMap[hostEng.sessionId].isLocalOffline, true);
+  assert.equal(hostEng.isPlayerOnline(lastPlayersMap[hostEng.sessionId], hostEng.sessionId), false);
+
+  hostEng._navigatorOnline = true;
+  hostEng._evaluateConnectionHealth();
+  assert.equal(lastPlayersMap[hostEng.sessionId].isOnline, true, 'Local player must restore Online immediately');
+  assert.equal(lastPlayersMap[hostEng.sessionId].isLocalOffline, false);
+
+  // 4. Switching rooms / leaveRoom / destroy leave zero active timers & zero evaluators
   assert.ok(hostEng.getActiveTimerCount() > 0);
+  assert.equal(hostEng._roomPresenceEvaluators.size, 1);
   sub.unsubscribe();
+  assert.equal(hostEng._roomPresenceEvaluators.size, 0);
   await hostEng.createRoom({ gameType: 'phase10', hostName: 'Host', roomCode: '8889' });
   const sub2 = hostEng.subscribeRoom('8889', hostEng.sessionId, {});
   assert.ok(hostEng.getActiveTimerCount() <= 2, `Expected no leaked timers across room switch, got ${hostEng.getActiveTimerCount()}`);
@@ -426,10 +462,13 @@ test('FirebaseRealtimeEngine runs periodic heartbeat, stale liveness loop withou
   sub2.unsubscribe();
   await hostEng.leaveRoom('8889', hostEng.sessionId, { gameType: 'phase10' });
   assert.equal(hostEng.getActiveTimerCount(), 0, 'Expected zero timers after leaveRoom');
+  assert.equal(hostEng._roomPresenceEvaluators.size, 0, 'Expected zero evaluators after leaveRoom');
 
   hostEng.destroy();
   guestEng.destroy();
   assert.equal(hostEng.getActiveTimerCount(), 0);
   assert.equal(guestEng.getActiveTimerCount(), 0);
+  assert.equal(hostEng._roomPresenceEvaluators.size, 0);
+  assert.equal(guestEng._roomPresenceEvaluators.size, 0);
 });
 

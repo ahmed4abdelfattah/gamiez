@@ -476,13 +476,19 @@
       return getEngine().getConnectionHealth();
     },
     sendHeartbeat: function () {
-      return getEngine().sendHeartbeat();
+      return getEngine().sendHeartbeatNow();
     },
-    isPlayerOnline: function (player) {
-      return getEngine().isPlayerOnline(player);
+    sendHeartbeatNow: function () {
+      return getEngine().sendHeartbeatNow();
+    },
+    isPlayerOnline: function (player, playerSid) {
+      return getEngine().isPlayerOnline(player, playerSid);
     },
     evaluateRoomPresence: function (playersMap) {
-      return getEngine().evaluateRoomPresence(playersMap);
+      return getEngine().evaluatePlayersPresence(playersMap);
+    },
+    evaluatePlayersPresence: function (playersMap) {
+      return getEngine().evaluatePlayersPresence(playersMap);
     },
     onConnectionChange: function (fn) {
       if (typeof fn === 'function') _connectionListeners.push(fn);

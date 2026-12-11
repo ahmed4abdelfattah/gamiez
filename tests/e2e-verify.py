@@ -768,23 +768,26 @@ def scenario_presence_offline_badge_and_heartbeat(browser):
         wait_until(lambda: p1.locator('.gz-presence-dot.is-on').count() >= 2, msg='Lobby online green dots missing')
         assert p1.locator('.gz-offline-badge').count() == 0, 'Unexpected Offline badge when both players are online in lobby'
 
-        # Disconnect Guest -> Host sees 'Offline' pill + dimmed card in lobby
+        # Disconnect Guest -> Host AND Guest itself immediately see 'Offline' pill + dimmed card in lobby
         p2.evaluate('window.__MOCK_RTDB__.setOffline(true)')
         wait_until(
             lambda: p1.locator('.gz-offline-badge').count() >= 1
             and p1.locator('.gz-player-offline').count() >= 1
-            and 'Offline' in p1.locator('.gz-offline-badge').first.inner_text(),
+            and 'Offline' in p1.locator('.gz-offline-badge').first.inner_text()
+            and p2.locator('.gz-offline-badge').count() >= 1,
             timeout_s=8.0,
-            msg='Host did not see Offline badge in lobby'
+            msg='Host or local Guest did not see Offline badge in lobby'
         )
         assert p1.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'Horizontal overflow with lobby Offline badge'
         assert_offline_badge_unclipped(p1, '.gz-offline-badge')
         p1.screenshot(path=str(SCREENSHOT_DIR / 'presence_lobby_offline.png'), full_page=False)
 
-        # Reconnect Guest -> badge clears automatically without reload
+        # Reconnect Guest -> badge clears automatically without reload on both Host and Guest
         p2.evaluate('window.__MOCK_RTDB__.setOffline(false)')
         wait_until(
-            lambda: p1.locator('.gz-offline-badge').count() == 0 and p1.locator('.gz-presence-dot.is-on').count() >= 2,
+            lambda: p1.locator('.gz-offline-badge').count() == 0
+            and p2.locator('.gz-offline-badge').count() == 0
+            and p1.locator('.gz-presence-dot.is-on').count() >= 2,
             timeout_s=8.0,
             msg='Lobby Offline badge did not clear after guest reconnect'
         )
@@ -795,14 +798,15 @@ def scenario_presence_offline_badge_and_heartbeat(browser):
         for p, who in [(p1, 'host'), (p2, 'guest')]:
             wait_until(lambda p=p: p.locator('.plrow').is_visible() and p.locator('.hand .pc').count() == 10, msg=f'phase10 {who} failed to enter play')
 
-        # Disconnect Guest mid-game -> Host sees Offline badge inside .plrow, guest hand remains intact
+        # Disconnect Guest mid-game -> Host AND local Guest immediately see Offline badge inside .plrow, guest hand remains intact
         p2.evaluate('window.__MOCK_RTDB__.setOffline(true)')
         wait_until(
             lambda: p1.locator('.plrow .gz-offline-badge').count() >= 1
             and p1.locator('.plrow .gz-player-offline').count() >= 1
-            and 'Offline' in p1.locator('.plrow .gz-offline-badge').first.inner_text(),
+            and 'Offline' in p1.locator('.plrow .gz-offline-badge').first.inner_text()
+            and p2.locator('.plrow .gz-offline-badge').count() >= 1,
             timeout_s=8.0,
-            msg='Host did not see Offline badge inside .plrow mid-game'
+            msg='Host or local Guest did not see Offline badge inside .plrow mid-game'
         )
         assert p1.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'Horizontal overflow with active game Offline badge'
         assert p2.locator('.hand .pc').count() == 10, 'Disconnected guest cards were lost'
@@ -811,12 +815,16 @@ def scenario_presence_offline_badge_and_heartbeat(browser):
         assert_offline_badge_unclipped(p1, '.plrow .gz-offline-badge')
         p1.screenshot(path=str(SCREENSHOT_DIR / 'presence_play_offline.png'), full_page=False)
 
-        # Reconnect Guest -> badge disappears automatically
+        # Reconnect Guest -> badge disappears automatically on both Host and Guest
         p2.evaluate('window.__MOCK_RTDB__.setOffline(false)')
-        wait_until(lambda: p1.locator('.gz-offline-badge').count() == 0, timeout_s=8.0, msg='Play Offline badge did not clear on reconnect')
+        wait_until(
+            lambda: p1.locator('.gz-offline-badge').count() == 0 and p2.locator('.gz-offline-badge').count() == 0,
+            timeout_s=8.0,
+            msg='Play Offline badge did not clear on reconnect'
+        )
 
         # Silent stale drop: stop Guest heartbeat cleanly, leave isConnected:true, set lastSeen 12.5s old (still Online),
-        # then let Host's 3s liveness evaluator automatically flip Guest to Offline once age crosses 15000ms
+        # then let Host's 300ms presence evaluator automatically flip Guest to Offline once age crosses 15000ms
         sid2 = p2.evaluate('window.__MOCK_RTDB__.getClientId()')
         p2.evaluate('window.GamiezFirebase.getEngine()._clearPresenceHandles(false)')
         stale_ts = int(time.time() * 1000) - 12500
@@ -831,12 +839,12 @@ def scenario_presence_offline_badge_and_heartbeat(browser):
             lambda: p1.locator('.plrow .gz-offline-badge').count() >= 1
             and 'Offline' in p1.locator('.plrow .gz-offline-badge').first.inner_text(),
             timeout_s=9.0,
-            msg='Host 3s liveness evaluator did not flip aging stale guest to Offline past 15000ms'
+            msg='Host presenceCheckIntervalMs evaluator did not flip aging stale guest to Offline past 15000ms'
         )
 
-        # Trigger Guest heartbeat -> Host flips back to Online automatically within 5s
-        p2.evaluate('window.GamiezFirebase.sendHeartbeat()')
-        wait_until(lambda: p1.locator('.gz-offline-badge').count() == 0, timeout_s=5.0, msg='Host did not flip Guest back to Online after heartbeat')
+        # Trigger Guest sendHeartbeatNow -> Host flips back to Online automatically within 5s
+        p2.evaluate('window.GamiezFirebase.sendHeartbeatNow()')
+        wait_until(lambda: p1.locator('.gz-offline-badge').count() == 0, timeout_s=5.0, msg='Host did not flip Guest back to Online after sendHeartbeatNow')
 
         # Leave room on both and verify zero active timers
         for p in (p2, p1):

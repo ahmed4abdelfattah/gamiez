@@ -79,20 +79,29 @@
     return res.json();
   }
 
-  async function apiPost(opPayload) {
-    if (latencyMs > 0) await sleep(latencyMs);
+  var opChain = Promise.resolve();
+
+  function apiPost(opPayload) {
     if (!isOnline && opPayload.op !== 'disconnect') {
-      throw new Error('DISCONNECTED');
+      return Promise.reject(new Error('DISCONNECTED'));
     }
-    var res = await fetch(BASE + '/op', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({ clientId: clientId || 'anon' }, opPayload))
+    var run = opChain.catch(function () {}).then(async function () {
+      if (latencyMs > 0) await sleep(latencyMs);
+      if (!isOnline && opPayload.op !== 'disconnect') {
+        throw new Error('DISCONNECTED');
+      }
+      var res = await fetch(BASE + '/op', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ clientId: clientId || 'anon' }, opPayload))
+      });
+      if (!res.ok) throw new Error('MOCK_RTDB_POST_FAILED');
+      var json = await res.json();
+      writeLog.push({ op: opPayload.op, path: opPayload.path, ts: Date.now() });
+      return json;
     });
-    if (!res.ok) throw new Error('MOCK_RTDB_POST_FAILED');
-    var json = await res.json();
-    writeLog.push({ op: opPayload.op, path: opPayload.path, ts: Date.now() });
-    return json;
+    opChain = run.catch(function () {});
+    return run;
   }
 
   async function syncListener(entry) {
@@ -313,6 +322,8 @@
       if (isOnline === next) return;
       isOnline = next;
       if (!isOnline) {
+        notifyInfoConn();
+        await opChain.catch(function () {});
         if (sse) {
           try { sse.close(); } catch (e) {}
           sse = null;
@@ -324,7 +335,6 @@
             body: JSON.stringify({ clientId: clientId || 'anon', op: 'disconnect' })
           });
         } catch (e) {}
-        notifyInfoConn();
       } else {
         openSse();
         notifyInfoConn();

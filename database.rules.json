@@ -33,6 +33,14 @@
             },
             "turnOrder": {
               ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "isConnected": {
+              ".write": "auth != null && data.parent().exists() && (auth.uid === $playerSessionId || root.child('rooms').child($roomCode).child('meta').child('hostSessionId').val() === auth.uid)",
+              ".validate": "newData.isBoolean()"
+            },
+            "lastSeen": {
+              ".write": "auth != null && data.parent().exists() && (auth.uid === $playerSessionId || root.child('rooms').child($roomCode).child('meta').child('hostSessionId').val() === auth.uid)",
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 60000"
             }
           }
         },
