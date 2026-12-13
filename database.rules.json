@@ -3,8 +3,8 @@
     ".read": false,
     ".write": false,
     "rooms": {
-      ".read": false,
-      ".write": false,
+      ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
+      ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
       "$roomCode": {
         "meta": {
           ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com')",
@@ -75,8 +75,8 @@
       }
     },
     "users": {
-      ".read": false,
-      ".write": false,
+      ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
+      ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
       "$uid": {
         ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com')",
         ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com') && auth.uid === $uid",
@@ -102,8 +102,8 @@
       }
     },
     "leaderboard": {
-      ".read": false,
-      ".write": false,
+      ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
+      ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
       "$scope": {
         ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com')",
         ".indexOn": [
@@ -112,6 +112,28 @@
         "$uid": {
           ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com') && auth.uid === $uid && ($scope === 'overall' || $scope === 'village' || $scope === 'huroof' || $scope === 'muamara' || $scope === 'shefra' || $scope === 'atrash' || $scope === 'dmaghna-wahda' || $scope === 'kelma' || $scope === 'khalia' || $scope === 'aila' || $scope === 'eqlib7' || $scope === 'liarsbar' || $scope === 'domino' || $scope === 'phase10')",
           ".validate": "newData.hasChildren(['name', 'wins', 'played']) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 60 && (!newData.child('photo').exists() || (newData.child('photo').isString() && newData.child('photo').val().length <= 500)) && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').isNumber() && newData.child('played').val() >= 0 && newData.child('wins').val() <= newData.child('played').val()"
+        }
+      }
+    },
+    "adminLog": {
+      ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
+      ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
+      "$entry": {
+        ".validate": "newData.hasChildren(['action', 'target', 'at']) && newData.child('action').isString() && newData.child('action').val().length >= 1 && newData.child('action').val().length <= 60 && newData.child('target').isString() && newData.child('target').val().length <= 200 && (!newData.child('details').exists() || (newData.child('details').isString() && newData.child('details').val().length <= 1000)) && newData.child('at').isNumber() && newData.child('at').val() >= 0",
+        "action": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+        },
+        "target": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "details": {
+          ".validate": "newData.isString() && newData.val().length <= 1000"
+        },
+        "at": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }
