@@ -165,6 +165,7 @@
       }
     }
     actionsHtml +=
+      '<span id="gz-auth-slot" data-gz-auth-control class="gz-auth-control"></span>' +
       '<button type="button" id="gz-leave-btn" class="gz-top-btn gz-leave-btn" hidden>خروج</button>';
 
     header.innerHTML =
@@ -253,6 +254,9 @@
     }
 
     _uiState.mounted = true;
+    if (global.GamiezAuth && typeof global.GamiezAuth.mountControl === 'function') {
+      global.GamiezAuth.mountControl(document.getElementById('gz-auth-slot'));
+    }
     updateConnectionUI(getEngine().getConnectionHealth());
     return header;
   }
@@ -441,6 +445,9 @@
     getEngine: getEngine,
     getSid: function () {
       return getEngine().getSessionId();
+    },
+    refreshAuthIdentity: function () {
+      return getEngine().syncAuthIdentity();
     },
     serverNow: function () {
       return getEngine().getEstimatedServerNowMs();

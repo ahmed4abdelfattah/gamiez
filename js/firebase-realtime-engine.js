@@ -214,6 +214,18 @@
       return sid;
     }
 
+    // Re-bind identity after a sign-in that happened after init()
+    // (e.g. player signed in from the in-game gate modal).
+    syncAuthIdentity() {
+      var g = typeof globalThis !== 'undefined' ? globalThis : {};
+      var uid = g.GamiezAuth && typeof g.GamiezAuth.uid === 'function'
+        ? g.GamiezAuth.uid() : null;
+      if (uid && uid !== this._mySid) {
+        this.persistSessionId(this._gameType, uid);
+      }
+      return this._mySid;
+    }
+
     saveSession(data, gameType) {
       var gt = (data && data.gameType) || gameType || this._gameType;
       var key = this._storagePrefix + '_sess_' + gt;
@@ -404,19 +416,29 @@
           self._db = g.firebase.database();
           self._ServerValue = g.firebase.database.ServerValue;
 
-          if (self.config.apiKey && self.config.projectId && typeof g.firebase.auth === 'function') {
+          // Mandatory Google sign-in (via js/gamiez-auth.js):
+          // no anonymous guests. If a user is already signed in, bind the
+          // player identity to auth.uid so room rules (auth.uid === sid) hold.
+          // Signed-out clients keep a local sid for single-device modes only;
+          // the room bridge gates create/join behind GamiezAuth.requireSignIn().
+          if (self.config.apiKey && self.config.apiKey.indexOf('REPLACE_WITH_') !== 0 &&
+              self.config.projectId && typeof g.firebase.auth === 'function') {
             try {
               var auth = g.firebase.auth();
-              var user = auth.currentUser;
-              if (!user) {
-                var cred = await auth.signInAnonymously();
-                user = cred && cred.user;
-              }
+              var user = await new Promise(function (resolve) {
+                var done = false;
+                var finish = function (u) { if (!done) { done = true; resolve(u || null); } };
+                var unsub = auth.onAuthStateChanged(function (u) {
+                  if (typeof unsub === 'function') unsub();
+                  finish(u);
+                }, function () { finish(null); });
+                setTimeout(function () { finish(auth.currentUser); }, 5000);
+              });
               if (user && user.uid) {
                 self.persistSessionId(self._gameType, user.uid);
               }
             } catch (authErr) {
-              console.warn('[FirebaseRealtimeEngine] Anonymous auth unavailable, using persistent sessionId:', authErr);
+              console.warn('[FirebaseRealtimeEngine] Auth state unavailable:', authErr);
             }
           }
         }

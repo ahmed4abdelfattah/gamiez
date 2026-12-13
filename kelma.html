@@ -6,6 +6,7 @@
   <title>حرف بحرف</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&family=Lalezar&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/platform-base.css">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/kelma.css">
 </head>
 <body>
@@ -22,6 +23,7 @@
   <script src="js/firebase-helpers.js"></script>
   <script src="js/firebase-realtime-engine.js"></script>
   <script src="js/firebase-core.js"></script>
+  <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
 
   <script>
@@ -239,6 +241,11 @@
           timer: S.timer || ctx.buildTimer({ phaseId: 'lobby', durationMs: 0, status: 'idle' }),
           playersPatch,
           publicState: {
+            matchResult: S.phase === 'end' ? {
+              matchKey: 'kelma:' + S.gid,
+              participants: S.in.slice(),
+              winners: S.winner ? [S.winner] : []
+            } : null,
             gid: S.gid, host: ctx.hostSid, phase: S.phase, time: S.time, egy: S.egy, players,
             word: playing ? S.word : null, turn: playing ? S.in[S.turn] : null, n: S.n,
             msg: playing ? S.msg : '', deck: playing ? S.deck.length : 0,

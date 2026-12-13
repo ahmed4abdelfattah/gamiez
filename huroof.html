@@ -6,6 +6,7 @@
   <title>حروف وثواني</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/platform-base.css">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/huroof.css">
 </head>
 <body>
@@ -165,6 +166,7 @@
   <script src="js/firebase-helpers.js"></script>
   <script src="js/firebase-realtime-engine.js"></script>
   <script src="js/firebase-core.js"></script>
+  <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
 
   <script>
@@ -619,6 +621,7 @@
             return true;
           }
           if (a.type === 'start' && OR.order.length >= 2) {
+            OR.matchId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
             OR.g = { round: 0, pts: OR.order.map(() => 0), usedCats: [], alive: [], turn: 0, used: {}, last: null, over: false, finished: false, endWhy: '', cat: '', players: OR.order.map(u => ({ id: u, n: OR.m[u].n, f: OR.m[u].f })), deadline: 0, timer: null };
             olNewRound(OR, ctx);
             return true;
@@ -643,7 +646,7 @@
           else olResetTimer(OR, ctx);
           return true;
         }
-        if (a.type === 'undo' && host && OR.hist.length) {
+        if (a.type === 'undo' && host && OR.hist.length && !g.finished) {
           const prev = JSON.parse(OR.hist.pop());
           Object.assign(g, prev);
           olResetTimer(OR, ctx);
@@ -651,6 +654,7 @@
         }
         if (a.type === 'next' && host && g.over) {
           if (g.finished) {
+            OR.matchId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
             OR.g = { round: 0, pts: OR.order.map(() => 0), usedCats: [], alive: [], turn: 0, used: {}, last: null, over: false, finished: false, endWhy: '', cat: '', players: OR.order.map(u => ({ id: u, n: OR.m[u].n, f: OR.m[u].f })), deadline: 0, timer: null };
           }
           olNewRound(OR, ctx);
@@ -683,13 +687,20 @@
         const publicG = g ? {
           round: g.round, cat: g.cat, alive: g.alive, turn: g.turn, used: g.used, last: g.last,
           pts: g.pts, over: g.over, finished: g.finished, endWhy: g.endWhy, players: g.players,
-          canUndo: OR.hist.length > 0
+          canUndo: OR.hist.length > 0 && !g.finished
         } : null;
         return {
           metaPatch: { phase: g ? (g.over ? 'roundEnd' : 'play') : 'lobby', round: g ? g.round : 0, settings: OR.set },
           timer: (g && g.timer) || ctx.buildTimer({ phaseId: 'lobby', durationMs: 0, status: 'idle' }),
           playersPatch,
-          publicState: { set: OR.set, members, g: publicG },
+          publicState: {
+            set: OR.set, members, g: publicG,
+            matchResult: (g && g.over && g.finished && OR.matchId) ? {
+              matchKey: 'huroof:' + OR.matchId,
+              participants: g.players.map(pl => pl.id),
+              winners: g.players.filter((pl, i) => g.pts[i] === Math.max.apply(null, g.pts)).map(pl => pl.id)
+            } : null
+          },
           privateStates: {}
         };
       },

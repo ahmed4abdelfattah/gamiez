@@ -20,6 +20,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/gamiez-auth.css">
 
     <!-- Tone.js for Procedural Gaming Music & Sound Effects -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
@@ -1894,6 +1895,11 @@
                 </div>
 
                 <div class="nav-actions">
+                    <a href="leaderboard.html" class="nav-random-btn" style="text-decoration:none">
+                        <span aria-hidden="true">🏆</span>
+                        <span>لوحة الشرف</span>
+                    </a>
+                    <span data-gz-auth-control class="gz-auth-control"></span>
                     <button id="navRandomBtn" type="button" class="nav-random-btn">
                         <span aria-hidden="true">🎲</span>
                         <span>لعبة عشوائية</span>
@@ -1966,7 +1972,7 @@
                     لمة صحابك تبدأ <span class="hero-accent">بضغطة واحدة</span>
                 </h1>
                 <p class="hero-subtitle">
-                    13 لعبة جماعية أونلاين أو على جهاز واحد — بدون تحميل ولا تسجيل، افتح الغرفة وشارك الكود فوراً.
+                    13 لعبة جماعية أونلاين أو على جهاز واحد — سجّل دخولك بجوجل، افتح الغرفة وشارك الكود، ونتائجك تتحفظ في لوحة الشرف 🏆
                 </p>
 
                 <div class="hero-actions">
@@ -1978,6 +1984,10 @@
                         <span aria-hidden="true">🎲</span>
                         <span>اختارلي لعبة عشوائية</span>
                     </button>
+                    <a href="leaderboard.html" class="hero-cta-secondary" style="text-decoration:none">
+                        <span aria-hidden="true">🏆</span>
+                        <span>لوحة الشرف</span>
+                    </a>
                     <a id="lastPlayedCard" href="#" hidden class="last-played-pill">
                         <span id="lastPlayedIcon" aria-hidden="true">🎮</span>
                         <span>كمل: <strong id="lastPlayedTitle">—</strong></span>
@@ -3436,5 +3446,11 @@
             GamingAudio.init();
         })();
     </script>
+    <!-- Google sign-in (mandatory for online play) + stats -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="js/firebase-config.js"></script>
+    <script src="js/gamiez-auth.js"></script>
 </body>
 </html>

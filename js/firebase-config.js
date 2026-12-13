@@ -1,27 +1,26 @@
 /**
- * Central Firebase Realtime Database configuration for the Gamiez platform.
+ * Central Firebase configuration for the Gamiez platform (ألعابنا).
  *
- * Out-of-the-box static mode:
- *   `databaseURL` points directly to the existing project RTDB so the platform
- *   runs immediately on static hosting (Vercel, GitHub Pages, local HTTP).
+ * Web-app values from Firebase Console (project "village gamez").
+ * These are public identifiers, not secrets — they belong in this file.
+ * Google sign-in is enabled and ahmed4abdelfattah.github.io is an
+ * authorized domain (verified 2026-12-13).
  *
- * Hardened production mode (Recommended):
- *   Fill in `apiKey`, `authDomain`, `projectId`, and `appId` from Firebase Console
- *   -> Project Settings -> Your apps (Web app), enable Anonymous Authentication,
- *   and deploy `database.rules.json` via Firebase CLI.
- *   When `apiKey` and `projectId` are present, `GamiezFirebase` automatically signs
- *   every client in via `firebase.auth().signInAnonymously()` and binds
- *   `playerSessionId` to `auth.uid`, activating full server-side RTDB rules enforcement.
+ * Sign-in is MANDATORY for online play (Google sign-in only —
+ * no anonymous guests in the client; rules additionally require
+ * sign_in_provider === 'google.com').
  */
 (function (global) {
   'use strict';
 
   var BASE_CONFIG = {
+    apiKey: 'AIzaSyCmCHdx600kKlvWGoiO_ViH1WmOpnpGeVQ',
+    authDomain: 'village-gamez.firebaseapp.com',
     databaseURL: 'https://village-gamez-default-rtdb.firebaseio.com',
-    apiKey: '',
-    authDomain: '',
-    projectId: '',
-    appId: ''
+    projectId: 'village-gamez',
+    storageBucket: 'village-gamez.firebasestorage.app',
+    messagingSenderId: '586376350167',
+    appId: '1:586376350167:web:929edb64277effb82ea392'
   };
 
   var override = global.__GAMIEZ_FIREBASE_OVERRIDE__ || {};

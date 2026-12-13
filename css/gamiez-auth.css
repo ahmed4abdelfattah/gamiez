@@ -1,0 +1,198 @@
+/**
+ * GamiezAuth styles — sign-in control + gate modal.
+ * Loaded by the hub, leaderboard, and every game. Uses --gz-* theme
+ * variables when platform-base.css is present, with hub-matching fallbacks.
+ */
+.gz-auth-control, .gz-auth-gate {
+  --_bg: var(--gz-bg, #070b18);
+  --_surface: var(--gz-surface, #11182c);
+  --_surface-2: var(--gz-surface-2, #18233f);
+  --_border: var(--gz-border, rgba(255, 255, 255, 0.14));
+  --_text: var(--gz-text, #f8fafc);
+  --_muted: var(--gz-muted, #a6b4d0);
+  --_accent: var(--gz-accent, #f5b731);
+  --_accent-ink: var(--gz-accent-ink, #0f172a);
+  --_font: var(--gz-font-body, 'Cairo', 'Tajawal', Tahoma, system-ui, sans-serif);
+  --_font-display: var(--gz-font-display, 'Cairo', 'Tajawal', Tahoma, system-ui, sans-serif);
+}
+.gz-auth-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--_font);
+}
+.gz-auth-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 180px;
+}
+.gz-auth-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  border: 2px solid var(--_accent);
+}
+.gz-auth-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--_surface-2);
+  color: var(--_accent);
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+.gz-auth-name {
+  color: var(--_text);
+  font-weight: 700;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gz-auth-btn {
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 0.85rem;
+  border-radius: 999px;
+  padding: 7px 16px;
+  cursor: pointer;
+  border: 1px solid var(--_border);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.gz-auth-signin {
+  background: var(--_accent);
+  color: var(--_accent-ink);
+  border-color: transparent;
+}
+.gz-auth-signin:hover { transform: translateY(-1px); }
+.gz-auth-signout {
+  background: transparent;
+  color: var(--_muted);
+  padding: 5px 12px;
+  font-size: 0.78rem;
+}
+.gz-auth-signout:hover { color: var(--_text); }
+
+.gz-auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(3, 6, 16, 0.78);
+  backdrop-filter: blur(6px);
+  font-family: var(--_font);
+}
+.gz-auth-gate[hidden] { display: none !important; }
+.gz-auth-card {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  background: var(--_surface);
+  border: 1px solid var(--_border);
+  border-radius: 22px;
+  padding: 30px 26px 24px;
+  text-align: center;
+  color: var(--_text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: gzAuthPop 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes gzAuthPop {
+  from { transform: scale(0.88) translateY(14px); opacity: 0; }
+}
+.gz-auth-close {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--_border);
+  background: transparent;
+  color: var(--_muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.gz-auth-close:hover { color: var(--_text); }
+.gz-auth-ico { font-size: 2.4rem; line-height: 1; }
+.gz-auth-title {
+  margin: 12px 0 6px;
+  font-family: var(--_font-display);
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+.gz-auth-sub {
+  margin: 0 0 20px;
+  color: var(--_muted);
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+.gz-auth-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.gz-provider-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 18px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+}
+.gz-provider-btn svg { width: 22px; height: 22px; flex: none; }
+.gz-provider-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+.gz-provider-btn:disabled { opacity: 0.55; cursor: wait; }
+.gz-provider-google { background: #fff; color: #1f1f1f; }
+.gz-auth-error {
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+.gz-auth-note {
+  margin: 16px 0 0;
+  color: var(--_muted);
+  font-size: 0.8rem;
+}
+.gz-auth-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--_border);
+  background: var(--_surface-2);
+  color: var(--_text);
+  font-family: inherit;
+  font-size: 1rem;
+  text-align: center;
+}
+.gz-auth-input:focus {
+  outline: 2px solid var(--_accent);
+  outline-offset: 1px;
+}
+.gz-name-save { background: var(--_accent); color: var(--_accent-ink); }
+@media (max-width: 480px) {
+  .gz-auth-name { display: none; }
+  .gz-auth-card { padding: 26px 20px 20px; }
+}

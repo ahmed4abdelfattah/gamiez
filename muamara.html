@@ -6,6 +6,7 @@
   <title>المؤامرة - لعبة الخداع والتحليل السياساتي</title>
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/platform-base.css">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/muamara.css">
 </head>
 <body>
@@ -99,6 +100,7 @@
   <script src="js/firebase-helpers.js"></script>
   <script src="js/firebase-realtime-engine.js"></script>
   <script src="js/firebase-core.js"></script>
+  <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
 
   <script>
@@ -666,7 +668,19 @@
           metaPatch: { phase: g ? g.phase : 'lobby', round: g ? g.round : 0, settings: S.settings },
           timer: ctx.buildTimer({ phaseId: g ? g.phase : 'lobby', durationMs: 0, status: 'idle' }),
           playersPatch,
-          publicState: { members, settings: S.settings, g: publicG },
+          publicState: {
+            members, settings: S.settings, g: publicG,
+            matchResult: (g && g.phase === 'over' && g.info) ? {
+              matchKey: 'muamara:' + Math.floor(g.step / 1000),
+              participants: g.players.map(pl => pl.u),
+              winners: g.players.filter(pl =>
+                (g.info.winner === 'citizens'
+                  ? pl.role === 'citizen'
+                  : (pl.role === 'criminal' || pl.role === 'assistant')) ||
+                (pl.role === 'imposter' && pl.alive)
+              ).map(pl => pl.u)
+            } : null
+          },
           privateStates
         };
       },

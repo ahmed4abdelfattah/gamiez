@@ -7,6 +7,7 @@
   <title>المراحل العشر - Phase 10</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/platform-base.css">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/phase10.css">
 </head>
 <body>
@@ -23,6 +24,7 @@
   <script src="js/firebase-helpers.js"></script>
   <script src="js/firebase-realtime-engine.js"></script>
   <script src="js/firebase-core.js"></script>
+  <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
 
   <script>
@@ -187,6 +189,7 @@
       const players = ids.map((u, i) => ({ u, name: S.m[u].n, hand: [], skipped: false, uk: cfg.teams ? 'T' + (i % 2) : u }));
       const units = {}, uorder = [], mk = (k, name) => { units[k] = { k, name, rem: [...list], cur: list[0], score: 0, done: false }; uorder.push(k); };
       if (cfg.teams) { mk('T0', 'فريق 1'); mk('T1', 'فريق 2'); } else players.forEach(p => mk(p.u, p.name));
+      S.matchPlayers = players.map(pl => pl.u);
       S.g = { gid: rid(), seq: 0, tseq: 0, gc: 0, cfg, teams: cfg.teams, round: 0, phase: 'play', step: 'draw', turn: 0, starter: 0, players, units, uorder, tab: [], stock: [], discard: [], res: null, ev: { n: 0 }, log: [], dl: 0, timer: null };
       newRound(S, 0, ctx);
     }
@@ -453,7 +456,14 @@
           metaPatch: { phase: g ? g.phase : 'lobby', round: g ? g.round : 0, settings: S.set },
           timer: (g && g.timer) || ctx.buildTimer({ phaseId: 'lobby', durationMs: 0, status: 'idle' }),
           playersPatch,
-          publicState: { set: S.set, members, g: publicG },
+          publicState: {
+            set: S.set, members, g: publicG,
+            matchResult: (g && g.phase === 'over' && g.res) ? {
+              matchKey: 'phase10:' + g.gid,
+              participants: (S.matchPlayers || g.players.map(pl => pl.u)).slice(),
+              winners: g.players.filter(pl => g.res.winners.includes(pl.uk)).map(pl => pl.u)
+            } : null
+          },
           privateStates
         };
       },

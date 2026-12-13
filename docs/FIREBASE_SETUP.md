@@ -51,22 +51,67 @@ rooms/
 - **ما تفرضه القواعد مباشرةً:** عزل `privateState` كل لاعب، منع قراءة أسرار الآخرين عبر شبكة المتصفح، منع تلاعب الضيوف بالنقاط أو المؤقت أو المرحلة، منع تزوير `playerSessionId` في الـ `actions`.
 - **حدود التصميم بدون Cloud Functions / Admin SDK:**
   - لأن المنصة ثابتة بالكامل (Static Frontend) بدون خادم Cloud Functions، يتولى جهاز **المضيف الحالي** تشغيل محرك اللعبة (توزيع الأدوار/الكروت وكتابة `privateState` و`hostState`). هذا يعني أن عميل المضيف يطّلع تقنياً على حالة الغرفة، بينما الضيوف معزولون تماماً عن أسرار بعضهم البعض وعن `hostState`.
-  - لفرض قواعد `auth != null` الحقيقية على الخادم، **يجب تفعيل Firebase Anonymous Authentication** وإضافة مفاتيح تطبيق الويب في `js/firebase-config.js`.
+  - لفرض قواعد `auth != null` الحقيقية على الخادم، **يجب تفعيل تسجيل الدخول بجوجل (Google Authentication)** وإضافة مفاتيح تطبيق الويب في `js/firebase-config.js`. تسجيل الدخول إجباري للعب الأونلاين — لا يوجد لعب ضيوف مجهول.
 
 ---
 
-## 3. خطوات التفعيل والنشر في Firebase Console & CLI
+## 3. تسجيل الدخول بجوجل ولوحة الشرف
 
-1. **إنشاء / فتح المشروع في Firebase Console**:
+تسجيل الدخول **إجباري للعب الأونلاين** (قرار صاحب المنصة): من يحاول إنشاء غرفة أو دخولها
+دون تسجيل تظهر له نافذة «الدخول بجوجل». أوضاع اللعب على جهاز واحد تعمل دون تسجيل ولا تُسجّل نتائج.
+الهوية في كل مكان هي `auth.uid` الخاص بحساب جوجل (`playerSessionId` في الغرف = `uid`).
+
+هيكل بيانات اللاعبين والإحصائيات:
+
+```
+users/{uid}/
+  profile/                 # name, photo, provider, updatedAt (من حساب جوجل)
+  stats/{gameId}/          # played, wins لكل لعبة
+  totals/                  # played, wins على مستوى كل الألعاب
+  recorded/{marker}/       # علامات منع العد المزدوج (تُقلَّم لآخر 200)
+leaderboard/
+  overall/{uid}/           # name, photo, wins, played — عقدة تجميعية للوحة الشرف
+  {gameId}/{uid}/          # نفس الشكل لكل لعبة
+```
+
+- كل لاعب يكتب في عقدته هو فقط (`auth.uid === $uid` في القواعد)؛ القراءة للمسجلين.
+- تسجيل النتيجة يتم مرة واحدة بالضبط عبر `transaction` على `users/{uid}` مع علامة
+  `recorded/{roomCode}_{matchKey}` — التحديث أو الريماتش أو تبديل المضيف أو فتح تبويبين لا يضاعف العد.
+- لوحة الشرف (`leaderboard.html`) تعرض أفضل 10 في كل لعبة وأفضل 10 إجمالاً عبر الوقت،
+  الترتيب بعدد مرات الفوز، وعند التساوي بنسبة الفوز ثم الأقل لعباً. الاستعلام مفهرس
+  (`orderByChild('wins')` + `.indexOn`) ولا يُحمّل شجرة `users` كاملة.
+- **حد معروف:** الإحصائيات تُكتب من متصفح اللاعب، فالقواعد تمنع العبث بحسابات الآخرين
+  لكن لاعباً تقنياً يستطيع تضخيم أرقامه هو. المنع الكامل يحتاج Cloud Functions (خطة مدفوعة).
+
+---
+
+## 4. خطوات التفعيل والنشر في Firebase Console & CLI (على صاحب المشروع)
+
+> ✅ **الحالة (2026-12-13):** خطوات الكونسول منجزة — مزوّد Google مفعّل،
+> `ahmed4abdelfattah.github.io` مضاف للنطاقات المصرح بها، وقيم تطبيق الويب الحقيقية
+> موجودة في `js/firebase-config.js`. المتبقي: اختبار تسجيل الدخول على اللايف بعد الرفع،
+> ثم نشر القواعد المحدّثة. لا تنشر قواعد جديدة قبل التأكد أن تسجيل الدخول يعمل.
+>
+> ⚠️ **ملحوظة مزوّدات:** مزوّدا **Anonymous** و**Email/Password** مفعّلان أيضاً في الكونسول
+> (وضع سابق تُرك كما هو بقرار صاحب المشروع). العميل يعرض الدخول بجوجل فقط، والقواعد
+> تشترط `auth.token.firebase.sign_in_provider === 'google.com'` فلا يستطيع توكن مجهول
+> الوصول للغرف أو الإحصائيات حتى قبل تعطيل Anonymous من الكونسول. يُنصح بتعطيله لاحقاً.
+
+1. **فتح المشروع في Firebase Console**:
    - افتح [Firebase Console](https://console.firebase.google.com/) واختر المشروع المرتبط بقاعدة البيانات `https://village-gamez-default-rtdb.firebaseio.com`.
-2. **تفعيل Anonymous Authentication**:
+2. **تفعيل تسجيل الدخول بجوجل**:
    - من القائمة الجانبية: **Build → Authentication → Sign-in method**.
-   - فعّل مزوّد **Anonymous** واضغط **Save**.
-3. **ربط مفاتيح Web App في [`js/firebase-config.js`](../js/firebase-config.js)**:
-   - من **Project Settings (⚙️) → General → Your apps → Web App**:
-   - انسخ قيم `apiKey` و`authDomain` و`projectId` و`appId` وضعها داخل `BASE_CONFIG` في [`js/firebase-config.js`](../js/firebase-config.js).
-   - *(ملاحظة: عندما تكون `apiKey` غير فارغة، يقوم `GamiezFirebase.init()` تلقائياً بتسجيل الدخول عبر `signInAnonymously()` وربط `playerSessionId` بـ `user.uid` الحقيقي).*
-4. **نشر قواعد الأمان (`database.rules.json`)**:
+   - فعّل مزوّد **Google** واضغط **Save**. (اترك **Anonymous** مقفلاً — اللعب الأونلاين بحساب جوجل فقط.)
+3. **إضافة نطاق الموقع للنطاقات المصرح بها**:
+   - **Authentication → Settings → Authorized domains → Add domain**.
+   - أضف: `ahmed4abdelfattah.github.io` (بدون هذه الخطوة يرفض جوجل تسجيل الدخول من الموقع).
+4. **ربط مفاتيح Web App في [`js/firebase-config.js`](../js/firebase-config.js)**:
+   - من **Project Settings (⚙️) → General → Your apps → Web App** (سجّل تطبيق ويب أولاً إن لم يوجد):
+   - انسخ قيم `apiKey` و`authDomain` و`projectId` و`appId` وضعها مكان قيم `REPLACE_WITH_*` في [`js/firebase-config.js`](../js/firebase-config.js).
+   - *(هذه القيم معرّفات عامة لتطبيق الويب وليست أسراراً — مكانها الطبيعي هذا الملف.)*
+5. **اختبار تسجيل الدخول قبل أي نشر**: افتح الموقع، سجّل دخولك بجوجل من الصفحة الرئيسية،
+   وتأكد أن اسمك وصورتك ظهرا، ثم أنشئ غرفة أونلاين في أي لعبة.
+6. **نشر قواعد الأمان المحدّثة (`database.rules.json`)** — بعد نجاح الخطوة 5 فقط:
    ```bash
    npm install -g firebase-tools
    firebase login
@@ -74,3 +119,6 @@ rooms/
    firebase deploy --only database
    ```
    أو انسخ محتوى [`database.rules.json`](../database.rules.json) مباشرة إلى **Realtime Database → Rules → Publish** في لوحة التحكم.
+   القواعد المحدّثة تضيف عقدتي `users/` و`leaderboard/` فوق قواعد الغرف الحالية دون إضعافها.
+7. **تحقق أخير**: طلب REST دون تسجيل دخول على جذر القاعدة وعلى `/rooms` يجب أن يرجع `401`،
+   واللعب بحسابين جوجل (إنشاء غرفة + انضمام + إنهاء قعدة) يجب أن يعمل وتظهر النتيجة في لوحة الشرف.

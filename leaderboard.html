@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>لوحة الشرف 🏆 | ألعابنا</title>
+  <meta name="description" content="أفضل 10 لاعبين في كل لعبة وأفضل 10 على مستوى كل الألعاب في منصة ألعابنا.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
+  <style>
+    :root {
+      --gz-bg: #070b18; --gz-surface: #11182c; --gz-surface-2: #18233f;
+      --gz-border: rgba(255,255,255,0.14); --gz-text: #f8fafc;
+      --gz-muted: #a6b4d0; --gz-accent: #f5b731; --gz-accent-ink: #0f172a;
+      --gz-font-body: 'Cairo','Tajawal',Tahoma,system-ui,sans-serif;
+      --gz-font-display: 'Cairo','Tajawal',Tahoma,system-ui,sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--gz-bg); font-family: var(--gz-font-body); }
+    .lb-shell { max-width: 760px; margin: 0 auto; padding: 18px 16px 60px; }
+    .lb-top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
+    }
+    .lb-home {
+      color: var(--gz-text); text-decoration: none; font-weight: 800;
+      border: 1px solid var(--gz-border); border-radius: 999px; padding: 7px 16px;
+      background: var(--gz-surface);
+    }
+    .lb-hero { text-align: center; padding: 26px 0 8px; }
+    .lb-hero .trophy { font-size: 3.2rem; line-height: 1; }
+    .lb-hero h1 {
+      margin: 10px 0 4px; font-family: var(--gz-font-display);
+      font-size: clamp(1.7rem, 6vw, 2.4rem); font-weight: 900; color: var(--gz-text);
+    }
+    .lb-hero p { margin: 0; color: var(--gz-muted); }
+    .lb-tabs {
+      display: flex; gap: 8px; overflow-x: auto; padding: 18px 2px 12px;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    }
+    .lb-tabs::-webkit-scrollbar { display: none; }
+    .lb-tab {
+      flex: none; font-family: inherit; font-weight: 800; font-size: 0.9rem;
+      color: var(--gz-muted); background: var(--gz-surface);
+      border: 1px solid var(--gz-border); border-radius: 999px;
+      padding: 9px 18px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .lb-tab:hover { color: var(--gz-text); }
+    .lb-tab.active {
+      background: var(--gz-accent); color: var(--gz-accent-ink); border-color: transparent;
+    }
+    .lb-card {
+      background: var(--gz-surface); border: 1px solid var(--gz-border);
+      border-radius: 20px; overflow: hidden;
+    }
+    .lb-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 18px; border-bottom: 1px solid var(--gz-border);
+    }
+    .lb-row:last-child { border-bottom: none; }
+    .lb-row.me { background: rgba(245, 183, 49, 0.13); }
+    .lb-rank {
+      width: 38px; flex: none; text-align: center;
+      font-weight: 900; font-size: 1.05rem; color: var(--gz-muted);
+    }
+    .lb-rank.medal { font-size: 1.45rem; }
+    .lb-avatar {
+      width: 44px; height: 44px; border-radius: 50%; flex: none;
+      object-fit: cover; border: 2px solid var(--gz-border);
+    }
+    .lb-initials {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--gz-surface-2); color: var(--gz-accent);
+      font-weight: 900; font-size: 1rem;
+    }
+    .lb-who { flex: 1; min-width: 0; }
+    .lb-name {
+      font-weight: 800; color: var(--gz-text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lb-sub { color: var(--gz-muted); font-size: 0.82rem; }
+    .lb-wins { text-align: center; flex: none; }
+    .lb-wins b { display: block; font-size: 1.25rem; color: var(--gz-accent); line-height: 1.1; }
+    .lb-wins span { color: var(--gz-muted); font-size: 0.75rem; }
+    .lb-empty, .lb-state {
+      text-align: center; padding: 48px 24px; color: var(--gz-muted); line-height: 1.9;
+    }
+    .lb-empty .big, .lb-state .big { font-size: 2.6rem; display: block; margin-bottom: 8px; }
+    .lb-state .gz-provider-btn { max-width: 300px; margin: 16px auto 0; }
+    .lb-mine {
+      margin-top: 14px; background: var(--gz-surface);
+      border: 1px dashed var(--gz-accent); border-radius: 20px; overflow: hidden;
+    }
+    .lb-mine-title {
+      padding: 10px 18px 0; color: var(--gz-accent); font-weight: 900; font-size: 0.9rem;
+    }
+    .lb-note { text-align: center; color: var(--gz-muted); font-size: 0.8rem; margin-top: 18px; line-height: 1.8; }
+    .lb-loading { text-align: center; padding: 40px; color: var(--gz-muted); }
+  </style>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/gamiez-auth.js"></script>
+</head>
+<body>
+  <div class="lb-shell">
+    <div class="lb-top">
+      <a class="lb-home" href="index.html">🏠 كل الألعاب</a>
+      <span data-gz-auth-control class="gz-auth-control"></span>
+    </div>
+
+    <header class="lb-hero">
+      <div class="trophy" aria-hidden="true">🏆</div>
+      <h1>لوحة الشرف</h1>
+      <p>أفضل ١٠ لاعبين — الترتيب بعدد مرات الفوز عبر كل الوقت</p>
+    </header>
+
+    <nav class="lb-tabs" id="lbTabs" aria-label="اختيار اللعبة"></nav>
+
+    <main id="lbMain" aria-live="polite">
+      <div class="lb-card"><div class="lb-loading">جاري تحميل الترتيب… ⏳</div></div>
+    </main>
+
+    <p class="lb-note">
+      النتائج بتتسجل تلقائياً بعد كل قعدة أونلاين للاعبين المسجلين بجوجل.
+      عند تساوي مرات الفوز، الأعلى في نسبة الفوز يتقدم.
+    </p>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+      var A = window.GamiezAuth;
+      var esc = A._pure.esc;
+      var initials = A._pure.initials;
+      var scopes = [{ id: 'overall', title: '🌟 كل الألعاب' }].concat(
+        A.GAME_IDS.map(function (id) { return { id: id, title: A.GAME_TITLES[id] }; })
+      );
+      var current = 'overall';
+      var unwatch = null;
+      var tabsEl = document.getElementById('lbTabs');
+      var mainEl = document.getElementById('lbMain');
+
+      scopes.forEach(function (sc) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lb-tab' + (sc.id === current ? ' active' : '');
+        b.textContent = sc.title;
+        b.setAttribute('data-scope', sc.id);
+        b.addEventListener('click', function () {
+          if (current === sc.id) return;
+          current = sc.id;
+          tabsEl.querySelectorAll('.lb-tab').forEach(function (t) {
+            t.classList.toggle('active', t.getAttribute('data-scope') === current);
+          });
+          load();
+        });
+        tabsEl.appendChild(b);
+      });
+
+      function avatarHtml(e) {
+        if (e.photo) {
+          return '<img class="lb-avatar" src="' + esc(e.photo) + '" alt="" referrerpolicy="no-referrer">';
+        }
+        return '<span class="lb-avatar lb-initials" aria-hidden="true">' +
+          esc(initials(e.name)) + '</span>';
+      }
+
+      function rowHtml(e, rank, isMe) {
+        var medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '';
+        var pct = e.played > 0 ? Math.round((e.wins / e.played) * 100) : 0;
+        return '<div class="lb-row' + (isMe ? ' me' : '') + '">' +
+          '<span class="lb-rank' + (medal ? ' medal' : '') + '">' + (medal || rank) + '</span>' +
+          avatarHtml(e) +
+          '<span class="lb-who"><span class="lb-name">' + esc(e.name) +
+            (isMe ? ' (انت)' : '') + '</span>' +
+            '<span class="lb-sub">لعب ' + e.played + ' قعدة · نسبة الفوز ' + pct + '%</span></span>' +
+          '<span class="lb-wins"><b>' + e.wins + '</b><span>فوز</span></span>' +
+        '</div>';
+      }
+
+      function signedOutHtml() {
+        return '<div class="lb-card"><div class="lb-state">' +
+          '<span class="big">🔐</span>' +
+          'سجّل دخولك بجوجل عشان تشوف لوحة الشرف ونتائجك تتحفظ وتظهر فيها.' +
+          '<button type="button" class="gz-provider-btn gz-provider-google" id="lbSignIn">' +
+          '<span>الدخول بجوجل</span></button></div></div>';
+      }
+
+      function notConfiguredHtml() {
+        return '<div class="lb-card"><div class="lb-state">' +
+          '<span class="big">🛠️</span>' +
+          'لوحة الشرف لسه مش مفعّلة — صاحب الموقع لازم يكمّل إعداد Firebase الأول.' +
+          '</div></div>';
+      }
+
+      function load() {
+        if (unwatch) { unwatch(); unwatch = null; }
+        if (!A.isConfigured()) { mainEl.innerHTML = notConfiguredHtml(); return; }
+        if (!A.isSignedIn()) {
+          mainEl.innerHTML = signedOutHtml();
+          var btn = document.getElementById('lbSignIn');
+          if (btn) btn.addEventListener('click', function () {
+            A.openGate().catch(function () {});
+          });
+          return;
+        }
+        mainEl.innerHTML = '<div class="lb-card"><div class="lb-loading">جاري تحميل الترتيب… ⏳</div></div>';
+        var scope = current;
+        unwatch = A.watchLeaderboard(scope, function (res) {
+          if (scope !== current) return;
+          if (res.error) {
+            mainEl.innerHTML = '<div class="lb-card"><div class="lb-state">' +
+              '<span class="big">⚠️</span>تعذّر تحميل الترتيب دلوقتي. جرّب تحديث الصفحة.</div></div>';
+            return;
+          }
+          var myUid = A.uid();
+          var inTop = res.top.some(function (e) { return e.uid === myUid; });
+          var html;
+          if (!res.top.length) {
+            html = '<div class="lb-card"><div class="lb-empty">' +
+              '<span class="big">🎮</span>' +
+              'لسه مفيش نتائج مسجلة هنا — العب أول قعدة أونلاين وكن أول اسم في لوحة الشرف!' +
+              '</div></div>';
+          } else {
+            html = '<div class="lb-card">' + res.top.map(function (e, i) {
+              return rowHtml(e, i + 1, e.uid === myUid);
+            }).join('') + '</div>';
+          }
+          mainEl.innerHTML = html;
+          if (!inTop) {
+            A.myLeaderboardEntry(scope).then(function (mine) {
+              if (!mine || scope !== current) return;
+              var div = document.createElement('div');
+              div.className = 'lb-mine';
+              div.innerHTML = '<div class="lb-mine-title">ترتيبك</div>' +
+                rowHtml(mine, mine.rank || '—', true);
+              mainEl.appendChild(div);
+            });
+          }
+        });
+      }
+
+      A.whenReady().then(load);
+      A.onChange(function () { load(); });
+    })();
+  </script>
+</body>
+</html>

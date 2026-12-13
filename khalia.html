@@ -6,6 +6,7 @@
   <title>خلية الحروف</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800&family=Lalezar&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/platform-base.css">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/khalia.css">
 </head>
 <body>
@@ -20,6 +21,7 @@
   <script src="js/firebase-helpers.js"></script>
   <script src="js/firebase-realtime-engine.js"></script>
   <script src="js/firebase-core.js"></script>
+  <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
 
   <script>
@@ -164,7 +166,11 @@
             S.title = t || 'خلية الحروف';
             return true;
           }
-          if (a.type === 'start' && S.phase === 'lobby') { S.score = [0, 0]; S.round = 1; S.turn = 0; S.used = {}; newBoard(S); return true; }
+          if (a.type === 'start' && S.phase === 'lobby') {
+            S.matchSeq = (S.matchSeq || 0) + 1;
+            S.matchPlayers = S.order.map(id => ({ id, t: S.p[id].t }));
+            S.score = [0, 0]; S.round = 1; S.turn = 0; S.used = {}; newBoard(S); return true;
+          }
           if (a.type === 'pick' && S.phase === 'pick' && idx && S.owner[a.i] === null) { pickCell(S, a.i); return true; }
           if (S.phase === 'ask' && c) {
             if (a.type === 'open') { c.open = true; return true; }
@@ -206,6 +212,12 @@
         };
 
         const publicState = {
+          matchResult: S.phase === 'end' ? {
+            matchKey: 'khalia:' + (S.matchSeq || 0),
+            participants: (S.matchPlayers || S.order.map(id => ({ id, t: S.p[id].t }))).map(pl => pl.id),
+            winners: (S.matchPlayers || S.order.map(id => ({ id, t: S.p[id].t })))
+              .filter(pl => pl.t === S.won).map(pl => pl.id)
+          } : null,
           phase: S.phase, title: S.title, size: S.size, rounds: S.rounds, auto: S.auto, first: !!S.first,
           theme: S.theme, level: S.level || 0,
           players: S.order.map(i => ({ id: i, n: S.p[i].n, t: S.p[i].t })),

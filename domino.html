@@ -7,6 +7,7 @@
   <title>دومنة المحاربين - Warrior Domino</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/platform-base.css">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/domino.css">
 </head>
 <body>
@@ -23,6 +24,7 @@
   <script src="js/firebase-helpers.js"></script>
   <script src="js/firebase-realtime-engine.js"></script>
   <script src="js/firebase-core.js"></script>
+  <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
 
   <script>
@@ -433,7 +435,17 @@
           metaPatch: { phase: g ? g.phase : 'lobby', round: g ? g.round : 0, settings: S.set },
           timer: (g && g.timer) || ctx.buildTimer({ phaseId: 'lobby', durationMs: 0, status: 'idle' }),
           playersPatch,
-          publicState: { set: S.set, members, g: publicG },
+          publicState: {
+            set: S.set, members, g: publicG,
+            matchResult: (g && g.phase === 'over') ? {
+              matchKey: 'domino:' + g.gid,
+              participants: g.players.map(pl => pl.u),
+              winners: (g.res && g.res.kind === 'left') ? []
+                : g.players.filter((pl, i) =>
+                    g.score[g.teams ? i % 2 : i] === Math.max.apply(null, g.score)
+                  ).map(pl => pl.u)
+            } : null
+          },
           privateStates
         };
       },

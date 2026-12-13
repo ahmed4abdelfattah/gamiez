@@ -6,6 +6,7 @@
   <title>اقلب ٧ - لعبة الكروت والمجازفة</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/platform-base.css">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/eqlib7.css">
 </head>
 <body>
@@ -22,6 +23,7 @@
   <script src="js/firebase-helpers.js"></script>
   <script src="js/firebase-realtime-engine.js"></script>
   <script src="js/firebase-core.js"></script>
+  <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
 
   <script>
@@ -340,7 +342,14 @@
           metaPatch: { phase: g ? g.phase : 'lobby', round: g ? g.round : 0, settings: S.set },
           timer: ctx.buildTimer({ phaseId: g ? g.phase : 'lobby', durationMs: 0, status: 'idle' }),
           playersPatch,
-          publicState: { set: S.set, members, g: publicG },
+          publicState: {
+            set: S.set, members, g: publicG,
+            matchResult: (g && g.phase === 'over') ? {
+              matchKey: 'eqlib7:' + (S.base || 0),
+              participants: g.players.map(pl => pl.u),
+              winners: [g.players.reduce((a, b) => (b.total > a.total ? b : a)).u]
+            } : null
+          },
           privateStates
         };
       },

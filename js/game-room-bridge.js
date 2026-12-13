@@ -93,6 +93,55 @@
       };
     }
 
+    // ── Mandatory Google sign-in + stats (js/gamiez-auth.js) ──
+    // Online create/join/rejoin require a signed-in Google account.
+    // Single-device modes never touch the bridge, so they stay open.
+    async function requireAuth() {
+      var A = global.GamiezAuth;
+      if (!A || typeof A.requireSignIn !== 'function') {
+        var err = new Error('تسجيل الدخول بجوجل مطلوب للعب الأونلاين');
+        err.code = 'auth/not-configured';
+        throw err;
+      }
+      var user = await A.requireSignIn();
+      await init();
+      // Identity may have changed if the player just signed in via the gate.
+      if (typeof FB.refreshAuthIdentity === 'function') {
+        state.sid = FB.refreshAuthIdentity() || state.sid;
+      } else if (user && user.uid) {
+        state.sid = user.uid;
+      }
+      return user;
+    }
+
+    function preferredName(fallback) {
+      var A = global.GamiezAuth;
+      var n = A && typeof A.displayName === 'function' ? A.displayName() : '';
+      return String(n || fallback || 'لاعب').trim().slice(0, 24) || 'لاعب';
+    }
+
+    // Games expose a uniform publicState.matchResult at match end:
+    // { matchKey, participants:[sid], winners:[sid] } (null otherwise).
+    // Each signed-in participant records their own result exactly once
+    // (server-side marker transaction in GamiezAuth.recordResult).
+    var _statsAttempted = {};
+    function maybeRecordStats(publicState) {
+      var A = global.GamiezAuth;
+      if (!A || typeof A.recordResult !== 'function' || !A.isSignedIn()) return;
+      var mr = publicState && publicState.matchResult;
+      if (!mr || !mr.matchKey || !Array.isArray(mr.participants)) return;
+      if (mr.participants.indexOf(state.sid) === -1) return;
+      var guard = state.roomCode + '|' + mr.matchKey;
+      if (_statsAttempted[guard]) return;
+      _statsAttempted[guard] = true;
+      A.recordResult({
+        gameId: adapter.gameType,
+        roomCode: state.roomCode,
+        matchKey: mr.matchKey,
+        won: Array.isArray(mr.winners) && mr.winners.indexOf(state.sid) !== -1
+      }).catch(function () { delete _statsAttempted[guard]; });
+    }
+
     function scheduleSnapshotEmit() {
       if (state.emitScheduled || state.closing || !state.roomCode) return;
       state.emitScheduled = true;
@@ -100,6 +149,7 @@
         state.emitScheduled = false;
         if (state.closing || !state.roomCode) return;
         if (!state.roomMeta || !state.publicState) return;
+        maybeRecordStats(state.publicState);
         if (typeof adapter.onSnapshot === 'function') {
           try {
             adapter.onSnapshot(
@@ -222,6 +272,7 @@
         state.roomPlayers = FB.evaluatePlayersPresence(nextRaw).players;
       }
 
+      maybeRecordStats(state.publicState);
       if (typeof adapter.onSnapshot === 'function') {
         adapter.onSnapshot(
           {
@@ -430,17 +481,25 @@
           syncHost();
         }
       });
+      if (global.GamiezAuth && typeof global.GamiezAuth.onChange === 'function') {
+        global.GamiezAuth.onChange(function (user) {
+          if (!user && state.roomCode && !state.closing) {
+            FB.UI.toast('تم تسجيل الخروج — خرجت من الغرفة', 'warn');
+            leaveRoom({ skipConfirm: true });
+          }
+        });
+      }
       state.initialized = true;
       return state.sid;
     }
 
     async function createRoom(opts) {
       opts = opts || {};
-      await init();
+      await requireAuth();
       detachAllSubscriptions();
       state.closing = false;
       state.isHost = true;
-      state.playerName = String(opts.playerName || 'المضيف').trim().slice(0, 24) || 'المضيف';
+      state.playerName = String(opts.playerName || '').trim() ? String(opts.playerName).trim().slice(0, 24) : preferredName('المضيف');
 
       state.S = adapter.createInitialState(state.sid, state.playerName, opts);
       var initCtx = ctxObj();
@@ -480,10 +539,10 @@
 
     async function joinRoom(opts) {
       opts = opts || {};
-      await init();
+      await requireAuth();
       detachAllSubscriptions();
       state.closing = false;
-      state.playerName = String(opts.playerName || 'لاعب').trim().slice(0, 24) || 'لاعب';
+      state.playerName = String(opts.playerName || '').trim() ? String(opts.playerName).trim().slice(0, 24) : preferredName('لاعب');
 
       var reqOpts = {
         gameType: adapter.gameType,
@@ -546,6 +605,15 @@
       var hashCode =
         typeof location !== 'undefined' ? Helpers.sanitizeRoomCode(location.hash.slice(1)) : '';
       if (hashCode && hashCode !== saved.roomCode) return false;
+
+      // Returning to a room is online play: require Google sign-in.
+      // Dismissing the gate abandons the saved session instead of looping.
+      try {
+        await requireAuth();
+      } catch (authErr) {
+        FB.clearActiveSession(adapter.gameType);
+        return false;
+      }
 
       var cancelled = false;
       state.rejoinUi = FB.UI.showRejoinToast(saved.roomCode, function () {
