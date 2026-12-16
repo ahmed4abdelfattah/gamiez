@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>تثبيت ألعابنا على الآيفون</title>
+  <title>تثبيت ألعابنا</title>
   <style>
     * { box-sizing:border-box }
     body { margin:0; color:#f6f8ff; background:radial-gradient(ellipse at 50% 0%,#113435,transparent 55%),#04060f;
@@ -23,6 +23,12 @@
     a { display:block; border-radius:16px; background:linear-gradient(110deg,#ffb638,#ffe196);
       padding:13px; font-weight:800; color:#111728; text-decoration:none }
     small { display:block; margin:16px auto; color:#aebed5 }
+    .devices { display:flex; gap:6px; padding:5px; border-radius:16px; background:#0c1222; margin-bottom:16px }
+    button { flex:1; font:inherit; font-weight:700; color:#bac6dc; background:none; border:0;
+      border-radius:12px; min-height:46px; cursor:pointer }
+    button[aria-pressed="true"], #prompt { background:#123c3a; color:#74f5d8 }
+    #prompt { width:100%; border:1px solid #338378 }
+    #install-status:empty { margin:0 }
   </style>
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#04060F">
@@ -37,10 +43,24 @@
 <body>
   <main>
     <img src="apple-touch-icon.png" alt="" width="88" height="88">
-    <h1>ألعابنا على الآيفون</h1>
+    <h1>ألعابنا على موبايلك</h1>
     <div data-install>
       <p>افتح الألعاب من الشاشة الرئيسية بضغطة واحدة.</p>
-      <ol>
+      <div class="devices" role="group" aria-label="نوع الموبايل">
+        <button aria-controls="iphone" aria-pressed="true">آيفون</button>
+        <button aria-controls="android" aria-pressed="false">أندرويد</button>
+      </div>
+      <section id="android" aria-label="تثبيت على أندرويد" hidden>
+        <button id="prompt" hidden>تثبيت ألعابنا</button>
+        <p id="install-status" role="status"></p>
+        <ol>
+          <li><span>افتح <strong>صفحة الألعاب</strong> في Chrome على موبايلك.</span></li>
+          <li><span>اضغط على قائمة <strong>المزيد (⋮)</strong> جنب شريط العنوان.</span></li>
+          <li><span>اختار <strong>إضافة إلى الشاشة الرئيسية</strong> ثم «تثبيت». في بعض الإصدارات هتلاقي «تثبيت التطبيق» مباشرة.</span></li>
+          <li><span>أكّد التثبيت وافتح <strong>ألعابنا</strong> من الشاشة الرئيسية.</span></li>
+        </ol>
+      </section>
+      <ol id="iphone" aria-label="تثبيت على الآيفون">
         <li><span>افتح <strong>صفحة الألعاب</strong> في Safari من الزر تحت.</span></li>
         <li><span>اضغط على <strong>مشاركة</strong>
           <svg width="23" height="26" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10H3v16h18V10h-4M12 17V2m-5 5 5-5 5 5"/></svg>

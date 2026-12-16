@@ -1,9 +1,52 @@
 (() => {
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  if (standalone) {
+  function markInstalled() {
     document.querySelectorAll('[data-install]').forEach(el => el.hidden = true);
     const installed = document.getElementById('installed');
-    if (installed) installed.hidden = false;
+    if (installed) {
+      installed.hidden = false;
+      if (!standalone) installed.textContent = 'تم التثبيت! افتح ألعابنا من الشاشة الرئيسية.';
+    }
+  }
+
+  if (standalone) markInstalled();
+  window.addEventListener('appinstalled', markInstalled);
+
+  const promptButton = document.getElementById('prompt');
+  if (promptButton && !standalone) {
+    const devices = document.querySelectorAll('.devices button');
+    function selectDevice(id) {
+      for (const button of devices) {
+        const target = button.getAttribute('aria-controls');
+        button.setAttribute('aria-pressed', String(target === id));
+        document.getElementById(target).hidden = target !== id;
+      }
+    }
+    for (const button of devices) {
+      button.onclick = () => selectDevice(button.getAttribute('aria-controls'));
+    }
+    const android = /Android/i.test(navigator.userAgent);
+    if (android) {
+      selectDevice('android');
+      // Chrome grants one prompt per event. Keep the menu instructions available.
+      window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault();
+        const status = document.getElementById('install-status');
+        promptButton.hidden = false;
+        promptButton.onclick = async () => {
+          promptButton.hidden = true;
+          promptButton.onclick = null;
+          try {
+            await event.prompt();
+            const choice = await event.userChoice;
+            status.textContent = choice.outcome === 'accepted'
+              ? 'جاري التثبيت…' : 'تقدر تثبّت اللعبة بعدين من قائمة Chrome.';
+          } catch {
+            status.textContent = 'جرّب التثبيت من قائمة Chrome بالخطوات دي.';
+          }
+        };
+      });
+    }
   }
 
   const banner = document.getElementById('connection');

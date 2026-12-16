@@ -53,7 +53,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
             page.locator('#emptyState').wait_for(state='visible', timeout=3000)
             assert not page.locator('.game-card:visible').count()
         elif path == 'install.html':
-            assert page.locator('li').count() == 4
+            assert page.locator('li').count() == 8  # 4 iPhone + 4 Android steps
         elif path == 'leaderboard.html':
             assert page.locator('#lbRetry').is_visible()
         elif path == 'shefra.html':
