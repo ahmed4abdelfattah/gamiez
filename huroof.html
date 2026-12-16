@@ -8,8 +8,18 @@
   <link rel="stylesheet" href="css/platform-base.css">
   <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/huroof.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#04060F">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ألعابنا">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script defer src="js/pwa.js"></script>
 </head>
 <body>
+  <div class="game-notice" id="gameLoading" role="status">جاري تحميل اللعبة…</div>
   <div id="app">
     <div id="bg"></div>
 
@@ -24,7 +34,7 @@
 
       <div class="mode-tabs" role="tablist" aria-label="طريقة اللعب">
         <button type="button" role="tab" id="tabLocal" class="mode-tab on" aria-selected="true" onclick="setModeTab('local')">📱 جهاز واحد (سريع)</button>
-        <button type="button" role="tab" id="tabOnline" class="mode-tab" aria-selected="false" onclick="setModeTab('online')">🌐 غرفة أونلاين (Firebase)</button>
+        <button type="button" role="tab" data-online-only id="tabOnline" class="mode-tab" aria-selected="false" onclick="setModeTab('online')">🌐 غرفة أونلاين (Firebase)</button>
       </div>
 
       <div id="localSetup">
@@ -879,7 +889,14 @@
     (async function boot() {
       renderSetup();
       checkResume();
-      await bridge.init();
+      try {
+        await bridge.init();
+      } catch (error) {
+        GamiezRoomBridge.showUnavailable(true);
+        return;
+      } finally {
+        document.getElementById('gameLoading').hidden = true;
+      }
       const rejoined = await bridge.tryAutoRejoin();
       if (!rejoined && H.sanitizeRoomCode(location.hash.slice(1)).length >= 4) {
         setModeTab('online');

@@ -1,0 +1,51 @@
+html { -webkit-text-size-adjust: 100%; }
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+body:has(.lb-shell, #installed) { padding-top: env(safe-area-inset-top); }
+.nav-sentinel-wrap { inset-block-start: max(.75rem, env(safe-area-inset-top)); }
+.site-nav, .nav-actions { flex-wrap: wrap; }
+.page-shell [data-install] { color: #61e8cf; text-decoration: none; }
+[data-install][hidden], #connection[hidden] { display: none; }
+@media (display-mode: standalone) {
+  [data-install] { display: none !important; }
+}
+#connection {
+  background: #112331; border: 1px solid #286059; border-radius: 16px;
+  padding: 12px 16px; color: #edf7ff; text-align: center;
+}
+#connection a, #connection button { color:#65edce; display:inline-block; padding:10px; font:inherit; font-weight:700; background:none; border:none; }
+button, a, [role="button"] { touch-action: manipulation; }
+@media (pointer: coarse) {
+  input:not([type="range"]), textarea, select { font-size: max(16px, 1em) !important; }
+  .gz-auth-control button, .gz-topbar button, .gz-topbar a, .lb-tab, .filter-pill,
+  .lb-home, .music-pill button, .hero-actions > *, .gz-provider-btn { min-height: 44px; }
+  .music-pill button, .gz-topbar button { min-width: 44px; }
+}
+.offline-page { margin:0; background:#04060f; }
+.offline-page main { margin:15vh auto; max-width:440px; }
+.offline-page img { border-radius:20%; }
+.game-notice {
+  background:#101b30; color:#ebf1ff; padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
+  text-align:center; font:16px/1.6 system-ui,sans-serif;
+}
+.game-notice a, .game-notice button {
+  display:inline-block; padding:10px; color:#65edce; font:inherit; font-weight:bold;
+}
+.game-notice button { border:0; border-radius:12px; color:#101b30; background:#ffcb5d; }
+@media (max-width:540px) {
+  .hero-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .hero-actions > * { padding-inline:5px; font-size:14px; }
+  .site-nav { justify-content:center; }
+  .nav-actions { justify-content:center; }
+  .brand-group { justify-content:center; }
+  .nav-sentinel-wrap { position:relative; inset-block-start:auto; }
+}
+.gz-top-end, .gz-top-actions { flex-wrap:wrap; }
+.game-notice { width:100%; box-sizing:border-box; }
+@media (max-width:380px) {
+  .nav-actions { max-width:100%; }
+  .gz-auth-user { max-width:120px; }
+}

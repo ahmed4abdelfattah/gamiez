@@ -16,8 +16,11 @@
   <link rel="stylesheet" href="css/platform-base.css">
   <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/village.css">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script defer src="js/pwa.js"></script>
 </head>
 <body class="theme-night">
+  <div class="game-notice" id="gameLoading" role="status">جاري تحميل اللعبة…</div>
 
   <!-- عنصر مخفي لتفعيل محرك الاهتزاز Taptic Engine على iOS 18+ Safari -->
   <div style="position:fixed;top:-9999px;left:0;opacity:0;pointer-events:none" aria-hidden="true">
@@ -2199,7 +2202,14 @@
         if (savedName) document.getElementById('playerNameInput').value = savedName;
       } catch (e) {}
 
-      await bridge.init();
+      try {
+        await bridge.init();
+      } catch (error) {
+        GamiezRoomBridge.showUnavailable(false);
+        return;
+      } finally {
+        document.getElementById('gameLoading').hidden = true;
+      }
       const hashCode = H.sanitizeRoomCode(location.hash.slice(1));
       if (hashCode.length >= 4) {
         document.getElementById('roomCodeInput').value = hashCode;

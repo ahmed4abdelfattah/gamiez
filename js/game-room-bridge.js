@@ -767,6 +767,19 @@
   }
 
   global.GamiezRoomBridge = {
-    create: create
+    create: create,
+    showUnavailable: function (local) {
+      var notice = document.createElement('aside');
+      notice.className = 'game-notice';
+      notice.setAttribute('role', 'status');
+      notice.innerHTML = '<a href="index.html">كل الألعاب</a>' +
+        (local ? 'اللعب متاح على جهاز واحد فقط. ' : 'تعذّر الاتصال باللعبة. اتأكد من الإنترنت. ') +
+        '<button type="button">إعادة المحاولة</button>';
+      notice.querySelector('button').onclick = function () { location.reload(); };
+      document.body.prepend(notice);
+      document.querySelectorAll('[data-online-only]').forEach(function (button) {
+        button.disabled = true;
+      });
+    }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

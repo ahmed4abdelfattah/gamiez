@@ -1868,6 +1868,8 @@
             }
         }
     </style>
+  <link rel="stylesheet" href="css/pwa.css">
+  <script defer src="js/pwa.js"></script>
 </head>
 <body>
     <a class="skip-link" href="#gamesGrid">انتقل إلى الألعاب</a>
@@ -1880,6 +1882,7 @@
     </div>
 
     <div class="page-shell">
+        <aside id="connection" role="status" hidden></aside>
         <!-- Sticky Navigation Bar -->
         <div class="nav-sentinel-wrap" id="navWrap">
             <nav class="site-nav" aria-label="التنقل الرئيسي">
@@ -1987,6 +1990,10 @@
                     <a href="leaderboard.html" class="hero-cta-secondary" style="text-decoration:none">
                         <span aria-hidden="true">🏆</span>
                         <span>لوحة الشرف</span>
+                    </a>
+                    <a href="install.html" data-install class="hero-cta-secondary">
+                        <svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="1" width="14" height="20" rx="3"/><path d="M7 18h4M6 3h6"/></svg>
+                        تثبيت على الآيفون
                     </a>
                     <a id="lastPlayedCard" href="#" hidden class="last-played-pill">
                         <span id="lastPlayedIcon" aria-hidden="true">🎮</span>

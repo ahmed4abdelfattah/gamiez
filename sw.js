@@ -1,0 +1,46 @@
+// Bump the version when the offline bundle changes. Let active games finish
+// before the next worker takes over.
+const base = self.registration.scope;
+const prefix = 'gamiez-static:' + base + ':';
+const version = prefix + '1';
+const assets = [
+  'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html', 'shefra.html',
+  'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
+  'css/pwa.css', 'css/gamiez-auth.css', 'css/platform-base.css',
+  'css/themes/huroof.css', 'css/themes/shefra.css',
+  'js/pwa.js', 'js/gamiez-auth.js', 'js/game-room-bridge.js',
+  'js/firebase-config.js', 'js/firebase-helpers.js', 'js/firebase-core.js',
+  'js/firebase-realtime-engine.js'
+].map(path => new URL(path, base).href);
+
+const onlineGames = ['aila', 'atrash', 'dmaghna-wahda', 'domino', 'eqlib7',
+  'kelma', 'khalia', 'liarsbar', 'muamara', 'phase10', 'village']
+  .map(game => new URL(game + '.html', base).href);
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(version).then(cache => cache.addAll(
+    assets.map(url => new Request(url, {credentials:'omit', cache:'reload', redirect:'error'}))
+  )));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith(prefix) && key !== version) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET' || req.headers.has('authorization') || req.headers.has('range')) return;
+  const url = req.url === base ? new URL('index.html', base).href : req.url;
+  // Exact absolute URLs exclude query strings, auth callbacks, SDKs and database traffic.
+  const onlineOnly = req.mode === 'navigate' && onlineGames.includes(url);
+  if (!onlineOnly && !assets.includes(url)) return;
+  event.respondWith(fetch(req).catch(async () => {
+    if (onlineOnly) return caches.match('offline.html', {cacheName: version});
+    return (await caches.match(url, {cacheName: version})) || Response.error();
+  }));
+});

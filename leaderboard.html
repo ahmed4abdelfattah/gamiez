@@ -99,11 +99,15 @@
     .lb-note { text-align: center; color: var(--gz-muted); font-size: 0.8rem; margin-top: 18px; line-height: 1.8; }
     .lb-loading { text-align: center; padding: 40px; color: var(--gz-muted); }
   </style>
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
-  <script src="js/firebase-config.js"></script>
-  <script src="js/gamiez-auth.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#04060F">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ألعابنا">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script defer src="js/pwa.js"></script>
 </head>
 <body>
   <div class="lb-shell">
@@ -130,6 +134,11 @@
     </p>
   </div>
 
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/gamiez-auth.js"></script>
   <script>
     (function () {
       'use strict';
@@ -197,8 +206,20 @@
           '</div></div>';
       }
 
+      var revision = 0;
+      var timer;
+      function unavailable(message) {
+        mainEl.innerHTML = '<div class="lb-card"><div class="lb-state">' + message +
+          '<button class="lb-tab" id="lbRetry">إعادة المحاولة</button></div></div>';
+        document.getElementById('lbRetry').onclick = function () { location.reload(); };
+      }
+
       function load() {
+        var request = ++revision;
+        clearTimeout(timer);
         if (unwatch) { unwatch(); unwatch = null; }
+        if (!navigator.onLine) return unavailable('اتصل بالإنترنت عشان تشوف لوحة الشرف.');
+        if (!window.firebase?.auth || !window.firebase?.database) return unavailable('تعذّر الاتصال بخدمة الترتيب.');
         if (!A.isConfigured()) { mainEl.innerHTML = notConfiguredHtml(); return; }
         if (!A.isSignedIn()) {
           mainEl.innerHTML = signedOutHtml();
@@ -210,11 +231,12 @@
         }
         mainEl.innerHTML = '<div class="lb-card"><div class="lb-loading">جاري تحميل الترتيب… ⏳</div></div>';
         var scope = current;
+        timer = setTimeout(function () { unavailable('الاتصال بطيء. لسه بنحاول نحمّل الترتيب.'); }, 12000);
         unwatch = A.watchLeaderboard(scope, function (res) {
-          if (scope !== current) return;
+          if (request !== revision) return;
+          clearTimeout(timer);
           if (res.error) {
-            mainEl.innerHTML = '<div class="lb-card"><div class="lb-state">' +
-              '<span class="big">⚠️</span>تعذّر تحميل الترتيب دلوقتي. جرّب تحديث الصفحة.</div></div>';
+            unavailable('تعذّر تحميل الترتيب دلوقتي.');
             return;
           }
           var myUid = A.uid();
@@ -233,7 +255,7 @@
           mainEl.innerHTML = html;
           if (!inTop) {
             A.myLeaderboardEntry(scope).then(function (mine) {
-              if (!mine || scope !== current) return;
+              if (!mine || request !== revision) return;
               var div = document.createElement('div');
               div.className = 'lb-mine';
               div.innerHTML = '<div class="lb-mine-title">ترتيبك</div>' +
@@ -244,6 +266,8 @@
         });
       }
 
+      window.addEventListener('offline', load);
+      window.addEventListener('online', load);
       A.whenReady().then(load);
       A.onChange(function () { load(); });
     })();

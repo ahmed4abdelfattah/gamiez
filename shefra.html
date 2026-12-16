@@ -9,8 +9,18 @@
   <link rel="stylesheet" href="css/platform-base.css">
   <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/shefra.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#04060F">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ألعابنا">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script defer src="js/pwa.js"></script>
 </head>
 <body>
+  <div class="game-notice" id="gameLoading" role="status">جاري تحميل اللعبة…</div>
   <div class="wrap">
     <!-- HOME -->
     <section id="scrHome">
@@ -20,7 +30,7 @@
       <div class="glass">
         <button type="button" class="btn" onclick="goSetup()">▶️ ابدأ لعبة (جهاز واحد)</button>
         <button type="button" class="btn ghost hidden" id="resumeBtn" onclick="resumeGame()">🔄 كمّل اللعبة اللي فاتت</button>
-        <button type="button" class="btn ghost" onclick="goOnlineHome()">🌐 العب أونلاين مع صحابك (Firebase)</button>
+        <button type="button" class="btn ghost" data-online-only onclick="goOnlineHome()">🌐 العب أونلاين مع صحابك (Firebase)</button>
         <button type="button" class="btn ghost" onclick="show('scrHow')">📖 طريقة اللعب</button>
       </div>
       <p class="tag" style="margin-top:14px">👥 4 لاعبين أو أكتر • 📱 تمرير الجهاز أو كل واحد من موبايله</p>
@@ -857,7 +867,14 @@
     (async function boot() {
       checkResumeBtn();
       show('scrHome');
-      await bridge.init();
+      try {
+        await bridge.init();
+      } catch (error) {
+        GamiezRoomBridge.showUnavailable(true);
+        return;
+      } finally {
+        document.getElementById('gameLoading').hidden = true;
+      }
       const rejoined = await bridge.tryAutoRejoin();
       if (!rejoined && H.sanitizeRoomCode(location.hash.slice(1)).length >= 4) {
         goOnlineHome();

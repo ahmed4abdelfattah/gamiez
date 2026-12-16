@@ -9,8 +9,18 @@
   <link rel="stylesheet" href="css/platform-base.css">
   <link rel="stylesheet" href="css/gamiez-auth.css">
   <link rel="stylesheet" href="css/themes/phase10.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#04060F">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ألعابنا">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script defer src="js/pwa.js"></script>
 </head>
 <body>
+  <div class="game-notice" id="gameLoading" role="status">جاري تحميل اللعبة…</div>
   <div id="app">
     <div id="err" class="p10-err" role="status"></div>
     <main id="view"></main>
@@ -748,7 +758,14 @@
     }
 
     (async function boot() {
-      await bridge.init();
+      try {
+        await bridge.init();
+      } catch (error) {
+        GamiezRoomBridge.showUnavailable(false);
+        return;
+      } finally {
+        document.getElementById('gameLoading').hidden = true;
+      }
       const rejoined = await bridge.tryAutoRejoin();
       if (!rejoined) home();
     })();

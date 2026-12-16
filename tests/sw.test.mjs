@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+
+const scope = 'https://example.org/gamiez/';
+const listeners = {};
+let bundle;
+vm.runInNewContext(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), {
+  self: {registration: {scope}, addEventListener: (type, handler) => listeners[type] = handler},
+  URL, Request, fetch: async () => new Response(),
+  caches: {open: async () => ({addAll: requests => { bundle = requests; }})}
+});
+
+test('offline bundle only contains existing, credential-free static files within the project', async () => {
+  let ready;
+  listeners.install({waitUntil: promise => ready = promise});
+  await ready;
+  assert.ok(bundle.length);
+  for (const request of bundle) {
+    assert.ok(request.url.startsWith(scope));
+    assert.equal(request.credentials, 'omit');
+    assert.equal(request.redirect, 'error');
+    assert.ok(existsSync(new URL('../' + request.url.slice(scope.length), import.meta.url)));
+  }
+});
+
+test('bypass auth, database, API and non-static requests', () => {
+  function intercept(url, options) {
+    let handled = false;
+    listeners.fetch({request:new Request(new URL(url, scope), options), respondWith: () => handled = true});
+    return handled;
+  }
+  assert.ok(intercept('./'));
+  assert.ok(intercept('css/pwa.css'));
+  for (const path of ['https://accounts.google.com/', 'https://example.firebaseio.com/rooms.json',
+    '/__/auth/handler', 'index.html?code=abc', 'api/profile', '/index.html', 'database.rules.json']) {
+    assert.equal(intercept(path), false);
+  }
+  assert.equal(intercept('index.html', {method:'POST'}), false);
+  assert.equal(intercept('index.html', {headers:{Authorization:'example'}}), false);
+});

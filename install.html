@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>تثبيت ألعابنا على الآيفون</title>
+  <style>
+    * { box-sizing:border-box }
+    body { margin:0; color:#f6f8ff; background:radial-gradient(ellipse at 50% 0%,#113435,transparent 55%),#04060f;
+      font:16px/1.75 system-ui,sans-serif; min-height:100dvh }
+    main { max-width:510px; margin:auto; padding:24px 18px; text-align:center }
+    img { border-radius:23%; box-shadow:0 8px 38px #12cba933; margin-top:16px }
+    h1 { font-size:clamp(22px,6vw,30px); margin:10px 0 2px }
+    p { color:#bac6dc; margin:0 auto 18px }
+    ol { text-align:right; padding:0 18px; list-style:none; counter-reset:step;
+      border:1px solid #29354c; background:#0c1222; border-radius:22px; margin:22px auto }
+    li { counter-increment:step; display:flex; gap:14px; align-items:center; padding:18px 0 }
+    li+li { border-top:1px solid #23314a }
+    li::before { content:counter(step,arabic-indic); background:#123638; color:#65edce; border-radius:50%;
+      font-weight:bold; flex:none; width:34px; line-height:34px; text-align:center }
+    strong,svg { color:#ffcd67 }
+    svg { vertical-align:middle; margin-inline:4px }
+    a { display:block; border-radius:16px; background:linear-gradient(110deg,#ffb638,#ffe196);
+      padding:13px; font-weight:800; color:#111728; text-decoration:none }
+    small { display:block; margin:16px auto; color:#aebed5 }
+  </style>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#04060F">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ألعابنا">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="css/pwa.css">
+  <script defer src="js/pwa.js"></script>
+</head>
+<body>
+  <main>
+    <img src="apple-touch-icon.png" alt="" width="88" height="88">
+    <h1>ألعابنا على الآيفون</h1>
+    <div data-install>
+      <p>افتح الألعاب من الشاشة الرئيسية بضغطة واحدة.</p>
+      <ol>
+        <li><span>افتح <strong>صفحة الألعاب</strong> في Safari من الزر تحت.</span></li>
+        <li><span>اضغط على <strong>مشاركة</strong>
+          <svg width="23" height="26" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10H3v16h18V10h-4M12 17V2m-5 5 5-5 5 5"/></svg>
+          في شريط الأدوات أو من قائمة المزيد (•••).</span></li>
+        <li><span>انزل في القائمة واختار <strong>إضافة إلى الشاشة الرئيسية</strong>. لو مش ظاهرة، افتح «تعديل الإجراءات».</span></li>
+        <li><span>فعّل <strong>فتح كتطبيق ويب</strong> لو الخيار موجود، وبعدها اضغط «إضافة».</span></li>
+      </ol>
+    </div>
+    <p id="installed" hidden>أنت فاتح الألعاب من الشاشة الرئيسية بالفعل.</p>
+    <a href="./">افتح صفحة الألعاب ←</a>
+    <small>هتلاقي الأيقونة باسم «ألعابنا». تسجيل الدخول واللعب أونلاين ولوحة الشرف محتاجين إنترنت.</small>
+  </main>
+</body>
+</html>

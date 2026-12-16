@@ -303,6 +303,8 @@
     if (!isConfigured()) {
       return 'تسجيل الدخول لسه مش مفعّل على الموقع — صاحب الموقع لازم يكمّل إعداد Firebase الأول.';
     }
+    if (global.navigator && global.navigator.onLine === false) return 'اتصل بالإنترنت عشان تسجّل دخولك.';
+    if (code === 'auth/not-configured') return 'تعذّر تحميل خدمة الدخول. اتأكد من الاتصال وحدّث الصفحة.';
     switch (code) {
       case 'auth/operation-not-allowed':
         return 'الدخول بـ' + label + ' لسه مش مفعّل من إعدادات الموقع. جرّب طريقة دخول تانية.';
