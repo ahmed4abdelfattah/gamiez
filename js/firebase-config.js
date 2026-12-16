@@ -1,5 +1,5 @@
 /**
- * Central Firebase configuration for the Gamiez platform (ألعابنا).
+ * Central Firebase configuration for the Gamiez platform (العابنا).
  *
  * Web-app values from Firebase Console (project "village gamez").
  * These are public identifiers, not secrets — they belong in this file.

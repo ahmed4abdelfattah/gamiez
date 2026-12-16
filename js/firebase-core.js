@@ -140,7 +140,7 @@
     }
 
     var iconHtml = opts.gameIcon ? '<span class="gz-brand-ico" aria-hidden="true">' + Helpers.esc(opts.gameIcon) + '</span>' : '';
-    var titleHtml = '<span class="gz-brand-title">' + Helpers.esc(opts.gameTitle || 'ألعابنا') + '</span>';
+    var titleHtml = '<span class="gz-brand-title">' + Helpers.esc(opts.gameTitle || 'العابنا') + '</span>';
 
     var actionsHtml = '';
     if (typeof opts.onToggleMute === 'function') {

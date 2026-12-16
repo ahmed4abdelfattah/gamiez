@@ -1,4 +1,4 @@
-# ألعابنا on iPhone
+# العابنا on iPhone
 
 Serve the HTML, icons, manifest, sw.js, css/ and js/ together at the existing
 HTTPS site. Keep the same Firebase-authorized hostname. Serve sw.js as
@@ -7,7 +7,7 @@ paths relative to that directory. No database deployment is needed.
 
 In Safari, open the lobby and choose **تثبيت على الآيفون** for the instructions.
 Return to the lobby, choose Share → Add to Home Screen, enable Open as Web
-App if offered and tap Add. The original manifest uses **ألعابنا**.
+App if offered and tap Add. The original manifest uses **العابنا**.
 Launch from the icon and sign in with Google inside the app for online play.
 Safari and Home Screen sessions can have separate storage.
 

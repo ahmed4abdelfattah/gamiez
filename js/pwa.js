@@ -5,7 +5,7 @@
     const installed = document.getElementById('installed');
     if (installed) {
       installed.hidden = false;
-      if (!standalone) installed.textContent = 'تم التثبيت! افتح ألعابنا من الشاشة الرئيسية.';
+      if (!standalone) installed.textContent = 'تم التثبيت! افتح العابنا من الشاشة الرئيسية.';
     }
   }
 

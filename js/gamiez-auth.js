@@ -1,6 +1,6 @@
 /**
  * GamiezAuth — mandatory Google sign-in + player stats
- * + leaderboard queries for the ألعابنا hub.
+ * + leaderboard queries for the العابنا hub.
  *
  * Load order (every page that uses it):
  *   firebase-app-compat, firebase-database-compat, firebase-auth-compat,
