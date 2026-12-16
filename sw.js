@@ -2,7 +2,7 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '4';
+const version = prefix + '5';
 const assets = [
   'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html', 'shefra.html',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',

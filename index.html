@@ -1642,130 +1642,6 @@
             font-weight: 700;
         }
 
-        /* Native Top-Layer Random Game Roulette Dialog */
-        .roulette-dialog {
-            inline-size: min(26rem, calc(100vw - 2rem));
-            margin: auto;
-            padding: 1.35rem;
-            border-radius: 1.45rem;
-            border: 1px solid var(--border-strong);
-            background: linear-gradient(165deg, #121B31 0%, #090E1C 100%);
-            color: var(--text-primary);
-            box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.9);
-            opacity: 0;
-            transition-property: opacity, transform, display, overlay;
-            transition-duration: 0.28s;
-            transition-timing-function: ease-out;
-            transition-behavior: allow-discrete;
-        }
-
-        @media (prefers-reduced-motion: no-preference) {
-            .roulette-dialog {
-                transform: scale(0.92) translateY(12px);
-            }
-        }
-
-        .roulette-dialog[open]:where(:not([data-closing])) {
-            opacity: 1;
-            @starting-style {
-                opacity: 0;
-            }
-            @media (prefers-reduced-motion: no-preference) {
-                transform: scale(1) translateY(0);
-                @starting-style {
-                    transform: scale(0.92) translateY(12px);
-                }
-            }
-        }
-
-        .roulette-dialog::backdrop {
-            background-color: rgba(4, 6, 15, 0);
-            backdrop-filter: blur(0px);
-            transition-property: background-color, backdrop-filter, display, overlay;
-            transition-duration: 0.28s;
-            transition-timing-function: ease-out;
-            transition-behavior: allow-discrete;
-        }
-
-        .roulette-dialog[open]:where(:not([data-closing]))::backdrop {
-            background-color: rgba(4, 6, 15, 0.72);
-            backdrop-filter: blur(6px);
-            @starting-style {
-                background-color: rgba(4, 6, 15, 0);
-                backdrop-filter: blur(0px);
-            }
-        }
-
-        .dialog-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.75rem;
-            margin-block-end: 1rem;
-        }
-
-        .dialog-title {
-            margin: 0;
-            font-size: 1.15rem;
-            font-weight: 900;
-            color: var(--text-ivory);
-        }
-
-        .roulette-stage {
-            padding: 1.25rem;
-            border-radius: 1.15rem;
-            background: rgba(4, 6, 15, 0.65);
-            border: 1px solid var(--border-subtle);
-            text-align: center;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.55rem;
-            margin-block-end: 1.1rem;
-        }
-
-        .roulette-icon {
-            inline-size: 4.5rem;
-            block-size: 4.5rem;
-            border-radius: 1.25rem;
-            background: var(--bg-elevated);
-            border: 1px solid var(--border-strong);
-            display: grid;
-            place-items: center;
-            font-size: 2.5rem;
-            transition: transform 0.18s var(--spring-bounce);
-        }
-
-        .roulette-stage.is-spinning .roulette-icon {
-            transform: scale(1.08);
-        }
-
-        .roulette-name {
-            margin: 0;
-            font-size: 1.4rem;
-            font-weight: 900;
-            color: var(--accent-gold);
-        }
-
-        .roulette-desc {
-            margin: 0;
-            font-size: 0.86rem;
-            font-weight: 600;
-            color: var(--text-secondary);
-        }
-
-        .roulette-actions {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 0.6rem;
-        }
-
-        @media (min-width: 420px) {
-            .roulette-actions {
-                grid-template-columns: 1fr 1fr;
-            }
-        }
-
         /* Footer */
         .site-footer {
             margin-block-start: auto;
@@ -1803,9 +1679,7 @@
                 scroll-behavior: auto;
             }
 
-            .music-popover,
-            .roulette-dialog,
-            .roulette-dialog::backdrop {
+            .music-popover {
                 transition-duration: 0.1s;
             }
 
@@ -1844,7 +1718,6 @@
             .site-nav,
             .game-card,
             .music-popover,
-            .roulette-dialog,
             .filter-pill,
             .hero-cta-secondary,
             .search-input {
@@ -1903,11 +1776,6 @@
                         <span>لوحة الشرف</span>
                     </a>
                     <span data-gz-auth-control class="gz-auth-control"></span>
-                    <button id="navRandomBtn" type="button" class="nav-random-btn">
-                        <span aria-hidden="true">🎲</span>
-                        <span>لعبة عشوائية</span>
-                    </button>
-
                     <div class="music-pill">
                         <button id="musicToggleBtn" type="button" aria-pressed="false" aria-label="تشغيل أو إيقاف موسيقى الألعاب" title="تشغيل أو إيقاف موسيقى الألعاب" class="music-toggle-btn">
                             <span class="eq-bars" aria-hidden="true">
@@ -1983,10 +1851,6 @@
                         <span>استكشف الألعاب</span>
                         <span aria-hidden="true">↓</span>
                     </a>
-                    <button id="randomGameBtn" type="button" class="hero-cta-secondary">
-                        <span aria-hidden="true">🎲</span>
-                        <span>اختارلي لعبة عشوائية</span>
-                    </button>
                     <a href="leaderboard.html" class="hero-cta-secondary" style="text-decoration:none">
                         <span aria-hidden="true">🏆</span>
                         <span>لوحة الشرف</span>
@@ -2561,31 +2425,6 @@
         </footer>
     </div>
 
-    <!-- Random Game Picker Modal Dialog -->
-    <dialog id="randomDialog" class="roulette-dialog" aria-labelledby="randomDialogTitle">
-        <div class="dialog-head">
-            <h2 id="randomDialogTitle" class="dialog-title">🎲 عجلة اختيار اللعبة</h2>
-            <button id="closeRandomDialogBtn" type="button" aria-label="إغلاق نافذة الاختيار العشوائي" class="icon-close-btn">✕</button>
-        </div>
-
-        <div id="rouletteStage" class="roulette-stage">
-            <div id="rouletteIcon" class="roulette-icon" aria-hidden="true">🎮</div>
-            <h3 id="rouletteName" class="roulette-name">جاري السحب…</h3>
-            <p id="rouletteDesc" class="roulette-desc">اختيار لعبة مناسبة لجلستكم دلوقتي</p>
-        </div>
-
-        <div class="roulette-actions">
-            <a id="roulettePlayLink" href="village.html" class="hero-cta-primary">
-                <span>العب دلوقتي</span>
-                <span aria-hidden="true">←</span>
-            </a>
-            <button id="rerollBtn" type="button" class="hero-cta-secondary">
-                <span aria-hidden="true">🎲</span>
-                <span>جرّب لعبة تانية</span>
-            </button>
-        </div>
-    </dialog>
-
     <!-- Conditional Popover Polyfill (only when browser lacks native Popover API) -->
     <script type="module">
         if (!Object.hasOwn(HTMLElement.prototype, 'popover')) {
@@ -2627,25 +2466,11 @@
             const volumeLabel = document.getElementById('volumeLabel');
             const sfxToggle = document.getElementById('sfxToggle');
 
-            // Random Game Roulette Elements
-            const randomGameBtn = document.getElementById('randomGameBtn');
-            const navRandomBtn = document.getElementById('navRandomBtn');
-            const randomDialog = document.getElementById('randomDialog');
-            const closeRandomDialogBtn = document.getElementById('closeRandomDialogBtn');
-            const rouletteStage = document.getElementById('rouletteStage');
-            const rouletteIcon = document.getElementById('rouletteIcon');
-            const rouletteName = document.getElementById('rouletteName');
-            const rouletteDesc = document.getElementById('rouletteDesc');
-            const roulettePlayLink = document.getElementById('roulettePlayLink');
-            const rerollBtn = document.getElementById('rerollBtn');
-
             const STORAGE_KEY = 'alaabna_last_played_v1';
             const AUDIO_PREFS_KEY = 'alaabna_audio_prefs_v1';
 
             let currentFilter = 'all';
             let activeViewTransition = null;
-            let rouletteTimerId = null;
-            let chosenRouletteCard = null;
             const compactMq = window.matchMedia('(max-width: 479px)');
             const reducedMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -3289,94 +3114,6 @@
             }
             if (sfxToggle) {
                 sfxToggle.addEventListener('change', (e) => GamingAudio.setSfxEnabled(e.target.checked));
-            }
-
-            /**
-             * Random Game Roulette Dialog
-             */
-            function displayRouletteCandidate(card) {
-                if (!card) return;
-                chosenRouletteCard = card;
-                if (rouletteIcon) rouletteIcon.textContent = card.dataset.icon || '🎮';
-                if (rouletteName) rouletteName.textContent = card.dataset.title || '';
-                const tagline = card.querySelector('.card-tagline');
-                if (rouletteDesc) rouletteDesc.textContent = tagline ? tagline.textContent : '';
-                if (roulettePlayLink) roulettePlayLink.setAttribute('href', card.getAttribute('href') || 'village.html');
-            }
-
-            function spinRoulette() {
-                if (rouletteTimerId) {
-                    clearTimeout(rouletteTimerId);
-                    rouletteTimerId = null;
-                }
-                const pool = gameCards.filter((c) => !c.hidden);
-                const candidates = pool.length > 0 ? pool : gameCards;
-                const winner = candidates[Math.floor(Math.random() * candidates.length)];
-
-                if (reducedMotionMq.matches || candidates.length === 1) {
-                    if (rouletteStage) rouletteStage.classList.remove('is-spinning');
-                    displayRouletteCandidate(winner);
-                    return;
-                }
-
-                let step = 0;
-                const totalSteps = 10;
-                if (rouletteStage) rouletteStage.classList.add('is-spinning');
-
-                function tick() {
-                    step++;
-                    if (step >= totalSteps) {
-                        if (rouletteStage) rouletteStage.classList.remove('is-spinning');
-                        displayRouletteCandidate(winner);
-                        GamingAudio.playClick('C6');
-                        return;
-                    }
-                    const preview = candidates[(step + Math.floor(Math.random() * candidates.length)) % candidates.length];
-                    displayRouletteCandidate(preview);
-                    GamingAudio.playClick('C5');
-                    const delay = 55 + step * 16;
-                    rouletteTimerId = setTimeout(tick, delay);
-                }
-
-                tick();
-            }
-
-            function openRandomDialog() {
-                if (!randomDialog) return;
-                GamingAudio.playClick();
-                if (!randomDialog.open && typeof randomDialog.showModal === 'function') {
-                    randomDialog.showModal();
-                }
-                spinRoulette();
-            }
-
-            if (randomGameBtn) randomGameBtn.addEventListener('click', openRandomDialog);
-            if (navRandomBtn) navRandomBtn.addEventListener('click', openRandomDialog);
-            if (rerollBtn) rerollBtn.addEventListener('click', spinRoulette);
-            if (closeRandomDialogBtn) {
-                closeRandomDialogBtn.addEventListener('click', () => {
-                    GamingAudio.playClick();
-                    if (rouletteTimerId) clearTimeout(rouletteTimerId);
-                    closeTopLayer(randomDialog, 'dialog');
-                });
-            }
-            if (randomDialog) {
-                randomDialog.addEventListener('cancel', (e) => {
-                    e.preventDefault();
-                    if (rouletteTimerId) clearTimeout(rouletteTimerId);
-                    closeTopLayer(randomDialog, 'dialog');
-                });
-                randomDialog.addEventListener('click', (e) => {
-                    if (e.target === randomDialog) {
-                        if (rouletteTimerId) clearTimeout(rouletteTimerId);
-                        closeTopLayer(randomDialog, 'dialog');
-                    }
-                });
-            }
-            if (roulettePlayLink) {
-                roulettePlayLink.addEventListener('click', () => {
-                    if (chosenRouletteCard) saveLastPlayedFromCard(chosenRouletteCard);
-                });
             }
 
             /**
