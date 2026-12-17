@@ -35,6 +35,19 @@ button, a, [role="button"] { touch-action: manipulation; }
   display:inline-block; padding:10px; color:#65edce; font:inherit; font-weight:bold;
 }
 .game-notice button { border:0; border-radius:12px; color:#101b30; background:#ffcb5d; }
+/* Loading banner: appear only if game init takes over 700ms, so fast loads
+   never flash it. Games set [hidden] when init finishes (display:none
+   !important in platform-base.css), which always wins over this animation. */
+#gameLoading {
+  max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden;
+  animation: game-loading-show .2s ease-out 700ms forwards;
+}
+@keyframes game-loading-show {
+  to {
+    max-height: 90px; opacity: 1;
+    padding-top: calc(10px + env(safe-area-inset-top)); padding-bottom: 10px;
+  }
+}
 @media (max-width:540px) {
   .hero-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .hero-actions > * { padding-inline:5px; font-size:14px; }
