@@ -189,3 +189,8 @@ dialog h3{margin-top:16px;color:var(--gold)}
 .duelFlash{position:absolute;inset:0;display:grid;place-items:center;padding-bottom:130px;background:#02081c85;color:#ffcb78;text-shadow:0 0 24px #ef6736;font:bold 2rem Georgia,serif;animation:duel .87s both}
 @keyframes duel{0%,100%{opacity:0}25%,62%{opacity:1}}
 #hand .card:focus-visible{z-index:4}
+#gameLoading {text-align:center;color:var(--gold);animation:gold-loading .15s 700ms both}
+@keyframes gold-loading {from{opacity:0;max-height:0}to{opacity:1;max-height:90px}}
+#gz-net-banner,.gz-toast,#gz-rejoin-toast{text-align:center;color:var(--gold);background:var(--ink);padding:8px}
+#gz-rejoin-toast{position:fixed;z-index:15;inset:auto 0 20px}
+.rival b small{display:block;color:var(--gold);font-size:.7rem}

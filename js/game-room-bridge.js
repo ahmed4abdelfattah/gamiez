@@ -455,7 +455,7 @@
       if (state.initialized) return state.sid;
       var info = await FB.init(adapter.gameType);
       state.sid = info.sid;
-      FB.UI.mountTopBar({
+      if (!adapter.customTopBar) FB.UI.mountTopBar({
         gameTitle: adapter.gameTitle,
         gameIcon: adapter.gameIcon,
         onLeave: function () {
@@ -508,6 +508,7 @@
       var created = await FB.RoomRepo.createRoom({
         gameType: adapter.gameType,
         roomCode: opts.roomCode,
+        roomCodeLength: adapter.roomCodeLength,
         hostName: state.playerName,
         avatar: opts.avatar,
         color: opts.color,

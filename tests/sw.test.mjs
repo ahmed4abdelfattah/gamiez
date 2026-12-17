@@ -16,7 +16,9 @@ test('offline bundle only contains existing, credential-free static files within
   let ready;
   listeners.install({waitUntil: promise => ready = promise});
   await ready;
-  assert.ok(bundle.length);
+  const paths = bundle.map(request => request.url.slice(scope.length));
+  assert.ok(paths.includes('js/gold-engine.mjs') && paths.includes('js/gold-room.mjs'));
+  assert.ok(!paths.some(path => path.startsWith('functions/') || path === 'firebase.json'));
   for (const request of bundle) {
     assert.ok(request.url.startsWith(scope));
     assert.equal(request.credentials, 'omit');
@@ -34,7 +36,7 @@ test('bypass auth, database, API and non-static requests', () => {
   assert.ok(intercept('./'));
   assert.ok(intercept('css/pwa.css'));
   for (const path of ['https://accounts.google.com/', 'https://example.firebaseio.com/rooms.json',
-    '/__/auth/handler', 'index.html?code=abc', 'api/profile', '/index.html', 'database.rules.json']) {
+    '/__/auth/handler', 'index.html?code=abc', 'api/profile', '/index.html', 'database.rules.json', 'functions/engine.js', 'firebase.json']) {
     assert.equal(intercept(path), false);
   }
   assert.equal(intercept('index.html', {method:'POST'}), false);

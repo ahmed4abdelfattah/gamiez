@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {create,step,actor,moves,view,type,values} from '../functions/engine.js'
+import {create,step,actor,moves,view,type,values} from '../js/gold-engine.mjs'
 
 function game(pro=false,n=2){
  const s=create('0','Alice',pro)
@@ -109,4 +109,102 @@ test('Gold answering Gold returns to single play, duel timeout yields the pile',
  assert.equal(b.sets[1].length,5)
  assert.equal(type(b.sets[1][0]),0)
  assert.equal(s.duel,null)
+})
+
+import {readFileSync} from 'node:fs'
+import {goldRoom} from '../js/gold-room.mjs'
+
+test('static rules match the original engine and the room allowlist includes gold',()=>{
+ const source=file=>readFileSync(new URL(file,import.meta.url),'utf8')
+ assert.equal(source('../js/gold-engine.mjs'),source('../functions/engine.js'))
+ const room=JSON.parse(source('../database.rules.json')).rules.rooms.$roomCode
+ assert.ok(room.meta['.validate'].includes("newData.child('gameType').val() === 'gold'"))
+ assert.ok(room.privateState.$playerSessionId['.read'].includes("sign_in_provider === 'google.com'"))
+})
+
+function table(){
+ let now=10000
+ const ctx={sid:'alice',hostSid:'alice',isOnline:()=>true,serverNow:()=>now,buildTimer:t=>t}
+ const received=[]
+ const adapter=goldRoom({update:v=>received.push(v),error:assert.fail})
+ const s=adapter.createInitialState('alice','Alice')
+ const command=(id,kind,cards=[],target=null)=>adapter.handleAction(s,{type:'gold',id,kind,cards,target,rev:s.rev},ctx)
+ const join=()=>adapter.handleAction(s,{type:'hello',id:'bob',name:'Bob'},ctx)
+ assert.equal(adapter.roomCodeLength,6)
+ join()
+ assert.equal(command('bob','start'),false)
+ command('alice','start')
+ const advance=ms=>{now+=ms;return adapter.onTick(s,ctx)}
+ return {s,ctx,adapter,command,join,advance,received}
+}
+
+test('bridge snapshots, rejoin and host validation keep hands separate',()=>{
+ const {s,ctx,adapter,command,join,received}=table()
+ const bundle=adapter.buildBundle(s,ctx)
+ const {publicState,privateStates}=bundle
+ assert.equal(publicState.active,1)
+ assert.equal(publicState.stock,93)
+ assert.equal(publicState.matchResult,undefined)
+ assert.ok(!JSON.stringify(publicState).includes('"hand"'))
+ assert.equal(privateStates.alice.options.length,0)
+ assert.equal(privateStates.bob.hand.length,5)
+ const snap={roomCode:'654321',sid:'bob',isHost:false,publicState,privateState:privateStates.alice}
+ adapter.onSnapshot(snap,ctx)
+ assert.equal(received.length,0)
+ adapter.onSnapshot({...snap,privateState:privateStates.bob},ctx)
+ assert.deepEqual(received[0].hand,s.players[1].hand)
+ const prev=structuredClone(s)
+ assert.equal(command('bob','discard',[900]),false)
+ assert.equal(command('alice','discard',[s.players[0].hand[0]]),false)
+ assert.equal(command('bob','tick'),false)
+ assert.equal(adapter.handleAction(s,{type:'leave',id:'bob'},ctx),false)
+ join()
+ assert.deepEqual(s,prev)
+})
+
+test('host timer and failover preserve the right seat and deadlines',()=>{
+ const {s,ctx,adapter,command,advance}=table()
+ const first=s.players[1].hand[0]
+ assert.equal(advance(37699),false)
+ assert.equal(advance(1),true)
+ assert.equal(s.discard.at(-1),first)
+ assert.equal(s.turn,0)
+ const restored=adapter.restoreState(JSON.parse(JSON.stringify(s)),{...ctx,sid:'bob'})
+ assert.deepEqual(restored,s)
+ assert.equal(advance(34999),false)
+ assert.equal(advance(1),true)
+ assert.equal(command('bob','discard',[first]),false)
+})
+
+test('host resolves a Gold duel, rewards defender refill and publishes tied totals',()=>{
+ const {s,ctx,adapter,command,advance}=table()
+ const [a,b]=s.players
+ s.pro=true
+ a.sets=[[1,13],[2,14]]
+ b.sets=[[3,15]]
+ a.hand=[26,10,38]
+ b.hand=[11,50,62]
+ assert.ok(command('bob','raid',[11],0))
+ assert.equal(command('alice','counter',[26]),false)
+ assert.ok(command('alice','counter',[26,10]))
+ assert.equal(advance(19999),false)
+ assert.equal(advance(1),true)
+ assert.equal(s.blocked,0)
+ assert.equal(advance(35000),true)
+ assert.equal(a.hand.length,6)
+ assert.equal(b.hand.length,6)
+ a.sets=[[0,12]]
+ b.sets=[[1,13]]
+ s.stock=[]
+ a.hand=[30]
+ b.hand=[]
+ assert.ok(command('alice','discard',[30]))
+ const {publicState}=adapter.buildBundle(s,ctx)
+ assert.equal(publicState.phase,'over')
+ assert.deepEqual(publicState.players.map(p=>p.total),[10,10])
+ assert.equal(publicState.matchResult,undefined)
+ ctx.hostSid='bob'
+ assert.equal(command('alice','again'),false)
+ assert.ok(command('bob','again'))
+ assert.equal(s.players[0].uid,'bob')
 })

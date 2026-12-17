@@ -19,7 +19,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(root))) as 
     errors=[]
     page.on('pageerror',lambda err:errors.append(str(err)))
     page.set_default_timeout(7000)
+    page.on("console",lambda m:errors.append((m.text,m.location)) if m.type=="error" else None)
     page.goto(f'http://127.0.0.1:{server.server_port}/gold.html')
+    assert page.locator("[data-do=create]").is_visible() and page.locator("#join").is_visible()
     page.wait_for_function('navigator.serviceWorker.controller')
     ctx.set_offline(True)
     page.reload()

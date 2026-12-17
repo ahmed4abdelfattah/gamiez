@@ -725,7 +725,8 @@
 
       while (attempts < 6) {
         attempts++;
-        var candidate = attempts === 1 && requested ? requested : Helpers.generateRoomCode(4);
+        var candidate = attempts === 1 && requested ? requested :
+          opts.roomCodeLength === 6 ? String(100000 + Math.floor(Math.random() * 900000)) : Helpers.generateRoomCode(4);
         var metaPayload = Helpers.stripUndefined({
           roomCode: candidate,
           gameType: gameType,

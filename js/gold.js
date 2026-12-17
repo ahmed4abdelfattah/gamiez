@@ -1,4 +1,5 @@
-import {create,step,view,type,values} from '../functions/engine.js'
+import {create,step,view,type,values} from './gold-engine.mjs'
+import {goldRoom} from './gold-room.mjs'
 import {icon,names,tint,scenery} from './gold-art.js'
 
 const $=id=>document.getElementById(id)
@@ -10,8 +11,8 @@ const title=()=>t('دار الدهب','Gold House')
 const label=i=>names[i][ar()?0:1]
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const money=n=>n.toLocaleString('en-US')
-let v=null,local=null,chosen=[],busy=false,offset=0,clock,session=0
-let audio,sound=localStorage.goldSound!=='off',transport,authLoading
+let v=null,local=null,chosen=[],busy=false,offset=0,clock
+let audio,sound=localStorage.goldSound!=='off',bridge,onlineLoading
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const aiNames=[['نور','Noor'],['رامي','Rami'],['سلمى','Salma'],['زيد','Zaid'],['ليلى','Layla']]
 const who=i=>v.players[i].bot?aiNames[Number(v.players[i].name.split(' ')[1])-1][ar()?0:1]:esc(v.players[i].name)
@@ -71,12 +72,12 @@ function intro(){
  $('nickname').oninput=e=>localStorage.goldName=e.target.value
 }
 function lobby(){
- const host=v.me===0,bots=v.players.filter(p=>p.bot).length
+ const host=v.host??(v.me===0),bots=v.players.filter(p=>p.bot).length
  app.innerHTML=`<section class="panel waiting"><div class="eyebrow">${title()} · ${local?t('تدريب','Practice'):t('كود الطاولة','Room code')}</div>
  ${local?'':`<div class="room"><strong dir="ltr">${v.code}</strong>${btn('invite',t('دعوة','Invite'),'teal')}</div>`}
  <div class="modes">${['Basic','Pro'].map((name,i)=>btn('mode',t(i?'محترف':'أساسي',name),v.pro===!!i?'gold':'',!host||v.pro===!!i)).join('')}</div>
  <p>${v.pro?t('٦ كروت · حركتين · تطوير ودهب مضاعف','6 cards · Two actions · Upgrades and double Gold'):t('٥ كروت · حركة واحدة في الدور','5 cards · One action per turn')}</p>
- <div class="seats">${Array.from({length:6},(_,i)=>v.players[i]?`<div class="seat"><b>${i+1}</b> ${who(i)} ${i===v.me?' · '+me():''} <small>${!i?t('الموزّع','Dealer'):v.players[i].bot?t('كمبيوتر','Bot'):''}</small></div>`:`<div class="seat empty">${t('متاح','Open')}</div>`).join('')}</div>
+ <div class="seats">${Array.from({length:6},(_,i)=>v.players[i]?`<div class="seat"><b>${i+1}</b> ${who(i)} ${v.players[i].online===false?'○ '+t('غير متصل','Offline'):''} ${i===v.me?' · '+me():''} <small>${!i?t('الموزّع','Dealer'):v.players[i].bot?t('كمبيوتر','Bot'):''}</small></div>`:`<div class="seat empty">${t('متاح','Open')}</div>`).join('')}</div>
  ${host?`<div class="row">${btn('bot',t('+ لاعب آلي','+ Add bot'),'teal',v.players.length>=6)}${btn('remove',t('− إزالة','− Remove bot'),'',!bots)}</div>
  ${btn('start',t('وزّع الكروت','Deal cards'),'wide gold',v.players.length<2)}`:`<p>${t('مستنيين الموزّع يبدأ…','Waiting for the dealer…')}</p>`}
  <div class="status" id="status" role="status"></div></section>`
@@ -91,7 +92,7 @@ function opponent(p,i){
  const target=v.duel?.target===i
  const exposed=chosen.length===1 && v.options.some(m=>m.kind==='raid' && m.target===i && m.cards[0]===chosen[0])
  return `<article class="rival ${v.active===i?'active':''} ${target||exposed?'target':''}">
- <b>${i===v.dealer?'♛ ':''}${who(i)}</b>
+ <b>${i===v.dealer?'♛ ':''}${who(i)}${p.online===false?'<small> · '+t('غير متصل','Offline')+'</small>':''}</b>
  <div class="mini" id="seat${i}">${Array.from({length:p.count},back).join('')} <small>×${p.count}</small></div>
  ${stack(p,i)}</article>`
 }
@@ -145,7 +146,7 @@ function scores(){
  <h1>${ranking.filter(p=>p.total===ranking[0].total).map(p=>who(p.i)).join(' + ')}</h1><p>${t('أعلى ثروة','Highest fortune')}</p>
  ${ranking.map((p,i)=>`<details ${i?'':'open'}><summary>${who(p.i)}<strong dir="ltr" data-total="${p.total}">0</strong></summary>
  ${p.tally.map((n,k)=>n?`<div class="line"><span style="color:${tint(k)}">${icon(k)}</span>${label(k)}<b dir="ltr">${n} × ${values[k]} = ${n*values[k]}</b></div>`:'').join('')||'—'}</details>`).join('')}
- ${v.me===0?btn('again',t('العب تاني','Play again'),'gold wide'):t('في انتظار الموزّع','Waiting for dealer')}
+ ${(v.host??(v.me===0))?btn('again',t('العب تاني','Play again'),'gold wide'):t('في انتظار الموزّع','Waiting for dealer')}
  ${btn('leave',t('خروج','Exit'),'wide')}</section>`
  const start=performance.now()
  function count(now){
@@ -298,7 +299,13 @@ function motion(old,before){
 }
 
 function update(next){
- if(v && next.rev<=v.rev)return
+ if(v && next.rev<v.rev)return
+ if(v && next.rev===v.rev){
+  if(next.host===v.host && v.players.every((p,i)=>p.online===next.players[i].online))return
+  v=next
+  render()
+  return
+ }
  const before=points(),old=v,historyOpen=$('history')?.open
  v=next
  chosen=[]
@@ -343,66 +350,55 @@ function status(text){
  if($('status'))$('status').textContent=text
  else notify(text)
 }
-async function loadAuth(){
- // The game and practice work even when Firebase CDN is unavailable.
- for(const src of ['app','database','auth','config','user']){
+async function loadOnline(){
+ // No Firebase downloads, login prompts or connection for offline practice.
+ const sdk='https://www.gstatic.com/firebasejs/9.23.0/firebase-'
+ const scripts=['app','database','auth'].map(part=>sdk+part+'-compat.js')
+ for(const file of ['firebase-config','firebase-helpers','firebase-realtime-engine','firebase-core','gamiez-auth','game-room-bridge']){
+  scripts.push('js/'+file+'.js')
+ }
+ for(const src of scripts){
   const script=document.createElement('script')
-  script.src=src==='config'?'js/firebase-config.js':src==='user'?'js/gamiez-auth.js':
-    'https://www.gstatic.com/firebasejs/9.23.0/firebase-'+src+'-compat.js'
+  script.src=src
   await new Promise((resolve,reject)=>{
-   script.onload=resolve;script.onerror=reject;document.head.append(script)
+   script.onload=resolve
+   script.onerror=reject
+   document.head.append(script)
   })
  }
  await window.GamiezAuth.whenReady()
+ return window.GamiezRoomBridge.create(goldRoom({
+  update,
+  exit:()=>home(v?.phase==='play'),
+  error:async reason=>{
+   if(bridge.getRoomCode())await bridge.leaveRoom()
+   status(message(reason))
+  }
+ }))
 }
-async function connect(){
+
+async function connect(kind,name,code){
  if(!navigator.onLine)throw Error('network')
- if(!authLoading)authLoading=loadAuth().catch(err=>{authLoading=null;throw err})
- await authLoading
- const auth=window.GamiezAuth
- if(!auth.isSignedIn()){
-  status(t('سجّل بجوجل من الزر للمتابعة','Continue with Google'))
-  const sign=document.createElement('button')
-  sign.textContent=t('الدخول بجوجل','Sign in with Google')
-  sign.onclick=async()=>{
-   try{await auth.signIn('google');if(auth.isSignedIn())run(sign.dataset.retry)}
-   catch{status(message('signin'))}
+ $('gameLoading').hidden=false
+ try{
+  onlineLoading??=loadOnline().catch(err=>{onlineLoading=null;throw err})
+  bridge=await onlineLoading
+  await bridge.init()
+  if(kind==='auto'){
+   if(window.GamiezAuth.isSignedIn())await bridge.tryAutoRejoin()
+   return
   }
-  $('status').append(sign)
-  return sign
- }
- const user=auth.currentUser()
- transport=async body=>{
-  const url='https://us-central1-'+window.GAMIEZ_FIREBASE_CONFIG.projectId+'.cloudfunctions.net/goldHouse'
-  const token=await user.getIdToken()
-  const response=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(35000)})
-  const data=await response.json()
-  if(!response.ok)throw Error(data.error)
-  return data
- }
-}
-async function watch(id){
- let retry=0
- while(id===session && v && !local){
-  try{
-   const next=await transport({kind:'wait',rev:v.rev,code:v.code})
-   if(id!==session)return
-   if(retry)notify(t('رجع الاتصال','Reconnected'))
-   retry=0
-   update(next)
-  }catch(err){
-   if(id!==session)return
-   if(['missing','signin'].includes(err.message)){
-    home();status(message(err.message));return
-   }
-   notify(t('بنحاول نرجع الاتصال…','Reconnecting…'))
-   await new Promise(resolve=>setTimeout(resolve,Math.min(8000,1000*2**retry++)))
+  const playerName=name||window.GamiezAuth.displayName()||t('لاعب','Player')
+  if(kind==='create')await bridge.createRoom({playerName})
+  else {
+   if(!codePattern.test(code))throw Error('missing')
+   await bridge.joinRoom({roomCode:code,playerName,reconnectOnly:kind==='resume'})
   }
+ }finally{
+  $('gameLoading').hidden=true
  }
 }
 function home(keepRoom=false){
- session++
  clearTimeout(clock)
  if(!local&&!keepRoom)delete localStorage.goldRoom
  v=null;local=null;offset=0;chosen=[]
@@ -434,7 +430,6 @@ async function run(kind){
  }
  if(kind==='clear'){chosen=[];hand();return}
  if(kind==='leave' && v.phase==='play' && !confirm(t('تخرج؟ تقدر ترجع تاني.','Leave the table? You can rejoin.')))return
- const id=session
  busy=true
  try {
   if(!v){
@@ -446,33 +441,28 @@ async function run(kind){
     return
    }
    const code=kind==='resume'?localStorage.goldRoom:$('code').value
-   status(t('جاري الاتصال…','Connecting…'))
-   const sign=await connect()
-   if(sign){sign.dataset.retry=kind;return}
-   status(t('جاري فتح الطاولة…','Opening room…'))
-   const next=await transport({kind:kind==='create'?'create':'join',code,name:name||window.GamiezAuth.displayName()||t('لاعب','Player')})
-   update(next)
-   watch(id)
+   await connect(kind,name,code)
    return
   }
   if(kind==='leave'){
-   if(!local && v.phase==='lobby'){
-    try{await transport({kind,code:v.code,rev:v.rev})}
-    catch{notify(t('مقدرناش نأكد الخروج من الطاولة','Could not confirm departure'))}
+   if(local)home()
+   else {
+    if(v.phase==='lobby' && !v.host)await bridge.send({type:'leave'},{dedupeScope:'unique'})
+    await bridge.leaveRoom()
    }
-   home(!local && v.phase==='play')
    return
   }
   const move=kind.startsWith('move-')?v.options[Number(kind.slice(5))]:{kind}
-  const cmd={...move,rev:v.rev,code:v.code}
+  const cmd={...move,rev:v.rev}
   if(local){
    step(local,'practice',cmd)
    update(view(local,'practice'))
   } else {
-   const next=await transport(cmd)
-   if(session===id)update(next)
+   await bridge.send({type:'gold',...cmd},{dedupeScope:'unique'})
   }
- }catch(err){status(message(err.message))}
+ }catch(err){
+  status(err.code==='auth/cancelled-by-user'?message('signin'):message(err.message))
+ }
  finally{busy=false}
 }
 document.addEventListener('click',event=>{
@@ -492,3 +482,7 @@ document.addEventListener('click',event=>{
 $('sky').innerHTML=scenery()
 language(localStorage.goldLang||'ar')
 render()
+
+$('gameLoading').hidden=true
+if(navigator.onLine && codePattern.test(localStorage.goldRoom) &&
+   location.hash==='#'+localStorage.goldRoom)run('auto')

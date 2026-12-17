@@ -211,7 +211,10 @@ test('database.rules.json is strict valid JSON with required privacy & authority
 
   assert.equal(parsed.rules['.read'], false);
   assert.equal(parsed.rules['.write'], false);
-  assert.equal(parsed.rules.rooms['.read'], false);
+  // The parent grant is restricted to the verified Google admin already in the hub rules.
+  const admin = "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)";
+  assert.equal(parsed.rules.rooms['.read'], admin);
+  assert.equal(parsed.rules.rooms['.write'], admin);
 
   const room = parsed.rules.rooms['$roomCode'];
   assert.ok(room.meta['.read'].includes('auth != null'));
