@@ -556,9 +556,9 @@ test('domino.html preserves 36 tiles, 2v2 teams, and private hand isolation', ()
   assert.equal(bundle.privateStates.p2.hand.length, S.g.players[1].hand.length);
 });
 
-test('eqlib7.html preserves 94-card deck, Flip-7 + x2 scoring, and Second Chance save', () => {
+test('eqlib7.html preserves the 94 standard cards, Flip-7 + x2 scoring, and Second Chance save', () => {
   const { adapter, exports } = loadGameEnvironment('eqlib7.html');
-  assert.equal(exports.newDeck().length, 94, '94-card Flip-7 deck preserved');
+  assert.equal(exports.newDeck().filter(c => !['steal', 'swap'].includes(c.v)).length, 94);
 
   // Verify score(): sum of numbers * x2 + flat modifiers + 15 Flip-7 bonus
   const flipHand = {
@@ -682,4 +682,214 @@ test('phase10.html host exit leaves room (failover) instead of cancelling to lob
   assert.equal(adapter.handleAction(S, { type: 'lobby', id: 'h1' }, guestCtx), false);
   assert.equal(adapter.handleAction(S, { type: 'lobby', id: 'p2' }, guestCtx), true);
   assert.equal(S.g, null);
+});
+
+const numberCard = v => ({ t: 'n', v });
+const modifier = v => ({ t: 'm', v });
+const special = v => ({ t: 'a', v });
+function flipRoom(count = 2) {
+  const { adapter, exports, sandbox } = loadGameEnvironment('eqlib7.html');
+  let seed = count;
+  sandbox.Math = Object.create(Math);
+  sandbox.Math.random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const ctx = makeCtx('h1'), S = adapter.createInitialState('h1', 'Host');
+  for (let i = 1; i < count; i++) adapter.handleAction(S, { type: 'hello', id: 'p'+i, name: 'Seat'+i }, ctx);
+  const act = (id, type, fields = {}) => adapter.handleAction(S, { id, type, step: S.g?.step, ...fields }, ctx);
+  act('h1', 'start');
+  const g = S.g;
+  const tick = () => { ctx.advanceNow(2000); return adapter.onTick(S, ctx); };
+  const deal = (v, p = 0) => {
+    g.deck.push(special(v));
+    g.q = [{ k: 'deal', p }];
+    tick(); tick();
+  };
+  return { g, tick, act, deal, score: exports.score, view: () => adapter.buildBundle(S, ctx).publicState.g };
+}
+
+test('Flip deck doubles only standard cards above six seats and keeps one of each special', () => {
+  for (const count of [2,6,7,10,18]) {
+    const {g,view} = flipRoom(count);
+    const copies = count > 6 ? 2 : 1;
+    assert.equal(g.deck.length,94*copies+2);
+    assert.equal(view().copies,copies);
+    const qty = (t,v) => g.deck.filter(c=>c.t===t && c.v===v).length;
+    for(let n=0;n<=12;n++) assert.equal(qty('n',n),Math.max(1,n)*copies);
+    for(const m of [2,4,6,8,10,'x2']) assert.equal(qty('m',m),copies);
+    for(const a of ['freeze','flip3','sc']) assert.equal(qty('a',a),3*copies);
+    for(const a of ['steal','swap']) assert.equal(qty('a',a),1);
+  }
+});
+
+test('Steal enforces active target, sender, step and physical card selection', () => {
+  const {g,deal,act,view,score} = flipRoom(3);
+  const [a,b,c]=g.players;
+  a.line=[numberCard(4),modifier('x2')];
+  b.line=[numberCard(7),modifier('x2'),modifier(6)];
+  c.status='stay';c.sc=true;
+  deal('steal');
+  const step=g.step;
+  assert.equal(view().wait.k,'steal');
+  for(const [id,i,slot] of [['p1',1,1],['h1',0,1],['h1',1,0],['h1',1,-1],['h1',2,-1],['h1',1,99]])
+    assert.equal(act(id,'steal',{i,slot}),false);
+  assert.equal(act('h1','steal',{i:1,slot:1}),true);
+  assert.equal(score(a),16);
+  assert.equal(score(b),13);
+  assert.match(view().ev.text,/Host.*×2.*Seat1/);
+  assert.equal(act('h1','steal',{i:1,slot:1,step}),false);
+  assert.equal(g.discard.length,0);
+  b.sc=true;
+  deal('steal');
+  assert.ok(act('h1','steal',{i:1,slot:-1}));
+  assert.equal(a.sc,true); assert.equal(b.sc,false);
+});
+
+test('Steal kept by choice or default gives exactly five after multipliers, never on bust or in discard', () => {
+  for(const choice of [true,false]){
+    const {g,deal,act,score,tick}=flipRoom();
+    const [a,b]=g.players;
+    a.line=[1,2,3,4,5,6].map(numberCard).concat(modifier('x2'));
+    b.sc=choice;
+    deal('steal');
+    if(choice)assert.ok(act('h1','keep'));
+    assert.equal(g.wait,null);
+    assert.equal(score(a),47);
+    a.status='bust';assert.equal(score(a),0);
+    a.status='stay';b.status='froze';
+    tick();
+    assert.equal(a.got,47);
+    assert.ok(act('h1','next'));
+    assert.equal(g.discard.some(c=>c.v==='steal'),false);
+    assert.equal(a.line.length,0);
+  }
+});
+
+test('Swap resolves duplicate numbers on both sides, including independent saves', () => {
+  for(const flags of [0,1,2,3]){
+    const {g,deal,act,view}=flipRoom();
+    const [a,b]=g.players;
+    a.line=[1,9].map(numberCard);b.line=[9,1].map(numberCard);
+    a.sc=!!(flags&1);b.sc=!!(flags&2);
+    deal('swap');
+    assert.equal(act('h1','keep'),false);
+    assert.equal(act('h1','swap',{i:1,own:4,slot:0}),false);
+    assert.ok(act('h1','swap',{i:1,own:0,slot:0}));
+    assert.equal(a.status,flags&1?'active':'bust');
+    assert.equal(b.status,flags&2?'active':'bust');
+    assert.equal(a.sc||b.sc,false);
+    assert.equal(g.discard.length,2*((flags&1)+(flags>>1)));
+    assert.equal(g.phase,flags?'play':'roundEnd');
+    assert.match(view().ev.text,/Host.*1.*9.*Seat1/);
+    assert.equal(a.flip7||b.flip7,false);
+  }
+});
+
+test('Swap skips unusable draws, exchanges zero and checks both unique counts', () => {
+  const {g,deal,act}=flipRoom();
+  const [a,b]=g.players;
+  b.line=[numberCard(12)];
+  deal('swap');assert.equal(g.wait,null);
+  a.line=[numberCard(0)];b.status='froze';
+  deal('swap');assert.equal(g.wait,null);
+  assert.equal(g.discard.length,0);
+  b.status='active';b.line=[1,2,3,4,5,6,12].map(numberCard);
+  deal('swap');
+  assert.ok(act('h1','swap',{i:1,own:0,slot:6}));
+  assert.equal(a.line[0].v,12);
+  assert.equal(b.flip7,true);
+  assert.equal(b.got,36);
+  assert.equal(g.phase,'roundEnd');
+});
+
+test('Substitute values protection, upgrades low numbers and can force an opponent bust', () => {
+  for(const scenario of ['steal','sc','upgrade','bust']){
+    const {g,deal,act}=flipRoom();
+    const [a,b]=g.players;
+    a.line=[numberCard(12),modifier(10)]; a.sc=true;
+    b.line=[numberCard(5),numberCard(1)];
+    if(scenario==='steal')a.line.push(modifier('x2'));
+    if(scenario==='bust'){a.sc=false;a.line.push(numberCard(5));}
+    deal(['steal','sc'].includes(scenario)?'steal':'swap',1);
+    assert.ok(act('h1','force'));
+    if(scenario==='steal')assert.equal(b.line.at(-1).v,'x2');
+    if(scenario==='sc')assert.ok(b.sc && !a.sc);
+    if(scenario==='upgrade')assert.equal(a.line.at(-1).v,1);
+    if(scenario==='bust')assert.equal(a.status,'bust');
+  }
+});
+
+test('Reshuffle only recycles discarded standard cards and never fabricates an empty deck', () => {
+  const {g,tick,view}=flipRoom();
+  g.deck=[numberCard(9)];
+  g.discard=[modifier(2),special('swap'),special('steal')];
+  g.q=[{k:'deal',p:0},{k:'deal',p:0},{k:'deal',p:1}];
+  tick();
+  assert.equal(view().shuffles,1);assert.equal(view().deck,1);
+  assert.equal(g.deck[0].v,2);
+  tick();tick();
+  assert.equal(g.phase,'roundEnd');assert.equal(g.deck.length,0);
+  assert.equal(g.players[0].got,11);
+});
+
+test('Flip Three pauses for one-time effects, resumes, and retires actions on early end', () => {
+  const {g,tick,act}=flipRoom();
+  const [a,b]=g.players;
+  a.line=[numberCard(1)];b.line=[numberCard(9),modifier(8)];
+  g.deck=[numberCard(4),special('swap'),special('steal')];
+  g.q=[{k:'flip',p:0,left:3,held:[]}];
+  tick();tick();
+  assert.equal(g.wait.k,'steal');
+  act('h1','steal',{i:1,slot:1});
+  tick();tick();
+  assert.equal(g.wait.k,'swap');
+  act('h1','swap',{i:1,own:0,slot:0});
+  tick();
+  assert.equal(a.line.map(c=>c.v).join(','),'8,9,4');
+  assert.equal(g.discard.length,0);
+  a.line=[1,2,3,4,5,6].map(numberCard);
+  g.deck=[numberCard(7)];
+  g.q=[{k:'flip',p:0,left:2,held:[special('freeze'),special('steal')]},{k:'act',by:1,card:special('swap')}];
+  tick();
+  assert.equal(g.phase,'roundEnd');
+  assert.equal(g.discard.map(c=>c.v).join(','),'freeze');
+});
+
+test('Flip conserves every standard card over 20 rounds at 2, 6, 7 and 18 seats', () => {
+  for (const count of [2,6,7,18]) {
+    const {g,act,tick}=flipRoom(count);
+    g.target=1e6;
+    const standard=cards=>cards.filter(c=>!['steal','swap'].includes(c.v)).map(c=>c.t+c.v).sort().join(',');
+    const original=standard(g.deck);
+    const seen=new Set();
+    let event=0;
+    for(let steps=0;steps<12000;steps++){
+      if(g.phase==='roundEnd'){
+        const inventory=[...g.deck,...g.discard,...g.players.flatMap(p=>p.sc?[...p.line,special('sc')]:p.line)];
+        assert.equal(standard(inventory),original);
+        assert.ok(!g.discard.some(c=>['steal','swap'].includes(c.v)));
+        if(g.round===20)break;
+        assert.ok(act('h1','next'));
+      }else if(!g.wait){
+        assert.ok(tick());
+        if(g.ev.n!==event && ['steal','swap'].includes(g.ev.card?.v)){
+          assert.ok(!seen.has(g.ev.card.v));
+          seen.add(g.ev.card.v);
+        }
+        event=g.ev.n;
+      }else{
+        const w=g.wait, p=g.players[w.p];
+        if(w.k==='turn')assert.ok(act(p.u,p.line.length<5?'hit':'stay'));
+        else if(w.p!==0)assert.ok(act('h1','force'));
+        else if(w.k==='steal')assert.ok(act(p.u,'keep'));
+        else if(w.k==='target')assert.ok(act(p.u,'target',{i:w.targets[0]}));
+        else{
+          const i=w.targets[0],first=q=>q.line.findIndex(c=>c.t==='n');
+          assert.ok(act(p.u,'swap',{i,own:first(p),slot:first(g.players[i])}));
+        }
+      }
+    }
+    assert.equal(g.round,20);
+    assert.equal(g.phase,'roundEnd');
+    assert.equal(seen.size,2);
+    assert.ok(g.shuffles>0);
+  }
 });

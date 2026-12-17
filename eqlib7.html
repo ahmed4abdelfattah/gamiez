@@ -41,7 +41,7 @@
     const H = window.GamiezHelpers;
     const FB = window.GamiezFirebase;
     const DELAY = window.TEST_DELAY || 1000, MAX = 18;
-    const ACT = { freeze: ['❄️', 'تجميد'], flip3: ['3️⃣', 'اسحب ٣'], sc: ['💚', 'فرصة تانية'] };
+    const ACT = { freeze: ['❄️', 'تجميد'], flip3: ['3️⃣', 'اسحب ٣'], sc: ['💚', 'فرصة تانية'], steal: ['🥷', 'سرقة'], swap: ['⇄', 'تبديل'] };
 
     const store = {
       get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -101,22 +101,34 @@
     let V = null, lastKey = '', lastEv = null;
     let rulesOpen = false, flying = null, sheetReady = false, sheetT = 0, counts = {};
 
-    /* ───── الرزمة: 94 كارت ───── */
-    function newDeck() {
+    /* ───── الرزمة الأساسية: 94 كارت ───── */
+    function standardDeck() {
       const d = [{ t: 'n', v: 0 }];
       for (let v = 1; v <= 12; v++) for (let i = 0; i < v; i++) d.push({ t: 'n', v });
       for (const v of [2, 4, 6, 8, 10, 'x2']) d.push({ t: 'm', v });
       for (const v of ['freeze', 'flip3', 'sc']) for (let i = 0; i < 3; i++) d.push({ t: 'a', v });
-      return shuffle(d);
+      return d;
+    }
+
+    const singleUse = c => c.t === 'a' && (c.v === 'steal' || c.v === 'swap');
+    const uniqueNumbers = p => new Set(p.line.filter(c => c.t === 'n').map(c => c.v)).size;
+    function newDeck(count) {
+      const d = standardDeck();
+      if (count > 6) d.push(...standardDeck());
+      return shuffle([...d, { t: 'a', v: 'steal' }, { t: 'a', v: 'swap' }]);
+    }
+
+    function discard(g, ...cards) {
+      g.discard.push(...cards.filter(c => !singleUse(c)));
     }
 
     function score(p) {
       if (p.status === 'bust' || p.status === 'out') return 0;
       const nums = p.line.filter(c => c.t === 'n');
       let s = nums.reduce((a, c) => a + c.v, 0);
-      if (p.line.some(c => c.v === 'x2')) s *= 2;
+      s *= 2 ** p.line.filter(c => c.v === 'x2').length;
       s += p.line.filter(c => c.t === 'm' && c.v !== 'x2').reduce((a, c) => a + c.v, 0);
-      return s + (nums.length >= 7 ? 15 : 0);
+      return s + (uniqueNumbers(p) >= 7 ? 15 : 0) + (p.line.some(c => c.v === 'steal') ? 5 : 0);
     }
 
     const actives = S => S.g.players.map((p, i) => i).filter(i => S.g.players[i].status === 'active');
@@ -126,10 +138,23 @@
       g.log.push(text);
       if (g.log.length > 30) g.log.shift();
     }
+    function refill(g) {
+      if (g.deck.length || !g.discard.length) return;
+      g.deck = shuffle(g.discard.filter(c => !singleUse(c)));
+      g.discard = [];
+      if (g.deck.length) g.shuffles++;
+    }
+
     function draw(S) {
       const g = S.g;
-      if (!g.deck.length) { g.deck = g.discard.length ? shuffle(g.discard) : newDeck(); g.discard = []; g.shuffles++; }
-      return g.deck.pop();
+      refill(g);
+      const c = g.deck.pop();
+      refill(g); // Refill immediately when the last live card is drawn.
+      if (!c) {
+        say(S, 'كل الكروت على الترابيزة، الجولة خلصت', 'stay');
+        endRound(S);
+      }
+      return c;
     }
 
     function startGame(S, ctx) {
@@ -138,7 +163,7 @@
       S.g = {
         round: 0, target: S.set.target, dealer: -1,
         players: ids.map(u => ({ u, name: S.m[u].n, total: 0, line: [], sc: false, status: 'active' })),
-        deck: newDeck(), discard: [], shuffles: 0, q: [], wait: null,
+        deck: newDeck(ids.length), copies: ids.length > 6 ? 2 : 1, discard: [], shuffles: 0, q: [], wait: null,
         step: (S.base = (S.base || 0) + 100000), ev: { n: 0 }, log: [], winner: null, next: 0
       };
       newRound(S, ctx);
@@ -146,7 +171,7 @@
 
     function newRound(S, ctx) {
       const g = S.g;
-      for (const p of g.players) { g.discard.push(...p.line); if (p.sc) g.discard.push({ t: 'a', v: 'sc' }); p.line = []; p.sc = false; }
+      for (const p of g.players) { discard(g, ...p.line); if (p.sc) discard(g, { t: 'a', v: 'sc' }); p.line = []; p.sc = false; }
       for (const u of S.order) if (ctx.isOnline(u) && g.players.length < MAX && !g.players.some(p => p.u === u)) g.players.push({ u, name: S.m[u].n, total: 0, line: [], sc: false, status: 'active' });
       for (const p of g.players) { p.status = ctx.isOnline(p.u) ? 'active' : 'out'; p.got = 0; p.flip7 = false; }
       g.round++;
@@ -160,7 +185,7 @@
 
     function endRound(S) {
       const g = S.g;
-      for (const t of g.q) { if (t.card) g.discard.push(t.card); if (t.held) g.discard.push(...t.held); }
+      for (const t of g.q) { if (t.card) discard(g, t.card); if (t.held) discard(g, ...t.held); }
       g.q = []; g.wait = null; g.step++;
       for (const p of g.players) { p.got = score(p); p.total += p.got; }
       const top = Math.max(...g.players.map(p => p.total)), best = g.players.filter(p => p.total === top);
@@ -168,17 +193,31 @@
       else g.phase = 'roundEnd';
     }
 
+    // A draw and each half of a swap resolve the same duplicate rule.
+    function addNumber(g, p, c) {
+      const duplicate = p.line.some(x => x.t === 'n' && x.v === c.v);
+      if (duplicate && p.sc) {
+        p.sc = false;
+        discard(g, c, { t: 'a', v: 'sc' });
+        return 'save';
+      }
+      p.line.push(c);
+      if (duplicate) p.status = 'bust';
+      p.flip7 = !duplicate && uniqueNumbers(p) >= 7;
+      return duplicate ? 'bust' : 'card';
+    }
+
     function receive(S, i, c, flip) {
       const g = S.g, p = g.players[i];
+      if (!c) return;
       if (c.t === 'n') {
-        if (p.line.some(x => x.t === 'n' && x.v === c.v)) {
-          if (p.sc) { p.sc = false; g.discard.push(c, { t: 'a', v: 'sc' }); return say(S, `💚 ${p.name} سحب ${c.v} مكرر وفرصته التانية أنقذته`, 'save', i, c); }
-          p.line.push(c); p.status = 'bust'; return say(S, `💥 ${p.name} سحب ${c.v} مكرر واتحرق!`, 'bust', i, c);
-        }
-        p.line.push(c); say(S, `${p.name} سحب ${c.v}`, 'card', i, c);
-        if (p.line.filter(x => x.t === 'n').length >= 7) {
-          p.flip7 = true; say(S, `🎉 ${p.name} قلب ٧! بونص 15 والجولة خلصت`, 'flip7', i, c);
-          if (flip) { g.discard.push(...flip.held); flip.held = []; }
+        const result = addNumber(g, p, c);
+        if (result === 'save') return say(S, `💚 ${p.name} سحب ${c.v} مكرر وفرصته التانية أنقذته`, 'save', i, c);
+        if (result === 'bust') return say(S, `💥 ${p.name} سحب ${c.v} مكرر واتحرق!`, 'bust', i, c);
+        say(S, `${p.name} سحب ${c.v}`, 'card', i, c);
+        if (p.flip7) {
+          say(S, `🎉 ${p.name} قلب ٧! بونص 15 والجولة خلصت`, 'flip7', i, c);
+          if (flip) { discard(g, ...flip.held); flip.held = []; }
           endRound(S);
         }
         return;
@@ -186,14 +225,14 @@
       if (c.t === 'm') { p.line.push(c); return say(S, `${p.name} خد ${c.v === 'x2' ? '×2' : '+' + c.v}`, 'card', i, c); }
       say(S, `${p.name} سحب «${ACT[c.v][1]}»`, 'act', i, c);
       if (c.v === 'sc') { if (!p.sc) p.sc = true; else g.q.unshift({ k: 'act', by: i, card: c }); }
-      else if (flip) flip.held.push(c);
+      else if (flip && !singleUse(c)) flip.held.push(c);
       else g.q.unshift({ k: 'act', by: i, card: c });
     }
 
     function applyCard(S, by, cardObj, t) {
       const g = S.g, a = g.players[by], b = g.players[t], who = by === t ? 'نفسه' : b.name;
       if (cardObj.v === 'sc') { b.sc = true; return say(S, `💚 ${a.name} ادّى فرصة تانية لـ ${b.name}`, 'save', t, cardObj); }
-      g.discard.push(cardObj);
+      discard(g, cardObj);
       if (cardObj.v === 'freeze') { b.status = 'froze'; say(S, `❄️ ${a.name} جمّد ${who}`, 'act', t, cardObj); }
       else { g.q.unshift({ k: 'flip', p: t, left: 3, held: [] }); say(S, `3️⃣ ${a.name} خلّى ${who} يسحب ٣ كروت`, 'act', t, cardObj); }
     }
@@ -209,31 +248,119 @@
       if (task.k === 'deal') { if (g.players[task.p].status === 'active') receive(S, task.p, draw(S)); return; }
       if (task.k === 'flip') {
         const p = g.players[task.p];
-        if (p.status !== 'active') { g.discard.push(...task.held); return; }
+        if (p.status !== 'active') { discard(g, ...task.held); return; }
         task.left--;
         const c = draw(S); receive(S, task.p, c, task);
-        if (g.phase !== 'play') return;
-        if (p.status !== 'active') { g.discard.push(...task.held); return; }
+        if (g.phase !== 'play' || p.status !== 'active') { discard(g, ...task.held); return; }
         const rest = task.left > 0 ? [task] : task.held.map(cardObj => ({ k: 'act', by: task.p, card: cardObj }));
-        const extra = g.q.length && g.q[0].k === 'act' && g.q[0].card.v === 'sc' && g.q[0].by === task.p && c.v === 'sc' ? [g.q.shift()] : [];
+        // Immediate decisions interrupt Flip Three. Preserve its remaining draws and held actions.
+        const extra = g.q[0]?.card === c ? [g.q.shift()] : [];
         g.q.unshift(...extra, ...rest); return;
       }
       if (task.k === 'act') {
         const p = g.players[task.by];
+        if (singleUse(task.card)) {
+          if (p.status !== 'active') return;
+          const kind = task.card.v;
+          const targets = actives(S).filter(i => i !== task.by && slots(g.players[i], kind).length);
+          if (kind === 'steal' && !targets.length) return keep(S, task.by, task.card);
+          if (!targets.length || (kind === 'swap' && !slots(p, kind).length)) {
+            say(S, '⇄ مفيش أرقام تتبدّل، كارت التبديل خرج من اللعبة', 'special');
+            return;
+          }
+          g.wait = { k: kind, p: task.by, card: task.card, targets };
+          g.step++;
+          return;
+        }
         const targets = p.status === 'active' ? actives(S).filter(i => task.card.v !== 'sc' || !g.players[i].sc) : [];
-        if (!targets.length) { g.discard.push(task.card); return; }
+        if (!targets.length) { discard(g, task.card); return; }
         if (targets.length === 1) return applyCard(S, task.by, task.card, targets[0]);
         g.wait = { k: 'target', p: task.by, card: task.card, targets }; g.step++;
       }
     }
 
-    function choose(S, kind_, i, ctx) {
+    // Line indices identify physical cards (including duplicate modifiers).
+    // Second Chance is stored separately by the original engine.
+    function slots(p, kind) {
+      const result = p.line.flatMap((c, j) => (kind === 'swap' ? c.t === 'n' : c.t !== 'n') ? [j] : []);
+      if (kind === 'steal' && p.sc) result.push(-1);
+      return result;
+    }
+    const atSlot = (p, j) => j === -1 ? { t: 'a', v: 'sc' } : p.line[j];
+    const label = c => c.t === 'a' ? ACT[c.v][1] : c.t === 'n' ? String(c.v) : c.v === 'x2' ? '×2' : '+' + c.v;
+    function keep(S, by, c) {
+      const p = S.g.players[by];
+      p.line.push(c);
+      say(S, '🥷 ' + p.name + ' احتفظ بالسرقة · +5 لو ما اتحرقش', 'special', by);
+    }
+
+    function exchange(S, w, i, slot, own) {
+      const g = S.g, a = g.players[w.p], b = g.players[i];
+      if (a.status !== 'active' || !w.targets.includes(i) || i === w.p || b.status !== 'active' ||
+          !slots(b, w.k).includes(slot)) return false;
+      const incoming = atSlot(b, slot);
+      if (w.k === 'steal') {
+        if (slot === -1) {
+          b.sc = false;
+          if (a.sc) g.q.unshift({ k: 'act', by: w.p, card: incoming });
+          else a.sc = true;
+        } else a.line.push(b.line.splice(slot, 1)[0]);
+        say(S, `🥷 ${a.name} سرق ${label(incoming)} من ${b.name}`, 'special', w.p);
+      } else {
+        if (!slots(a, 'swap').includes(own)) return false;
+        const outgoing = a.line.splice(own, 1)[0];
+        b.line.splice(slot, 1);
+        // Both cards are out before duplicate checks. Resolve both sides before ending the round.
+        const notes = [`⇄ ${a.name} بدّل ${outgoing.v} مع ${incoming.v} بتاع ${b.name}`];
+        for (const [p, c] of [[a, incoming], [b, outgoing]]) {
+          const result = addNumber(g, p, c);
+          if (result === 'save') notes.push('💚 فرصة تانية أنقذت ' + p.name);
+          if (result === 'bust') notes.push('💥 ' + p.name + ' اتحرق');
+          if (p.flip7) notes.push('🎉 ' + p.name + ' قلب ٧');
+        }
+        say(S, notes.join(' · '), 'special', w.p);
+        if (a.flip7 || b.flip7 || !actives(S).length) endRound(S);
+      }
+      return true;
+    }
+
+    // The host's substitute control uses the same validated choices as human players.
+    function substitute(S, ctx) {
+      const g = S.g, w = g.wait, me = g.players[w.p];
+      if (w.k === 'turn') return choose(S, 'stay', null, ctx);
+      if (w.k === 'target') return choose(S, 'target', w.targets[Math.random() * w.targets.length | 0], ctx);
+      let best = w.k === 'steal' ? 5 : -Infinity, pick = null;
+      for (const i of w.targets) {
+        const other = g.players[i];
+        for (const slot of slots(other, w.k)) {
+          const card = atSlot(other, slot);
+          if (w.k === 'steal') {
+            const value = card.v === 'x2' ? 14 : card.v === 'sc' ? (me.sc ? 0 : 11) : card.v;
+            if (value > best) { best = value; pick = { i, slot }; }
+          } else for (const own of slots(me, 'swap')) {
+            const given = me.line[own];
+            const duplicate = (p, removed, v) => p.line.some((x, j) => j !== removed && x.t === 'n' && x.v === v);
+            const risk = duplicate(me, own, card.v) ? (me.sc ? 30 : 200) : 0;
+            const pressure = duplicate(other, slot, given.v) ? (other.sc ? 8 : 50) : 0;
+            const value = card.v - given.v + pressure - risk;
+            if (value > best) { best = value; pick = { i, own, slot }; }
+          }
+        }
+      }
+      return pick ? choose(S, w.k, pick.i, ctx, pick) : choose(S, 'keep', null, ctx);
+    }
+
+    function choose(S, kind_, i, ctx, selection = {}) {
       const g = S.g, w = g.wait;
       if (!w) return false;
       if (w.k === 'turn') {
         if (kind_ === 'hit') { g.wait = null; g.q.push({ k: 'deal', p: w.p }); }
         else if (kind_ === 'stay') { g.wait = null; g.players[w.p].status = 'stay'; say(S, `✋ ${g.players[w.p].name} وقف ومعاه ${score(g.players[w.p])}`, 'stay', w.p); }
         else return false;
+      } else if (w.k === 'steal' || w.k === 'swap') {
+        if (kind_ === 'keep' && w.k === 'steal') keep(S, w.p, w.card);
+        else if (kind_ !== w.k || !exchange(S, w, i, selection.slot, selection.own)) return false;
+        g.wait = null;
       } else {
         if (kind_ !== 'target' || !w.targets.includes(i)) return false;
         g.wait = null; applyCard(S, w.p, w.card, i);
@@ -297,9 +424,9 @@
         if (host && a.type === 'lobby') { S.g = null; return true; }
         if (a.step === g.step && g.phase === 'play' && g.wait) {
           const w = g.wait;
-          if (g.players[w.p] && g.players[w.p].u === a.id) return choose(S, a.type, a.i, ctx);
+          if (g.players[w.p] && g.players[w.p].u === a.id) return choose(S, a.type, a.i, ctx, a);
           if (host && a.type === 'force') {
-            return w.k === 'turn' ? choose(S, 'stay', null, ctx) : choose(S, 'target', w.targets[Math.random() * w.targets.length | 0], ctx);
+            return substitute(S, ctx);
           }
         } else if (a.step === g.step && g.phase === 'roundEnd' && a.type === 'next' && (host || (g.players[g.dealer] && g.players[g.dealer].u === a.id))) {
           newRound(S, ctx); return true;
@@ -332,7 +459,7 @@
         if (g) {
           publicG = {
             step: g.step, phase: g.phase, round: g.round, target: g.target, dealer: g.dealer,
-            deck: g.deck.length, winner: g.winner, ev: g.ev, log: g.log.slice(-12), wait: g.wait,
+            deck: g.deck.length, copies: g.copies || 1, shuffles: g.shuffles, winner: g.winner, ev: g.ev, log: g.log.slice(-12), wait: g.wait,
             players: g.players.map(p => ({ u: p.u, name: p.name, total: p.total, line: p.line, sc: p.sc, status: p.status, flip7: p.flip7, got: p.got, score: score(p) }))
           };
           S.order.forEach(u => {
@@ -413,14 +540,16 @@
         }
         setErr('');
         render(); countUp();
+        if (og && g.shuffles > og.shuffles) FB.UI.toast('🔀 اتخلطت الكروت من جديد · Deck Reshuffled');
         if (fresh) {
           const e = g.ev;
+          if (e.type === 'special') { FB.UI.toast(e.text); Sound.play('act'); }
           if (e.card && e.p != null && g.players[e.p]) fly(e);
           else if (e.type === 'stay') { Sound.play('stay'); popAt(e.p, '✋ وقف', 'good'); }
           else Sound.play(e.type);
         }
         const w = g.wait;
-        if (w && w.p === g.seat && (!og || og.step !== g.step)) {
+        if (w && w.p === g.seat && !['steal', 'swap'].includes(w.k) && (!og || og.step !== g.step)) {
           setTimeout(() => { Sound.play('turn'); document.querySelectorAll('.banner').forEach(x => x.remove()); layer('banner', w.k === 'turn' ? 'دورك!' : 'اختار لاعب 🎯', 1100); }, fresh ? 900 : 50);
           buzz(120);
         }
@@ -455,9 +584,13 @@
         P('الهدف: أول واحد يوصل للنقط المطلوبة. لو اتعادلوا في الصدارة بتتلعب جولة كمان.'),
         P('في دورك: «اسحب» كارت كمان، أو «قف» وأمّن نقطك. لو سحبت رقم عندك منه تتحرق وتاخد صفر.'),
         P('لو جمعت 7 أرقام مختلفة: +15 والجولة تخلص للكل.'),
-        P('الرزمة 94 كارت: كل رقم من 1 لـ12 عدد نسخه بقيمته، وصفر واحد.'),
+        P('الرزمة ٩٤ كارت أساسي ومعاهم سرقة وتبديل مرة واحدة لكل ماتش. من ٧ لاعيبة بنضاعف الأساسي بس: ١٩٠ كارت بدل ٩٦.'),
+        P('كل رقم من ١ لـ١٢ عدد نسخه بقيمته، وصفر واحد في كل رزمة أساسية. لما السحب يخلص بنخلط المرمي بس.'),
+        P('🥷 سرقة: خد كارت زيادة أو فرصة تانية من لاعب لسه بيلعب، أو احتفظ بالسرقة لـ +٥ لو ما اتحرقتش. لو مفيش هدف بتحتفظ بيها تلقائي.'),
+        P('⇄ تبديل: اختار رقم عندك وبعدين رقم من لاعب لسه بيلعب. التكرار يحرق أيّ منكم إلا لو معاه فرصة تانية. لو مفيش أرقام متاحة، التبديل يخرج من اللعبة.'),
+        P('السرقة والتبديل بيتلعبوا فورًا حتى وسط اسحب ٣، ومش بيتحسبوا ضمن السبعة.'),
         P('❄️ تجميد: اللي تختاره يقف بنقطه. 3️⃣ اسحب ٣: اللي تختاره يسحب 3 كروت. 💚 فرصة تانية: تنقذك من رقم مكرر، ومعاك واحدة بس والزيادة تديها لغيرك.'),
-        P('×2 بتضاعف مجموع الأرقام، وبعدها تتجمع كروت +2 لـ+10.'));
+        P('كل ×2 بتضاعف مجموع الأرقام، واتنين ×2 يعملوا ×4، وبعدها تتجمع كروت +2 لـ+10.'));
       d.open = rulesOpen; d.ontoggle = () => (rulesOpen = d.open);
       return d;
     }
@@ -523,12 +656,12 @@
 
     const STATUS = { active: '', stay: '✋ وقف', froze: '❄️ متجمد', bust: '💥 اتحرق', out: '💤 برا' };
     function hand(p, i, size) {
-      const nums = p.line.filter(c => c.t === 'n'), list = [p.sc && { t: 'a', v: 'sc' }, ...p.line.filter(c => c.t === 'm'), ...nums].filter(Boolean);
+      const nums = p.line.filter(c => c.t === 'n'), list = [p.sc && { t: 'a', v: 'sc' }, ...p.line.filter(c => c.t !== 'n'), ...nums].filter(Boolean);
       const els = list.map((c, k) => card(c, size + (p.status === 'bust' && k === list.length - 1 ? ' dup' : '')));
       if (flying && flying.p === i) { const m = els.filter(x => x.dataset.c === flying.c)[flying.n]; if (m) m.classList.add('incoming'); }
       return el('div', { class: 'cards' }, els.length ? els : T('span', 'لسه مفيش كروت', 'empty'));
     }
-    const dots = p => { const n = Math.min(7, new Set(p.line.filter(c => c.t === 'n').map(c => c.v)).size); return el('div', { class: 'dots', 'aria-label': n + ' من 7' }, Array.from({ length: 7 }, (_, k) => el('i', { class: k < n ? 'on' : '' }))); };
+    const dots = p => { const n = Math.min(7, uniqueNumbers(p)); return el('div', { class: 'dots', 'aria-label': n + ' من 7' }, Array.from({ length: 7 }, (_, k) => el('i', { class: k < n ? 'on' : '' }))); };
     const num = (v, k, cls) => el('span', { class: cls, 'data-count': v, 'data-key': k }, counts[k] ?? v);
     function bar(total, target) { const b = el('div', { class: 'prog' }, el('i')); b.firstChild.style.width = Math.min(100, total / target * 100) + '%'; return b; }
     function seat(i, mine) {
@@ -557,6 +690,46 @@
         B('👀 شوف الترابيزة', () => { sheetReady = 'hidden'; render(); }, 'ghost sm')));
     }
 
+    let swapPick = null;
+    const deckBadge = () => T('span', 'رزمة مضاعفة ×2', 'pill double-deck');
+
+    function specialPicker(g, w) {
+      const me = g.players[w.p], swapping = w.k === 'swap';
+      const own = swapping && swapPick?.step === g.step ? swapPick.slot : null;
+      const pickMine = swapping && own === null;
+      const panel = el('div', { class: 'sheet pick-panel ' + w.k, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pick-title' },
+        el('h2', { id: 'pick-title' }, ACT[w.k].join(' ')),
+        P(!swapping ? 'اختار الكارت اللي هتاخده من لاعب تاني' : pickMine ? '١ من ٢ · اختار الرقم اللي هتديه' : '٢ من ٢ · اختار الرقم اللي هتاخده'));
+      if (swapping && !pickMine) {
+        panel.append(B('هتدي ' + me.line[own].v + ' · غيّر اختيارك', () => { swapPick = null; render(); }, 'ghost sm'));
+      }
+      if (!swapping) panel.append(B('احتفظ بالكارت · +٥ لو ما اتحرقتش', () => send({ type: 'keep' }), 'gold big'));
+      const rows = el('div', { class: 'choices' });
+      for (const i of pickMine ? [w.p] : w.targets) {
+        const p = g.players[i];
+        const row = el('div', { class: 'pick-row' }, T('b', pickMine ? 'أرقامك' : p.name));
+        const options = el('div', { class: 'pick-cards' });
+        for (const slot of slots(p, w.k)) {
+          const c = atSlot(p, slot);
+          let warning = '';
+          if (swapping && !pickMine && me.line.some((x, j) => j !== own && x.t === 'n' && x.v === c.v)) {
+            warning = me.sc ? '💚 هتستهلك الفرصة' : '⚠ هتتحرق';
+          }
+          const b = el('button', { type: 'button', class: 'pick-card', 'aria-label': p.name + ' · ' + label(c) + ' ' + warning,
+            onclick: () => {
+              if (pickMine) { swapPick = { step: g.step, slot }; render(); }
+              else send({ type: w.k, i, slot, own });
+            }
+          }, card(c), warning ? T('small', warning) : null);
+          options.append(b);
+        }
+        row.append(options);
+        rows.append(row);
+      }
+      panel.append(rows);
+      return el('div', { class: 'veil action-veil' }, panel);
+    }
+
     function render() {
       const v = V; if (!v) return;
       const g = v.g, H_ = v.isHost, code = bridge.getRoomCode();
@@ -568,7 +741,7 @@
         return screen(title(),
           el('div', { class: 'panel' }, P('كود القعدة'), el('div', { class: 'code' }, [...code].map(c => T('span', c))),
             link && B('📨 انسخ لينك الدعوة', b => navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)), 'sm')),
-          T('h3', `على الترابيزة (${n})`),
+          T('h3', `على الترابيزة (${n})`), n > 6 && deckBadge(),
           el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline') }, avatar(m.n),
             T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
             T('small', m.host ? '👑 صاحب القعدة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل')))),
@@ -579,13 +752,16 @@
       }
 
       const w = g.wait, mine = w && w.p === g.seat, my = g.seat >= 0 ? g.players[g.seat] : null, e = g.ev, playing = g.phase === 'play';
-      const top = el('div', { class: 'top' }, T('span', `الجولة ${g.round}`, 'pill'), T('span', `🎯 ${g.target}`, 'pill'));
+      const top = el('div', { class: 'top' }, T('span', `الجولة ${g.round}`, 'pill'), T('span', `🎯 ${g.target}`, 'pill'), g.copies === 2 && deckBadge());
       const table = el('div', { class: 'table' }, el('div', { class: 'deck' }, back(), back(), back(), T('span', g.deck, 'count')), el('div', { class: 'spot' }, e.card ? card(e.card) : null), T('div', e.text, 'bubble ev-' + e.type));
       if (flying) { const c = table.querySelector('.spot .card'); if (c) c.classList.add('incoming'); }
       const others = el('div', { class: 'seats n' + Math.min(g.players.length, 5) }, g.players.map((p, i) => i === g.seat ? null : seat(i)));
+      const picking = playing && mine && (w.k === 'steal' || w.k === 'swap');
+      if (!picking) swapPick = null;
       let act = null;
       if (playing) {
         if (mine && w.k === 'turn') act = el('div', { class: 'row' }, B('🃏 اسحب', () => send({ type: 'hit' }), 'gold huge'), B(`✋ قف (${my.score})`, () => send({ type: 'stay' }), 'huge stop'));
+        else if (picking) act = null;
         else if (mine) act = [T('h3', `${ACT[w.card.v][0]} مين ياخد «${ACT[w.card.v][1]}»؟`), el('div', { class: 'row' }, w.targets.map(i => B(g.players[i].name + (i === g.seat ? ' (أنا)' : ''), () => send({ type: 'target', i }), 'target')))];
         else act = el('div', { class: 'wait' }, T('span', w ? (w.k === 'turn' ? `دور ${g.players[w.p].name}` : `${g.players[w.p].name} بيختار`) : 'الكروت بتتوزع'), el('span', { class: 'typing' }, el('i'), el('i'), el('i')));
       } else act = (sheetReady === 'hidden') && B('📊 النتيجة', () => { sheetReady = true; render(); }, 'gold big');
@@ -594,7 +770,11 @@
       const hostRow = H_ && el('div', { class: 'row gz-host-dock' }, playing && w && !mine && B('⏭️ العب مكانه', () => send({ type: 'force' }), 'ghost sm'),
         B('إنهاء والرجوع للأوضة', b => { if (b.dataset.s) send({ type: 'lobby' }, { dedupeScope: 'unique' }); else { b.dataset.s = 1; b.textContent = 'دوس تاني للتأكيد'; } }, 'ghost sm'));
       const y = scrollY;
-      screen(top, table, others, el('div', { class: 'row foot' }, hostRow), rules(), dock, !playing && sheetReady === true && sheet());
+      screen(top, table, others, el('div', { class: 'row foot' }, hostRow), rules(), dock, picking && specialPicker(g, w), !playing && sheetReady === true && sheet());
+      if (picking) {
+        for (const node of $('view').children) node.inert = !node.classList.contains('action-veil');
+        document.querySelector('.pick-card')?.focus({ preventScroll: true });
+      }
       scrollTo(0, y);
     }
 

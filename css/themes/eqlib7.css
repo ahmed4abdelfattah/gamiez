@@ -344,3 +344,31 @@ summary { cursor: pointer; font-weight: 800; }
 .pos { min-width: 26px; font-weight: 900; font-size: 1.1rem; }
 .got { direction: ltr; font-weight: 900; color: #9df5b8; min-width: 36px; }
 .trophy { font-size: 4.5rem; animation: wob 1.6s infinite; }
+
+/* Single-use actions. The card faces also appear in the animated draw spot. */
+.card.steal { background: linear-gradient(145deg, #bb84ff, #6024ae 70%); color: #fff4d1; }
+.card.swap { background: linear-gradient(145deg, #85ffef, #16bcaf 65%, #0c9e99); color: #003c42; }
+.card.swap:not(.mini) b { font-size: 2.25rem; }
+.pill.double-deck { background: #053e38; color: #89ffea; border: 1px solid #51d7bd; }
+.action-veil { align-items: center; padding: 12px; background: #021714c9; }
+.pick-panel {
+  --edge: #77ffee;
+  max-height: min(90dvh, 720px);
+  border-radius: 24px;
+  border-color: var(--edge);
+  box-shadow: 0 18px 65px #0008;
+  text-align: center;
+}
+.pick-panel.steal { --edge: #dfbdff; background: linear-gradient(#303052, #131f34); }
+.pick-panel h2 { color: var(--edge); margin: 0; }
+.pick-panel .sub { margin: 0; color: #fff; }
+.pick-panel .choices { width: 100%; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.pick-row { margin: 6px 0; background: #0003; padding: 8px; border-radius: 16px; }
+.pick-cards { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 8px 0 4px; }
+.pick-card { cursor: pointer; border: none; background: transparent; padding: 0; border-radius: 12px; display: grid; justify-items: center; gap: 6px; }
+.pick-card small { color: #ffd599; font-weight: 800; }
+.pick-card:focus-visible, .pick-card:hover { outline: 3px solid var(--edge); outline-offset: 2px; }
+.pick-card:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .pick-panel { animation: none; } }
+.card.m[data-c="m10"] b { font-size: 1.7rem; }
+.card.mini[data-c="m10"] b { font-size: .9rem; }
