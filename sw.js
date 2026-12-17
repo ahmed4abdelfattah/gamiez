@@ -2,8 +2,9 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '9';
+const version = prefix + '11';
 const assets = [
+  'moon.html', 'css/moon.css', 'fonts/cairo.woff2', 'js/moon.js', 'js/moon-art.js', 'js/moon-engine.mjs', 'js/moon-room.mjs', 'js/moon-proof.mjs', 'js/moon-fx.js',
   'gold.html', 'css/gold.css', 'js/gold.js', 'js/gold-art.js', 'js/gold-engine.mjs', 'js/gold-room.mjs',
   'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html', 'shefra.html',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',

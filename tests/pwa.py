@@ -24,7 +24,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(base)
     page.wait_for_function('navigator.serviceWorker.controller', timeout=10000)
-    assert page.locator('.game-card').count() == 14
+    assert page.locator('.game-card').count() == 15
     assert page.locator('[data-install]').is_visible()
     page.tap('[data-gz-signin]')
     assert page.locator('[data-provider="google"]').is_visible()
@@ -44,7 +44,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
     page.evaluate("results({error:true})")
     assert page.locator('#lbRetry').is_visible()
     context.set_offline(True)
-    for path in ['', 'install.html', 'leaderboard.html', 'shefra.html', 'huroof.html', 'village.html']:
+    for path in ['', 'install.html', 'leaderboard.html', 'shefra.html', 'huroof.html', 'moon.html', 'village.html']:
         page.goto(base + path, timeout=8000)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), path
         if not path:
@@ -56,6 +56,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
             assert page.locator('li').count() == 8  # 4 iPhone + 4 Android steps
         elif path == 'leaderboard.html':
             assert page.locator('#lbRetry').is_visible()
+        elif path == 'moon.html':
+            page.tap('[data-action="practice"]')
+            page.tap('[data-action="start"]')
+            assert page.locator('.tile').count() == 4
         elif path == 'shefra.html':
             page.tap('[onclick="goSetup()"]')
             page.tap('#scrSetup [onclick="startGame()"]')

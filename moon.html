@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c1412">
+<title>نقش القمر · العابنا</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/gamiez-auth.css">
+<link rel="stylesheet" href="css/moon.css">
+<script defer src="js/pwa.js"></script>
+<script type="module" src="js/moon.js"></script>
+</head>
+<body>
+<header><a href="index.html" id="home">→ &nbsp; العابنا</a><b id="room"></b><div>
+<button id="help">كيف تلعب؟</button>
+<button id="mute" aria-label="كتم الصوت"></button>
+<input id="volume" type="range" min="0" max="100" aria-label="مستوى الصوت">
+</div></header>
+<div id="connecting" role="status" hidden>جاري الاتصال…</div>
+<div id="gz-net-banner" role="status" hidden></div>
+<div id="gz-toast-host" role="status"></div>
+<main id="app"><p id="loading">جاري التحميل…</p></main>
+<dialog id="guide">
+<form method="dialog"><button aria-label="إغلاق">×</button></form>
+<h2>كيف تلعب؟</h2>
+<p>اجمع ٣ أختام أو ابقَ آخر لاعب على الطاولة.</p>
+<details open><summary>١ · اخفِ نقشًا</summary>معاك وردتين وهلال وجمجمة. كل واحد يحط قرص مقلوب في السر. بعد كده بالترتيب، زوّد قرص أو ابدأ المزايدة. لو خلصت إيدك لازم تزايد.</details>
+<details open><summary>٢ · زايد على النور</summary>الوردة بنور واحد والهلال بنورين. ارفع الرهان لحد عدد الأقراص على الطاولة أو انسحب من المزاد. أعلى مزايد هو المتحدي.</details>
+<details><summary>٣ · اكشف النقوش</summary>ابدأ من فوق كومتك. لو لسه محتاج نور بعد ما تخلصها، اختار من أي كومة. لو وصلت للرهان تكسب ختم، ولو راهنت على ٤ أو أكتر تكسب ختمين.</details>
+<details><summary>٤ · احذر الجمجمة</summary>صاحب الجمجمة يكسر قرص عشوائي من أقراص المتحدي ويبدأ الجولة الجاية. لو الجمجمة بتاعتك، اختار بنفسك إيه اللي هتخسره. من غير أقراص هتتفرج بس. الفائز بالجولة يبدأ لو نجح التحدي.</details>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body></html>

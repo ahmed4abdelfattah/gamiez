@@ -359,7 +359,15 @@
             state.sid,
             adapter.failoverGraceMs || 9000
           );
+          // An interrupted private checkpoint read can follow a successful election.
+          if (adapter.hydrateState && res && res.alreadyHost && !state.isHost) {
+            res = { promoted: true, hostState: await FB.RoomRepo.readHostState(state.roomCode) };
+          }
           if (res && res.promoted) {
+            if (adapter.hydrateState) {
+              await adapter.hydrateState(res.hostState, ctxObj());
+              if (state.closing || !state.roomCode) return;
+            }
             state.isHost = true;
             if (typeof adapter.restoreState === 'function') {
               state.S = adapter.restoreState(res.hostState, ctxObj());
@@ -566,6 +574,7 @@
         // Recovering our own hosted room (e.g. F5 refresh!)
         var savedHostState = await FB.RoomRepo.readHostState(state.roomCode);
         if (savedHostState) {
+          if (adapter.hydrateState) await adapter.hydrateState(savedHostState, ctxObj());
           state.isHost = true;
           state.S =
             typeof adapter.restoreState === 'function'
