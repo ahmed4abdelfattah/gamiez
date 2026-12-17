@@ -1,6 +1,6 @@
 /**
- * GamiezAuth — mandatory Google sign-in + player stats
- * + leaderboard queries for the العابنا hub.
+ * GamiezAuth — Google sign-in (full account: stats + leaderboard) OR
+ * anonymous guest play (rooms only, no stats) for the العابنا hub.
  *
  * Load order (every page that uses it):
  *   firebase-app-compat, firebase-database-compat, firebase-auth-compat,
@@ -10,7 +10,17 @@
  *  config values are missing — it degrades to a friendly Arabic notice.)
  *
  * Identity: the Firebase Auth uid is the player identity everywhere
- * (room playerSessionId, users/{uid}, leaderboard entries).
+ * (room playerSessionId; users/{uid} + leaderboard entries for Google
+ * users only — guests never touch those nodes, and the rules variant
+ * denies anonymous tokens there even for their own uid).
+ *
+ * Guest upgrade: signing in with Google from a guest session signs the
+ * anonymous user OUT first, then runs the normal Google flow. The uid
+ * changes, so a room seat is NOT carried over (the bridge leaves the
+ * room on sign-out / uid change); the player rejoins as a fresh seat.
+ * Account linking (linkWithPopup, same uid) was deliberately not used:
+ * it fails when the Google account already exists as its own user and
+ * would entangle guest-played matches with stats recording.
  *
  * Stats data model:
  *   users/{uid}/profile            { name, photo, provider, updatedAt }
@@ -130,6 +140,16 @@
     return parts[0].charAt(0) + parts[1].charAt(0);
   }
 
+  /** Anonymous (guest) user? Works for real Firebase users and mocks. */
+  function isAnonymousUser(user) {
+    if (!user) return false;
+    if (user.isAnonymous === true) return true;
+    var pd = user.providerData || [];
+    return pd.length > 0 && pd.every(function (p) {
+      return !p || p.providerId === 'anonymous';
+    }) && !user.email;
+  }
+
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -145,6 +165,7 @@
     rankEntries: rankEntries,
     winRate: winRate,
     initials: initials,
+    isAnonymousUser: isAnonymousUser,
     esc: esc
   };
 
@@ -167,6 +188,43 @@
 
   function isConfigured() {
     return configReady(cfg());
+  }
+
+  function isGuestUser(user) { return isAnonymousUser(user || _user); }
+  function isGoogleUser(user) {
+    var u = user || _user;
+    return Boolean(u) && !isAnonymousUser(u);
+  }
+
+  var GUEST_NAME_KEY = 'gz-guest-name';
+  function storedGuestName() {
+    try {
+      if (typeof localStorage === 'undefined') return '';
+      return String(localStorage.getItem(GUEST_NAME_KEY) ||
+        localStorage.getItem('tr-name') || '').trim().slice(0, 24);
+    } catch (e) { return ''; }
+  }
+  function storeGuestName(name) {
+    var n = String(name || '').trim().slice(0, 24);
+    if (!n) return;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(GUEST_NAME_KEY, n);
+        localStorage.setItem('tr-name', n);
+      }
+    } catch (e) {}
+  }
+  // Name the player already typed into a game page (before the gate
+  // opened), so guest sign-in never asks twice.
+  function typedNameOnPage() {
+    if (typeof document === 'undefined') return '';
+    for (var i = 0; i < NAME_INPUT_IDS.length; i++) {
+      var input = document.getElementById(NAME_INPUT_IDS[i]);
+      if (input && 'value' in input && String(input.value).trim()) {
+        return String(input.value).trim().slice(0, 24);
+      }
+    }
+    return '';
   }
 
   function notify() {
@@ -227,7 +285,8 @@
         if (!_user) _profile = null;
         markReady();
         notify();
-        if (_user) syncProfile(null);
+        // Guests: no users/{uid} profile sync, ever (rules deny it too).
+        if (_user && !isGuestUser(_user)) syncProfile(null);
       });
     } catch (e) {
       markReady();
@@ -248,7 +307,7 @@
    * name, ask the player once.
    */
   function syncProfile(extra) {
-    if (!_user || !_db) return Promise.resolve(null);
+    if (!_user || !_db || isGuestUser(_user)) return Promise.resolve(null);
     var uid = _user.uid;
     var ref = _db.ref('users/' + uid + '/profile');
     return ref.transaction(function (cur) {
@@ -275,6 +334,9 @@
   }
 
   function displayName() {
+    if (isGuestUser(_user)) {
+      return (_user && _user.displayName) || storedGuestName() || '';
+    }
     return (_profile && _profile.name) || (_user && _user.displayName) || '';
   }
 
@@ -283,7 +345,7 @@
   }
 
   function maybePromptForName() {
-    if (!_user || displayName()) return;
+    if (!_user || isGuestUser(_user) || displayName()) return;
     if (_namePromptShownFor === _user.uid) return;
     _namePromptShownFor = _user.uid;
     promptForName();
@@ -295,7 +357,7 @@
     return new global.firebase.auth.GoogleAuthProvider();
   }
 
-  var PROVIDER_LABELS = { google: 'جوجل' };
+  var PROVIDER_LABELS = { google: 'جوجل', guest: 'كضيف' };
 
   function authErrorMessage(err, kind) {
     var code = (err && err.code) || '';
@@ -307,7 +369,9 @@
     if (code === 'auth/not-configured') return 'تعذّر تحميل خدمة الدخول. اتأكد من الاتصال وحدّث الصفحة.';
     switch (code) {
       case 'auth/operation-not-allowed':
-        return 'الدخول بـ' + label + ' لسه مش مفعّل من إعدادات الموقع. جرّب طريقة دخول تانية.';
+        return kind === 'guest'
+          ? 'الدخول كضيف لسه مش مفعّل من إعدادات الموقع. جرّب الدخول بجوجل.'
+          : 'الدخول بـ' + label + ' لسه مش مفعّل من إعدادات الموقع. جرّب طريقة دخول تانية.';
       case 'auth/unauthorized-domain':
         return 'نطاق الموقع مش مضاف في إعدادات Firebase (Authorized domains) — بلّغ صاحب الموقع.';
       case 'auth/popup-closed-by-user':
@@ -320,7 +384,9 @@
       case 'auth/user-disabled':
         return 'الحساب ده موقوف.';
       default:
-        return 'حصلت مشكلة في تسجيل الدخول بـ' + label + '. جرّب تاني بعد شوية.';
+        return kind === 'guest'
+          ? 'حصلت مشكلة في الدخول كضيف. جرّب تاني بعد شوية.'
+          : 'حصلت مشكلة في تسجيل الدخول بـ' + label + '. جرّب تاني بعد شوية.';
     }
   }
 
@@ -336,6 +402,26 @@
 
   function handleSignedIn(result) {
     _user = (result && result.user) || _user;
+    if (isGuestUser(_user)) {
+      // Adopt the name already typed on the page (or a stored guest
+      // name); prompt only when we truly have none (e.g. hub nav).
+      var name = typedNameOnPage() || storedGuestName();
+      if (name) {
+        storeGuestName(name);
+        if (!_user.displayName && typeof _user.updateProfile === 'function') {
+          _user.updateProfile({ displayName: name }).catch(function () {});
+        }
+        notify();
+      } else if (typeof document !== 'undefined') {
+        // No typed/stored name: ask once and wait, so room creation
+        // uses this name instead of a fallback.
+        notify();
+        return new Promise(function (resolve) {
+          promptForName(function () { resolve(_user); });
+        });
+      }
+      return Promise.resolve(_user);
+    }
     return syncProfile(null).then(function () { return _user; });
   }
 
@@ -347,8 +433,21 @@
       showAuthError(err, kind);
       return Promise.reject(err);
     }
+    if (kind === 'guest') {
+      if (isGuestUser(_user)) return Promise.resolve(_user);
+      return _auth.signInAnonymously()
+        .then(handleSignedIn)
+        .catch(function (err) { showAuthError(err, kind); throw err; });
+    }
+    // Google sign-in. From a guest session this is an upgrade: sign the
+    // anonymous user out FIRST (uid changes; room seat not carried —
+    // see header). If the Google popup is then cancelled, the player
+    // is simply signed out and can re-enter as a (new-uid) guest.
+    var start = isGuestUser(_user)
+      ? _auth.signOut().then(function () { _user = null; _profile = null; notify(); })
+      : Promise.resolve();
     var provider = makeProvider(kind);
-    return _auth.signInWithPopup(provider)
+    return start.then(function () { return _auth.signInWithPopup(provider); })
       .then(handleSignedIn)
       .catch(function (err) {
         var code = (err && err.code) || '';
@@ -384,7 +483,11 @@
     return '' +
       '<button type="button" class="gz-provider-btn gz-provider-google" data-provider="google">' +
         '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.6 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>' +
-        '<span>الدخول بجوجل</span></button>';
+        '<span>تسجيل الدخول بجوجل</span></button>' +
+      '<p class="gz-auth-option-note">حساب كامل — نتائجك تتحفظ وتظهر في لوحة الشرف 🏆</p>' +
+      '<button type="button" class="gz-provider-btn gz-provider-guest" data-provider="guest">' +
+        '<span aria-hidden="true">👤</span><span>العب كضيف</span></button>' +
+      '<p class="gz-auth-option-note">دخول فوري من غير حساب — النتائج مش بتتحفظ</p>';
   }
 
   function ensureGate() {
@@ -401,8 +504,8 @@
       '<div class="gz-auth-card" dir="rtl">' +
         '<button type="button" class="gz-auth-close" aria-label="إغلاق">✕</button>' +
         '<div class="gz-auth-ico" aria-hidden="true">🎮</div>' +
-        '<h2 class="gz-auth-title">سجّل دخولك عشان تلعب أونلاين</h2>' +
-        '<p class="gz-auth-sub">اللعب الأونلاين محتاج حساب عشان نتائجك تتحفظ وتظهر في لوحة الشرف 🏆</p>' +
+        '<h2 class="gz-auth-title">العب أونلاين</h2>' +
+        '<p class="gz-auth-sub">اختار طريقة الدخول: حساب جوجل عشان نتائجك تتحفظ، أو العب كضيف على طول.</p>' +
         '<div class="gz-auth-providers">' + providerButtonsHtml() + '</div>' +
         '<p id="gz-auth-error" class="gz-auth-error" role="alert" hidden></p>' +
         '<p class="gz-auth-note">اللعب على جهاز واحد شغال من غير تسجيل.</p>' +
@@ -463,9 +566,10 @@
   }
 
   /**
-   * Gate for online play: resolves with the signed-in user, or prompts with
-   * the Google sign-in modal and resolves after sign-in. Rejects if the
-   * player dismisses the modal or sign-in is not configured yet.
+   * Gate for online play: resolves with the signed-in user (Google or
+   * guest), or prompts with the two-option modal and resolves after
+   * either sign-in. Rejects if the player dismisses the modal or
+   * sign-in is not configured yet.
    */
   function requireSignIn() {
     return whenReady().then(function () {
@@ -485,7 +589,7 @@
 
   /* ───────────────────────── display-name prompt (missing name) ───────────────────────── */
 
-  function promptForName() {
+  function promptForName(onSave) {
     if (typeof document === 'undefined' || document.getElementById('gz-name-prompt')) return;
     var host = document.createElement('div');
     host.id = 'gz-name-prompt';
@@ -497,7 +601,7 @@
       '<div class="gz-auth-card" dir="rtl">' +
         '<div class="gz-auth-ico" aria-hidden="true">👋</div>' +
         '<h2 class="gz-auth-title">اسمك إيه في اللعبة؟</h2>' +
-        '<p class="gz-auth-sub">ده الاسم اللي هيظهر لصحابك وفي لوحة الشرف.</p>' +
+        '<p class="gz-auth-sub">ده الاسم اللي هيظهر لصحابك في الغرفة.</p>' +
         '<input id="gz-name-input" class="gz-auth-input" type="text" maxlength="30" ' +
           'placeholder="اكتب اسمك" autocomplete="name">' +
         '<button type="button" id="gz-name-save" class="gz-provider-btn gz-name-save">حفظ والمتابعة</button>' +
@@ -509,10 +613,16 @@
       var name = input.value.trim().slice(0, 30);
       if (!name) { input.focus(); return; }
       host.remove();
-      syncProfile({ name: name });
+      if (isGuestUser(_user)) {
+        storeGuestName(name); // local only — guests have no profile node
+      } else {
+        syncProfile({ name: name });
+      }
       if (_user && typeof _user.updateProfile === 'function') {
         _user.updateProfile({ displayName: name }).catch(function () {});
       }
+      notify();
+      if (typeof onSave === 'function') onSave(name);
     }
     host.querySelector('#gz-name-save').addEventListener('click', save);
     input.addEventListener('keydown', function (ev) {
@@ -523,8 +633,8 @@
   /* ───────────────────────── auth control (nav / topbar) ───────────────────────── */
 
   function avatarHtml(size) {
-    var photo = photoURL();
-    var name = displayName() || 'لاعب';
+    var photo = isGuestUser(_user) ? '' : photoURL();
+    var name = displayName() || (isGuestUser(_user) ? 'ضيف' : 'لاعب');
     if (photo) {
       return '<img class="gz-auth-avatar" src="' + esc(photo) + '" alt="" ' +
         'referrerpolicy="no-referrer" width="' + size + '" height="' + size + '">';
@@ -534,6 +644,13 @@
   }
 
   function controlHtml() {
+    if (_user && isGuestUser(_user)) {
+      return '<span class="gz-auth-user">' + avatarHtml(28) +
+        '<span class="gz-auth-name">' + esc(displayName() || 'ضيف') + '</span>' +
+        '<span class="gz-auth-guest-badge">ضيف</span></span>' +
+        '<button type="button" class="gz-auth-btn gz-auth-upgrade" data-gz-upgrade>سجّل بجوجل</button>' +
+        '<button type="button" class="gz-auth-btn gz-auth-signout" data-gz-signout>خروج</button>';
+    }
     if (_user) {
       return '<span class="gz-auth-user">' + avatarHtml(28) +
         '<span class="gz-auth-name">' + esc(displayName() || 'لاعب') + '</span></span>' +
@@ -553,6 +670,11 @@
       });
       var outBtn = el.querySelector('[data-gz-signout]');
       if (outBtn) outBtn.addEventListener('click', function () { signOut(); });
+      var upBtn = el.querySelector('[data-gz-upgrade]');
+      if (upBtn) upBtn.addEventListener('click', function () {
+        // Upgrade = sign out anonymous, then Google (seat not carried).
+        signIn('google').catch(function () {});
+      });
     });
   }
 
@@ -608,6 +730,10 @@
    */
   function recordResult(opts) {
     init();
+    // Guests record NO stats (and rules deny users/leaderboard writes
+    // for anonymous tokens anyway). Checked before the local guard so
+    // nothing is poisoned if the same page later signs in with Google.
+    if (isGuestUser(_user)) return Promise.resolve({ recorded: false, guest: true });
     if (!_user || !_db || !opts || GAME_IDS.indexOf(opts.gameId) === -1) {
       return Promise.resolve({ recorded: false });
     }
@@ -648,6 +774,11 @@
    */
   function watchLeaderboard(scope, cb) {
     init();
+    if (isGuestUser(_user)) {
+      // Leaderboard is Google-only in the rules; don't even query.
+      cb({ top: [], fetched: [], error: 'guest' });
+      return function () {};
+    }
     if (!_db) {
       cb({ top: [], fetched: [], error: 'not-configured' });
       return function () {};
@@ -677,7 +808,7 @@
    *  or equal wins and better tie-break within the fetched window). */
   function myLeaderboardEntry(scope) {
     init();
-    if (!_user || !_db) return Promise.resolve(null);
+    if (!_user || !_db || isGuestUser(_user)) return Promise.resolve(null);
     var uid = _user.uid;
     return _db.ref('leaderboard/' + scope + '/' + uid).once('value')
       .then(function (snap) {
@@ -708,6 +839,8 @@
     whenReady: whenReady,
     isConfigured: isConfigured,
     isSignedIn: function () { return Boolean(_user); },
+    isGuest: function () { return isGuestUser(_user); },
+    isGoogleUser: function () { return isGoogleUser(_user); },
     currentUser: function () { return _user; },
     uid: function () { return _user ? _user.uid : null; },
     displayName: displayName,

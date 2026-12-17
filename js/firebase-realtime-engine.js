@@ -416,11 +416,14 @@
           self._db = g.firebase.database();
           self._ServerValue = g.firebase.database.ServerValue;
 
-          // Mandatory Google sign-in (via js/gamiez-auth.js):
-          // no anonymous guests. If a user is already signed in, bind the
-          // player identity to auth.uid so room rules (auth.uid === sid) hold.
-          // Signed-out clients keep a local sid for single-device modes only;
-          // the room bridge gates create/join behind GamiezAuth.requireSignIn().
+          // Google-or-guest sign-in (via js/gamiez-auth.js): if a user
+          // is already signed in (Google or anonymous guest), bind the
+          // player identity to auth.uid so room rules (auth.uid === sid)
+          // hold for both. Signed-out clients keep a local sid for
+          // single-device modes only; the room bridge gates create/join
+          // behind GamiezAuth.requireSignIn() (gate offers both options).
+          // Presence/heartbeat/host-failover are uid-based and therefore
+          // work identically for guests.
           if (self.config.apiKey && self.config.apiKey.indexOf('REPLACE_WITH_') !== 0 &&
               self.config.projectId && typeof g.firebase.auth === 'function') {
             try {

@@ -196,3 +196,36 @@
   .gz-auth-name { display: none; }
   .gz-auth-card { padding: 26px 20px 20px; }
 }
+
+/* Guest (anonymous) variant */
+.gz-auth-guest-badge {
+  flex: none;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--_border);
+  color: var(--_muted);
+  background: var(--_surface-2);
+}
+.gz-auth-upgrade {
+  background: var(--_accent);
+  color: var(--_accent-ink);
+  border-color: transparent;
+  padding: 5px 12px;
+  min-height: 44px;
+  font-size: 0.78rem;
+}
+.gz-auth-upgrade:hover { transform: translateY(-1px); }
+.gz-provider-guest {
+  background: var(--_surface-2);
+  color: var(--_text);
+  border-color: var(--_border);
+}
+.gz-auth-option-note {
+  margin: -4px 0 2px;
+  color: var(--_muted);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}

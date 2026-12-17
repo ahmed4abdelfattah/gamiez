@@ -93,13 +93,15 @@
       };
     }
 
-    // ── Mandatory Google sign-in + stats (js/gamiez-auth.js) ──
-    // Online create/join/rejoin require a signed-in Google account.
-    // Single-device modes never touch the bridge, so they stay open.
+    // ── Google-or-guest sign-in + stats (js/gamiez-auth.js) ──
+    // Online create/join/rejoin require a signed-in user: Google
+    // (stats + leaderboard) or anonymous guest (rooms only, no stats).
+    // Identity binds to auth.uid either way. Single-device modes never
+    // touch the bridge, so they stay open without any sign-in.
     async function requireAuth() {
       var A = global.GamiezAuth;
       if (!A || typeof A.requireSignIn !== 'function') {
-        var err = new Error('تسجيل الدخول بجوجل مطلوب للعب الأونلاين');
+        var err = new Error('تسجيل الدخول مطلوب للعب الأونلاين');
         err.code = 'auth/not-configured';
         throw err;
       }
@@ -122,12 +124,14 @@
 
     // Games expose a uniform publicState.matchResult at match end:
     // { matchKey, participants:[sid], winners:[sid] } (null otherwise).
-    // Each signed-in participant records their own result exactly once
+    // Each Google-signed-in participant records their own result exactly
+    // once; guests are skipped here and again inside recordResult.
     // (server-side marker transaction in GamiezAuth.recordResult).
     var _statsAttempted = {};
     function maybeRecordStats(publicState) {
       var A = global.GamiezAuth;
       if (!A || typeof A.recordResult !== 'function' || !A.isSignedIn()) return;
+      if (typeof A.isGuest === 'function' && A.isGuest()) return; // guests: no stats
       var mr = publicState && publicState.matchResult;
       if (!mr || !mr.matchKey || !Array.isArray(mr.participants)) return;
       if (mr.participants.indexOf(state.sid) === -1) return;
@@ -491,7 +495,13 @@
       });
       if (global.GamiezAuth && typeof global.GamiezAuth.onChange === 'function') {
         global.GamiezAuth.onChange(function (user) {
-          if (!user && state.roomCode && !state.closing) {
+          // Sign-out mid-room leaves cleanly. So does a uid CHANGE —
+          // e.g. guest upgrading to Google (anonymous sign-out first,
+          // new uid): the old seat belongs to the old uid and rules
+          // would reject every write from the new one, so leave and
+          // let the player rejoin as a fresh seat.
+          if (state.roomCode && !state.closing &&
+              (!user || (state.sid && user.uid !== state.sid))) {
             FB.UI.toast('تم تسجيل الخروج — خرجت من الغرفة', 'warn');
             leaveRoom({ skipConfirm: true });
           }
@@ -616,7 +626,9 @@
         typeof location !== 'undefined' ? Helpers.sanitizeRoomCode(location.hash.slice(1)) : '';
       if (hashCode && hashCode !== saved.roomCode) return false;
 
-      // Returning to a room is online play: require Google sign-in.
+      // Returning to a room is online play: require Google-or-guest
+      // sign-in (a persisted anonymous session resolves instantly and
+      // rebinds the same uid, so guest auto-rejoin keeps the seat).
       // Keep the saved session on dismissal/transient auth failure so a
       // later visit can still return to the same seat.
       try {
