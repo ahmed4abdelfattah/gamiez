@@ -24,7 +24,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(base)
     page.wait_for_function('navigator.serviceWorker.controller', timeout=10000)
-    assert page.locator('.game-card').count() == 13
+    assert page.locator('.game-card').count() == 14
     assert page.locator('[data-install]').is_visible()
     page.tap('[data-gz-signin]')
     assert page.locator('[data-provider="google"]').is_visible()
