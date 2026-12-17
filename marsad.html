@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Code names · العابنا</title>
+<meta name="description" content="Code names — لعبة كلمات جماعية بالعربية: المرشد يرى خريطة النجوم، والمراقبون يقترحون ويؤكدون.">
+<meta name="theme-color" content="#0b1026">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="العابنا">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="stylesheet" href="css/pwa.css">
+<link rel="stylesheet" href="css/marsad.css">
+<script defer src="js/pwa.js"></script>
+</head>
+<body>
+<div class="game-notice" id="gameLoading" role="status">جاري تحميل اللعبة…</div>
+<header class="topbar">
+  <div class="brand"><a class="home-link" href="index.html">🏠 كل الألعاب</a> 🔭 <span dir="ltr">Code names</span></div>
+  <div id="connState" class="conn" hidden></div>
+</header>
+
+<main>
+  <!-- Home -->
+  <section id="screen-home" class="screen">
+    <p class="tagline">لعبة كلمات جماعية من ٤ إلى ١٦ لاعباً. المرشد يرى خريطة النجوم، والمراقبون يقترحون الكلمات ويؤكدونها. أول فريق يصل إلى ٧ نقاط يفوز.</p>
+    <div id="setupNotice" class="notice" hidden>
+      اللعب الأونلاين غير مفعّل بعد: لم يتم ضبط اتصال Supabase في <code>js/marsad-config.js</code>. يمكنك استكشاف اللوحة الآن.
+    </div>
+    <label class="field">اسمك في اللعبة
+      <input id="nickname" maxlength="18" autocomplete="nickname" placeholder="مثال: أحمد">
+    </label>
+    <button id="btnCreate" class="btn primary big">إنشاء غرفة جديدة</button>
+    <div class="join-row">
+      <input id="joinCode" maxlength="4" dir="ltr" placeholder="CODE" aria-label="كود الغرفة">
+      <button id="btnJoin" class="btn big">دخول بالكود</button>
+    </div>
+    <button id="btnPreview" class="btn ghost big">استكشف اللوحة</button>
+    <details class="rules">
+      <summary>قواعد اللعبة</summary>
+      <ul>
+        <li>اللوحة ٢٥ كلمة: ٨ نجوم حمراء، ٨ زرقاء، ٥ سحب غبار، ٣ منارات مشتركة، وكسوف واحد.</li>
+        <li>النجمة الصحيحة = نقطة. ثاني نجمة صحيحة في نفس التلميح = نقطة كوكبة إضافية.</li>
+        <li>المنارة = نقطة دون استهلاك محاولة. الغبار ينهي الدور. نجمة الخصم تنقط له وتنهي الدور. الكسوف يخصم حتى نقطتين وينهي الدور.</li>
+        <li>المرشد عنده ٩٠ ثانية لتلميح عربي من كلمة واحدة ورقم. الرقم = عدد المحاولات بالضبط، و٠ أو ∞ = محاولات غير محدودة خلال ١٢٠ ثانية.</li>
+        <li>المراقبون يضغطون الكلمة للاقتراح، ثم يؤكدون الكشف. يمكن التوقف بعد أول تخمين.</li>
+        <li>مرشد الفريق الخصم يقدر يعترض مرة واحدة قبل أول تخمين، فيتوقف المؤقت حتى ٣٠ ثانية للنقاش.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- Lobby -->
+  <section id="screen-lobby" class="screen" hidden>
+    <div class="room-head">
+      <div>كود الغرفة: <strong id="lobbyCode" dir="ltr"></strong></div>
+      <button id="btnCopyInvite" class="btn small">نسخ رابط الدعوة</button>
+    </div>
+    <p class="hint">كل فريق يحتاج مرشداً واحداً ومراقباً واحداً على الأقل. المضيف يبدأ اللعبة.</p>
+    <div class="teams">
+      <div class="team red"><h2>🔴 الفريق الأحمر</h2><div id="roster-red"></div>
+        <div class="seat-btns">
+          <button class="btn small" data-seat="red:spymaster">أكون المرشد</button>
+          <button class="btn small" data-seat="red:operative">أكون مراقباً</button>
+        </div></div>
+      <div class="team blue"><h2>🔵 الفريق الأزرق</h2><div id="roster-blue"></div>
+        <div class="seat-btns">
+          <button class="btn small" data-seat="blue:spymaster">أكون المرشد</button>
+          <button class="btn small" data-seat="blue:operative">أكون مراقباً</button>
+        </div></div>
+    </div>
+    <button id="btnStart" class="btn primary big" hidden>ابدأ اللعبة</button>
+    <button id="btnLeave" class="btn ghost">مغادرة الغرفة</button>
+  </section>
+
+  <!-- Game -->
+  <section id="screen-game" class="screen" hidden>
+    <div class="scorebar">
+      <div class="score red">🔴 باقي <strong id="redRemaining">٧</strong></div>
+      <div id="timer" class="timer" dir="ltr">--</div>
+      <div class="score blue">🔵 باقي <strong id="blueRemaining">٧</strong></div>
+    </div>
+    <div id="phaseBanner" class="banner"></div>
+    <div id="clueBar" class="clue-bar" hidden></div>
+    <div id="board" class="board" role="grid" aria-label="لوحة الكلمات"></div>
+    <div class="legend">
+      <span><i class="dot red"></i>نجمة حمراء</span><span><i class="dot blue"></i>نجمة زرقاء</span>
+      <span><i class="dot neutral"></i>غبار</span><span><i class="dot beacon"></i>منارة</span>
+      <span><i class="dot eclipse"></i>كسوف</span>
+    </div>
+
+    <form id="clueForm" class="panel" hidden>
+      <label class="field">تلميحك (كلمة عربية واحدة)
+        <input id="clueWord" maxlength="40" placeholder="مثال: سماء">
+      </label>
+      <label class="field">الرقم
+        <select id="clueNumber"></select>
+      </label>
+      <button class="btn primary big" type="submit">إرسال التلميح</button>
+    </form>
+
+    <div id="guessPanel" class="panel" hidden>
+      <p id="guessHint" class="hint"></p>
+      <button id="btnConfirmGuess" class="btn primary big" disabled>تأكيد الكشف</button>
+      <button id="btnEndTurn" class="btn" hidden>إنهاء الدور</button>
+    </div>
+
+    <div id="challengePanel" class="panel" hidden>
+      <p id="challengeText"></p>
+      <button id="btnChallenge" class="btn warn big" hidden>اعتراض على التلميح</button>
+      <div id="resolveBtns" hidden>
+        <button id="btnWithdraw" class="btn warn">سحب التلميح (ينتهي الدور)</button>
+        <button id="btnUphold" class="btn primary">تثبيت التلميح</button>
+      </div>
+    </div>
+
+    <div id="finishedPanel" class="panel" hidden>
+      <p id="winnerText" class="winner"></p>
+      <button id="btnReset" class="btn primary big" hidden>لعبة جديدة (عودة للوبي)</button>
+      <p id="resetHint" class="hint"></p>
+    </div>
+
+    <h3>سجل اللعبة</h3>
+    <ul id="log" class="log"></ul>
+    <div class="room-head"><span>كود الغرفة: <strong id="gameCode" dir="ltr"></strong></span>
+      <button id="btnCopyInvite2" class="btn small">نسخ رابط الدعوة</button></div>
+  </section>
+
+  <!-- Preview -->
+  <section id="screen-preview" class="screen" hidden>
+    <p class="hint">معاينة للوحة فقط — لا توجد خريطة مخفية ولا غرفة أونلاين. اضغط أي كلمة لاقتراحها.</p>
+    <div id="previewBoard" class="board"></div>
+    <div class="legend">
+      <span><i class="dot red"></i>٨ حمراء</span><span><i class="dot blue"></i>٨ زرقاء</span>
+      <span><i class="dot neutral"></i>٥ غبار</span><span><i class="dot beacon"></i>٣ منارات</span>
+      <span><i class="dot eclipse"></i>كسوف</span>
+    </div>
+    <button id="btnPreviewBack" class="btn ghost big">رجوع</button>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<script src="js/marsad-config.js"></script>
+<script src="js/marsad.js"></script>
+</body>
+</html>

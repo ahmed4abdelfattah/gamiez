@@ -2,14 +2,15 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '11';
+const version = prefix + '12';
 const assets = [
+  'marsad.html', 'css/marsad.css', 'js/marsad.js', 'js/marsad-config.js',
   'moon.html', 'css/moon.css', 'fonts/cairo.woff2', 'js/moon.js', 'js/moon-art.js', 'js/moon-engine.mjs', 'js/moon-room.mjs', 'js/moon-proof.mjs', 'js/moon-fx.js',
   'gold.html', 'css/gold.css', 'js/gold.js', 'js/gold-art.js', 'js/gold-engine.mjs', 'js/gold-room.mjs',
-  'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html', 'shefra.html',
+  'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'css/pwa.css', 'css/gamiez-auth.css', 'css/platform-base.css',
-  'css/themes/huroof.css', 'css/themes/shefra.css',
+  'css/themes/huroof.css',
   'js/pwa.js', 'js/gamiez-auth.js', 'js/game-room-bridge.js',
   'js/firebase-config.js', 'js/firebase-helpers.js', 'js/firebase-core.js',
   'js/firebase-realtime-engine.js'

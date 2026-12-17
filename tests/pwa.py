@@ -44,7 +44,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
     page.evaluate("results({error:true})")
     assert page.locator('#lbRetry').is_visible()
     context.set_offline(True)
-    for path in ['', 'install.html', 'leaderboard.html', 'shefra.html', 'huroof.html', 'moon.html', 'village.html']:
+    for path in ['', 'install.html', 'leaderboard.html', 'huroof.html', 'moon.html', 'marsad.html', 'village.html']:
         page.goto(base + path, timeout=8000)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), path
         if not path:
@@ -60,10 +60,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
             page.tap('[data-action="practice"]')
             page.tap('[data-action="start"]')
             assert page.locator('.tile').count() == 4
-        elif path == 'shefra.html':
-            page.tap('[onclick="goSetup()"]')
-            page.tap('#scrSetup [onclick="startGame()"]')
-            assert page.locator('#scrPass').is_visible()
+        elif path == 'marsad.html':
+            page.tap('#btnPreview')
+            assert page.locator('#previewBoard .card').count() == 25
         elif path == 'huroof.html':
             page.tap('.start-cta')
             assert page.locator('#sGame').is_visible()

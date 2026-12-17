@@ -26,12 +26,12 @@
   'use strict';
 
   var GAME_IDS = [
-    'village', 'huroof', 'muamara', 'shefra', 'atrash', 'dmaghna-wahda',
+    'village', 'huroof', 'muamara', 'atrash', 'dmaghna-wahda',
     'kelma', 'khalia', 'aila', 'eqlib7', 'liarsbar', 'domino', 'phase10'
   ];
   var GAME_TITLES = {
     village: 'أهل القرية', huroof: 'حروف وثواني', muamara: 'المؤامرة',
-    shefra: 'الشيفرة', atrash: 'الأطرش', 'dmaghna-wahda': 'دماغنا واحدة',
+    atrash: 'الأطرش', 'dmaghna-wahda': 'دماغنا واحدة',
     kelma: 'حرف بحرف', khalia: 'خلية الحروف', aila: 'عيلة',
     eqlib7: 'اقلب ٧', liarsbar: 'Liar\'s Bar', domino: 'دومنة المحاربين',
     phase10: 'المراحل العشر'

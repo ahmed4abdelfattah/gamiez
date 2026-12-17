@@ -18,6 +18,7 @@ test('offline bundle only contains existing, credential-free static files within
   await ready;
   const paths = bundle.map(request => request.url.slice(scope.length));
   assert.ok(paths.includes('js/gold-engine.mjs') && paths.includes('js/gold-room.mjs'));
+  assert.ok(['marsad.html', 'css/marsad.css', 'js/marsad.js', 'js/marsad-config.js'].every(path => paths.includes(path)));
   assert.ok(!paths.some(path => path.startsWith('functions/') || path === 'firebase.json'));
   for (const request of bundle) {
     assert.ok(request.url.startsWith(scope));

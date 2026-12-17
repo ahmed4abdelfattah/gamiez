@@ -19,7 +19,7 @@ MOCK_BASE = 'http://127.0.0.1:8787'
 ALL_PAGES = [
     'index.html', 'village.html', 'atrash.html', 'muamara.html', 'aila.html',
     'khalia.html', 'dmaghna-wahda.html', 'domino.html', 'eqlib7.html',
-    'phase10.html', 'liarsbar.html', 'kelma.html', 'huroof.html', 'shefra.html'
+    'phase10.html', 'liarsbar.html', 'kelma.html', 'huroof.html'
 ]
 
 
@@ -414,8 +414,8 @@ def scenario_clock_skew_sync(browser):
             c.close()
 
 
-def scenario_dual_mode_huroof_shefra(browser):
-    print('=== 7. Scenario: Dual-Mode Local + Online (huroof & shefra) ===')
+def scenario_dual_mode_huroof(browser):
+    print('=== 7. Scenario: Dual-Mode Local + Online (huroof) ===')
     # 7a. huroof local instant play (zero Firebase setup)
     c_loc, p_loc, e_loc = make_client(browser, 390, 844)
     try:
@@ -456,75 +456,6 @@ def scenario_dual_mode_huroof_shefra(browser):
     finally:
         hc1.close()
         hc2.close()
-
-    # 7c. shefra local pass-and-play
-    c_sl, p_sl, e_sl = make_client(browser, 390, 844)
-    try:
-        p_sl.goto(f'{APP_BASE}/shefra.html', wait_until='domcontentloaded')
-        p_sl.click('button:has-text("ابدأ لعبة (جهاز واحد)")')
-        p_sl.wait_for_selector('#scrSetup:not(.hidden)')
-        p_sl.click('#scrSetup button:has-text("ابدأ اللعبة")')
-        p_sl.wait_for_selector('#scrPass:not(.hidden)')
-        p_sl.click('#passBtn')
-        p_sl.wait_for_selector('#scrKey:not(.hidden)')
-        p_sl.fill('#clueWord', 'اختبار')
-        p_sl.click('#numChips button:has-text("1")')
-        p_sl.click('button:has-text("اعتماد التلميح")')
-        p_sl.wait_for_selector('#scrBoard:not(.hidden)')
-        assert not e_sl, f'shefra local errors: {e_sl}'
-        print('  OK shefra local pass-and-play verified')
-    finally:
-        c_sl.close()
-
-    # 7d. shefra online RTDB (4 clients) + Spymaster key isolation
-    reset_mock_db()
-    sc_clients = [make_client(browser, 390, 844) for _ in range(4)]
-    try:
-        [(sc1, sp1, se1), (sc2, sp2, se2), (sc3, sp3, se3), (sc4, sp4, se4)] = sc_clients
-        sp1.goto(f'{APP_BASE}/shefra.html', wait_until='domcontentloaded')
-        sp1.click('button:has-text("العب أونلاين")')
-        sp1.fill('#olName', 'قائد_احمر')
-        sp1.click('button:has-text("افتح غرفة جديدة")')
-        sp1.wait_for_selector('#scrOnlineLobby:not(.hidden)')
-        scode = sp1.locator('#olLobbyCode').inner_text().strip()
-
-        role_actions = [
-            (sp2, 'عميل_احمر', 'عميل أحمر'),
-            (sp3, 'قائد_ازرق', 'قائد أزرق'),
-            (sp4, 'عميل_ازرق', 'عميل أزرق'),
-        ]
-        for sp, nm, btn_lbl in role_actions:
-            sp.goto(f'{APP_BASE}/shefra.html', wait_until='domcontentloaded')
-            sp.click('button:has-text("العب أونلاين")')
-            sp.fill('#olName', nm)
-            sp.fill('#olCode', scode)
-            sp.click('button:has-text("دخول الغرفة")')
-            sp.wait_for_selector('#scrOnlineLobby:not(.hidden)')
-            sp.click(f'button:has-text("{btn_lbl}")')
-
-        wait_until(lambda: sp1.locator('#olStartBtn:not([disabled])').count() > 0, msg='shefra online start btn disabled')
-        sp1.click('#olStartBtn')
-        for sp in (sp1, sp2, sp3, sp4):
-            sp.wait_for_selector('#scrOnlinePlay:not(.hidden)')
-
-        # Verify Operatives never receive key in RTDB privateState nor publicState!
-        op_r_sid = sp2.evaluate('window.__MOCK_RTDB__.getClientId()')
-        op_b_sid = sp4.evaluate('window.__MOCK_RTDB__.getClientId()')
-        spy_r_sid = sp1.evaluate('window.__MOCK_RTDB__.getClientId()')
-        aud = audit_mock_db()
-        room = aud['db']['rooms'][scode]
-        assert 'key' not in room['publicState']['g'], 'Spymaster key leaked in publicState!'
-        assert len(room['privateState'][spy_r_sid]['key']) == 25, 'Spymaster did not get 25 key entries'
-        assert room['privateState'][op_r_sid].get('key') is None, 'Red Operative received Spymaster key!'
-        assert room['privateState'][op_b_sid].get('key') is None, 'Blue Operative received Spymaster key!'
-        for r in aud['accessLog']:
-            if r['clientId'] == op_r_sid:
-                assert r['path'] == f'rooms/{scode}/privateState/{op_r_sid}'
-        assert not (se1 + se2 + se3 + se4), f'shefra online errors: {se1 + se2 + se3 + se4}'
-        print('  OK shefra online + Spymaster key isolation verified')
-    finally:
-        for c, _, _ in sc_clients:
-            c.close()
 
 
 def _create_join_2(browser, url, name_ph, room_ph, create_txt, join_txt, n1='أحمد', n2='سارة'):
@@ -929,7 +860,7 @@ def main():
                 scenario_reload_and_private_isolation(browser)
                 scenario_host_failover(browser)
                 scenario_clock_skew_sync(browser)
-                scenario_dual_mode_huroof_shefra(browser)
+                scenario_dual_mode_huroof(browser)
                 scenario_all_games_start_and_play(browser)
                 scenario_presence_offline_badge_and_heartbeat(browser)
             finally:

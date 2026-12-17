@@ -477,39 +477,6 @@ test('phase10.html supports empty-stock lone Skip fallback, natural-before-wild 
   assert.deepEqual(bundle.privateStates.h1.hand, p0.hand);
 });
 
-test('shefra.html preserves 239 WORDS, Arabic normalized clue check, and Spymaster key isolation', () => {
-  const { adapter, exports } = loadGameEnvironment('shefra.html');
-  assert.equal(exports.WORDS.length, 239, '239 Arabic Codenames words preserved');
-  assert.equal(typeof exports.clueConflictsWithBoard, 'function');
-
-  const board = ['أمل', 'مدرسة', 'الكهرباء', 'مستشفى'];
-  assert.equal(exports.clueConflictsWithBoard('امل', board), true, 'normalizes alef أ -> ا');
-  assert.equal(exports.clueConflictsWithBoard('مدرسه', board), true, 'normalizes teh marbuta ة -> ه');
-  assert.equal(exports.clueConflictsWithBoard('الأمل', board), true, 'catches ال-prefixed conflict');
-  assert.equal(exports.clueConflictsWithBoard('كهرباء', board), true, 'catches unprefixed matching ال word');
-  assert.equal(exports.clueConflictsWithBoard('مستشفي', board), true, 'normalizes ى -> ي');
-  assert.equal(exports.clueConflictsWithBoard('بحر', board), false, 'allows unrelated clue');
-
-  // Verify Spymaster key isolation in online buildBundle
-  const ctx = makeCtx('h1');
-  const S = adapter.createInitialState('h1', 'SpyR');
-  // h1 is R spy, add R op (p2), B spy (p3), B op (p4)
-  adapter.handleAction(S, { type: 'hello', id: 'p2', name: 'OpR' }, ctx);
-  adapter.handleAction(S, { type: 'role', id: 'p2', team: 'R', role: 'op' }, ctx);
-  adapter.handleAction(S, { type: 'hello', id: 'p3', name: 'SpyB' }, ctx);
-  adapter.handleAction(S, { type: 'role', id: 'p3', team: 'B', role: 'spy' }, ctx);
-  adapter.handleAction(S, { type: 'hello', id: 'p4', name: 'OpB' }, ctx);
-  adapter.handleAction(S, { type: 'role', id: 'p4', team: 'B', role: 'op' }, ctx);
-  assert.equal(adapter.handleAction(S, { type: 'start', id: 'h1' }, ctx), true);
-
-  const bundle = adapter.buildBundle(S, ctx);
-  assert.equal(bundle.publicState.g.key, undefined, 'key is never in publicState during active play');
-  assert.equal(bundle.privateStates.h1.key.length, 25, 'Red Spymaster sees all 25 keys');
-  assert.equal(bundle.privateStates.p3.key.length, 25, 'Blue Spymaster sees all 25 keys');
-  assert.equal(bundle.privateStates.p2.key, null, 'Red Operative gets key: null');
-  assert.equal(bundle.privateStates.p4.key, null, 'Blue Operative gets key: null');
-});
-
 test('kelma.html preserves 6,707 WORDS and host accept returns penalty card & resets turn timer', () => {
   const { adapter, exports } = loadGameEnvironment('kelma.html');
   assert.equal(exports.FUS.size, 6687, '6,687 Fusha 3-letter words preserved');
