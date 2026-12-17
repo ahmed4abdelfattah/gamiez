@@ -650,3 +650,69 @@ test('liarsbar.html preserves 20-card deck, isolates bluff/bullet until reveal, 
   assert.equal(S.g.reveal.liar, true);
   assert.equal(S.g.shots[0].p, 0);
 });
+
+test('phase10.html host exit leaves room (failover) instead of cancelling to lobby; departed seat timer-plays', () => {
+  // Regression: the in-game خروج button used to send {type:'lobby'} for the
+  // host (S.g = null for everyone) and bridge.leaveRoom() only for guests.
+  const src = fs.readFileSync(path.join(ROOT, 'phase10.html'), 'utf8');
+  assert.ok(!src.includes("if (H_) send({ type: 'lobby' }"), 'host exit must not cancel the match to lobby');
+  assert.ok(src.includes("bridge.leaveRoom(); }, 'ghost sm x')"), 'exit button leaves the room for host and guest alike');
+
+  const { adapter } = loadGameEnvironment('phase10.html');
+  const hostCtx = makeCtx('h1');
+  let S = adapter.createInitialState('h1', 'Host');
+  adapter.handleAction(S, { type: 'hello', id: 'p2', name: 'P2' }, hostCtx);
+  adapter.handleAction(S, { type: 'start', id: 'h1' }, hostCtx);
+  assert.equal(S.g.players.length, 2);
+  assert.equal(S.g.turn, 0, 'host starts round 1');
+  assert.equal(S.g.step, 'draw');
+  const hostHand = [...S.g.players[0].hand];
+  const deadline = S.g.dl;
+
+  // Host leaves/disconnects mid-turn: bridge marks presence offline, guest is
+  // promoted after the failover grace and restores the serialized hostState.
+  const guestCtx = makeCtx('p2');
+  S = adapter.restoreState(JSON.parse(JSON.stringify(S)), guestCtx);
+  assert.deepEqual(S.g.players.map(p => p.u), ['h1', 'p2'], 'seats are not renumbered or dropped');
+  assert.deepEqual(S.g.players[0].hand, hostHand, 'departed host hand is preserved');
+  assert.equal(S.g.dl, deadline, 'turn deadline is preserved across failover');
+  assert.equal(adapter.onTick(S, guestCtx), false, 'no auto-play before the deadline');
+
+  // At the deadline the new host auto-draws for the absent host (+8s to act),
+  // then auto-discards and the turn passes to the remaining player.
+  guestCtx.advanceNow(91000);
+  assert.equal(adapter.onTick(S, guestCtx), true);
+  assert.equal(S.g.step, 'act');
+  assert.equal(S.g.players[0].hand.length, hostHand.length + 1);
+  guestCtx.advanceNow(8001);
+  assert.equal(adapter.onTick(S, guestCtx), true);
+  assert.equal(S.g.turn, 1, 'turn passes to the remaining player');
+  assert.equal(S.g.step, 'draw');
+  assert.equal(S.g.players[0].hand.length, hostHand.length);
+
+  // Returning old host rejoins the same seat/hand as a guest; host-only
+  // controls now belong to the replacement host.
+  assert.equal(adapter.handleAction(S, { type: 'hello', id: 'h1', name: 'Host', rejoin: true }, guestCtx), true);
+  const bundle = adapter.buildBundle(S, guestCtx);
+  assert.equal(bundle.privateStates.h1.seat, 0);
+  assert.deepEqual(bundle.privateStates.h1.hand, S.g.players[0].hand);
+  assert.equal(bundle.playersPatch.h1.isHost, false);
+  assert.equal(bundle.playersPatch.p2.isHost, true);
+  assert.equal(adapter.handleAction(S, { type: 'lobby', id: 'h1' }, guestCtx), false, 'departed host cannot cancel the match');
+
+  // Remaining player can finish the round; replacement host starts the next.
+  S.g.players[1].hand = ['r5a'];
+  S.g.step = 'act';
+  assert.equal(adapter.handleAction(S, { type: 'discard', id: 'p2', c: 'r5a' }, guestCtx), true);
+  assert.equal(S.g.phase, 'roundEnd');
+  assert.equal(adapter.handleAction(S, { type: 'next', id: 'p2' }, guestCtx), true);
+  assert.equal(S.g.phase, 'play');
+  assert.equal(S.g.round, 2);
+  assert.equal(S.g.players.length, 2, 'departed host seat survives into the next round');
+
+  // At match end only the replacement host can return everyone to the lobby.
+  S.g.phase = 'over';
+  assert.equal(adapter.handleAction(S, { type: 'lobby', id: 'h1' }, guestCtx), false);
+  assert.equal(adapter.handleAction(S, { type: 'lobby', id: 'p2' }, guestCtx), true);
+  assert.equal(S.g, null);
+});

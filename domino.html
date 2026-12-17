@@ -674,8 +674,7 @@
         el('div', { class: 'tb' },
           B('خروج 🚪', b => {
             if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'دوس تاني'; return; }
-            if (H_) send({ type: 'lobby' }, { dedupeScope: 'unique' });
-            else bridge.leaveRoom();
+            bridge.leaveRoom();
           }, 'ghost sm x')));
 
       const scores = el('div', { class: 'scores' }, g.score.map((s, k) => {

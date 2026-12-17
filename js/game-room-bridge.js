@@ -608,11 +608,11 @@
       if (hashCode && hashCode !== saved.roomCode) return false;
 
       // Returning to a room is online play: require Google sign-in.
-      // Dismissing the gate abandons the saved session instead of looping.
+      // Keep the saved session on dismissal/transient auth failure so a
+      // later visit can still return to the same seat.
       try {
         await requireAuth();
       } catch (authErr) {
-        FB.clearActiveSession(adapter.gameType);
         return false;
       }
 
@@ -639,7 +639,11 @@
         if (state.rejoinUi) state.rejoinUi.close();
         return true;
       } catch (err) {
-        FB.clearActiveSession(adapter.gameType);
+        // Only terminal evidence (seat record gone) clears the session;
+        // network/transient errors keep it for the next attempt.
+        if (err && /انتهت جلستك/.test(String(err.message || err))) {
+          FB.clearActiveSession(adapter.gameType);
+        }
         if (state.rejoinUi) state.rejoinUi.close();
         return false;
       }

@@ -2,7 +2,7 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '8';
+const version = prefix + '9';
 const assets = [
   'gold.html', 'css/gold.css', 'js/gold.js', 'js/gold-art.js', 'js/gold-engine.mjs', 'js/gold-room.mjs',
   'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html', 'shefra.html',

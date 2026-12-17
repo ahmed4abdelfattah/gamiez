@@ -261,6 +261,13 @@
         }
       },
 
+      onTick(S, ctx) {
+        if (S.phase !== 'guess') return false;
+        const need = guessersOf(S).filter(id => ctx.isOnline(id));
+        return Object.keys(S.guesses || {}).length > 0 &&
+          need.every(id => id in S.guesses);
+      },
+
       buildBundle(S, ctx) {
         const playersPatch = {};
         const privateStates = {};

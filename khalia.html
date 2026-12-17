@@ -213,7 +213,7 @@
 
         playersPatch[ctx.hostSid] = { name: 'المقدّم', isHost: true, status: 'ready', turnOrder: 0 };
         S.order.forEach((id, idx) => {
-          playersPatch[id] = { name: S.p[id].n, isHost: false, status: 'ready', turnOrder: idx + 1 };
+          playersPatch[id] = { name: S.p[id].n, isHost: id === ctx.hostSid, status: 'ready', turnOrder: idx + 1 };
           privateStates[id] = {};
         });
         privateStates[ctx.hostSid] = {

@@ -575,6 +575,13 @@
           });
         this._lastWriteRttMs = Date.now() - tStart;
         this._evaluateConnectionHealth();
+        if (!this._sessRefreshAt || tStart - this._sessRefreshAt > 3600000) {
+          this._sessRefreshAt = tStart;
+          var sess = this.loadSession(this._gameType);
+          if (sess && sess.roomCode === this._activeRoomCode) {
+            this.saveSession(sess, this._gameType);
+          }
+        }
         return true;
       } catch (e) {
         return false;
@@ -1312,7 +1319,6 @@
       if (this._roomPresenceEvaluators) this._roomPresenceEvaluators.clear();
       this._heartbeatInFlight = false;
       await this._clearPresenceHandles(true);
-      this.clearSession(opts.gameType || this._gameType);
       this._clearPersistedQueue(code);
       this._activeRoomCode = null;
       this._activePlayerSid = null;
@@ -1325,7 +1331,12 @@
         var meta = metaSnap.val();
         if (meta && meta.phase === 'lobby' && opts.removeIfLobby !== false) {
           await this._db.ref('rooms/' + code + '/players/' + sid).remove();
+          this.clearSession(opts.gameType || this._gameType);
         } else {
+          // Mid-game leave keeps the seat and the saved session, so
+          // reopening the game (or refreshing) returns to the same seat.
+          var sess = this.loadSession(opts.gameType || this._gameType);
+          if (sess && sess.roomCode === code) this.saveSession(sess, opts.gameType || this._gameType);
           await this._db.ref('rooms/' + code + '/players/' + sid).update({
             isConnected: false,
             lastSeen: this._ServerValue.TIMESTAMP

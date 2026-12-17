@@ -633,7 +633,7 @@
 
       const top = el('div', { class: 'top' }, el('span', { class: 'pill' }, `جولة ${g.round}`), myU && el('span', { class: 'pill gold' }, `مرحلتك ${myU.cur}`),
         el('div', { class: 'tb' }, B(sortMode === 'c' ? '🎨' : '🔢', () => { sortMode = sortMode === 'c' ? 'n' : 'c'; store.set('p10-sort', sortMode); render(); }, 'ghost sm'),
-          B('خروج 🚪', b => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'دوس تاني للتأكيد'; return; } if (H_) send({ type: 'lobby' }, { dedupeScope: 'unique' }); else bridge.leaveRoom(); }, 'ghost sm x')));
+          B('خروج 🚪', b => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'دوس تاني للتأكيد'; return; } bridge.leaveRoom(); }, 'ghost sm x')));
 
       const pl = el('div', { class: 'plrow' }, g.players.map((p, i) => {
         const u = g.units.find(x => x.k === p.uk);
