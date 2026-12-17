@@ -152,7 +152,7 @@ dialog h3{margin-top:16px;color:var(--gold)}
  #controls{margin:6px 0;min-height:46px;gap:5px}
  #controls button{padding:6px 11px;font-size:.86rem}
  #hand .card{margin:0 calc(var(--w)*-.072)}
- #hand .card strong{font-size:clamp(9px,1.95vw,12px)}
+ #hand .card strong{font-size:clamp(11px,2.6vw,13px)}
  #hand .picked{--lift:-16px}
  .seat{font-size:.9rem}
 }
@@ -167,7 +167,7 @@ dialog h3{margin-top:16px;color:var(--gold)}
  :root{--w:14.5vw}
  #nav button{padding:4px 6px;font-size:.74rem}
  .mini .card+.card{margin-inline-start:-11px}
- #hand .card strong{font-size:8px}
+ #hand .card strong{font-size:10.5px}
  .local .stack{--w:35px}
  .rival{padding-inline:1px}
  .stack small{right:0}

@@ -177,7 +177,7 @@ summary { cursor: pointer; font-weight: 800; }
 }
 .card::after { content: ''; position: absolute; inset: 4px; border: 2px solid currentColor; border-radius: 8px; opacity: 0.55; }
 .card b { font-size: 2.2rem; line-height: 1; text-shadow: 0 2px 0 #0002; }
-.card i { position: absolute; font-style: normal; font-size: 0.7rem; top: 7px; left: 9px; }
+.card i { position: absolute; font-style: normal; font-size: 0.78rem; top: 7px; left: 9px; }
 .card i:last-child { top: auto; left: auto; bottom: 7px; right: 9px; rotate: 180deg; }
 .card.c0 { color: #d32f2f; }
 .card.c1 { color: #1565c0; }
@@ -188,7 +188,7 @@ summary { cursor: pointer; font-weight: 800; }
 .card.m { background: linear-gradient(160deg, #ffe57a, #ffae00); color: #5a3000; }
 .card.a { color: #fff; gap: 2px; }
 .card.a b { font-size: 1.8rem; }
-.card.a small { font-size: 0.6rem; direction: rtl; position: relative; z-index: 1; }
+.card.a small { font-size: 0.72rem; direction: rtl; position: relative; z-index: 1; }
 .card.freeze { background: linear-gradient(160deg, #a6e8ff, #1e9fd6); color: #053650; }
 .card.flip3 { background: linear-gradient(160deg, #ffc15e, #ee6c00); color: #3d1900; }
 .card.sc { background: linear-gradient(160deg, #ffa8c8, #e0457e); color: #4a0420; }
@@ -247,7 +247,7 @@ summary { cursor: pointer; font-weight: 800; }
 .who { display: flex; align-items: center; gap: 6px; text-align: right; }
 .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .meta b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.9rem; }
-.meta small { font-size: 0.68rem; color: #c8f3e6; }
+.meta small { font-size: 0.75rem; color: #c8f3e6; }
 .nums { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .tot { background: #ffd54a; color: #3a2200; border-radius: 10px; min-width: 38px; padding: 1px 6px; font-weight: 900; text-align: center; }
 .rs { direction: ltr; font-size: 0.8rem; font-weight: 900; color: #9df5b8; }

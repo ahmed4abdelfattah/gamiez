@@ -62,3 +62,11 @@ button, a, [role="button"] { touch-action: manipulation; }
   .nav-actions { max-width:100%; }
   .gz-auth-user { max-width:120px; }
 }
+
+/* Responsive/touch pass (2026-12-17): 44px touch targets, no sideways scroll */
+html, body { overflow-x: clip; }
+@media (pointer: coarse) {
+  button { min-height: 44px !important; }
+  select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px !important; }
+  a.btn, .home-link, .back-link, a.brand, header a { min-height: 44px; display: inline-flex; align-items: center; }
+}

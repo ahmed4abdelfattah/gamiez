@@ -766,3 +766,8 @@ body.theme-day {
 .shake-effect {
   animation: screenShake 0.45s ease-in-out;
 }
+
+/* Touch pass 2026-12-17: steppers big enough for fingers */
+@media (pointer: coarse) {
+  .vl-stepper-btn { min-width: 44px; width: 44px; min-height: 44px; height: 44px; }
+}

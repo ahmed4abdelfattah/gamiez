@@ -7,8 +7,8 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;font-family:"Cairo",system-ui,sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#232c5e,var(--bg));color:var(--text);min-height:100vh}
-.topbar{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;max-width:880px;margin:auto}
-.brand{font-size:28px;font-weight:900}
+.topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:14px 18px;max-width:880px;margin:auto}
+.brand{font-size:clamp(21px,6.5vw,28px);font-weight:900}
 .brand-en{font-size:15px;color:var(--muted);font-weight:700}
 .conn{font-size:13px;color:var(--muted)}
 main{max-width:880px;margin:auto;padding:0 14px 48px}
