@@ -36,12 +36,14 @@
   <script src="js/firebase-core.js"></script>
   <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
+  <script src="js/phase10-expansion.js"></script>
+  <script src="js/phase10-ui.js"></script>
 
   <script>
     'use strict';
     const H = window.GamiezHelpers;
     const FB = window.GamiezFirebase;
-    const MAXP = 6;
+    const MAXP = 8;
     const DEFSET = { order: 'seq', range: 'all', float: false, dig: false, teams: false, turn: 90 };
     const COLS = ['r', 'b', 'g', 'y'], CNAME = { r: 'أحمر', b: 'أزرق', g: 'أخضر', y: 'أصفر' }, SHAPE = { r: '▲', b: '●', g: '■', y: '◆' };
     const PH = {
@@ -51,9 +53,9 @@
     };
     const specLabel = s => s[0] === 'set' ? 'مجموعة ' + s[1] : s[0] === 'run' ? 'تسلسل ' + s[1] : s[1] + ' كروت نفس اللون';
     const phLabel = p => PH[p].map(specLabel).join(' + ');
-    const AV = ['🦊', '🐼', '🦁', '🐯', '🐸', '🦉'], PC = ['#ef5350', '#42a5f5', '#66bb6a', '#ffca28', '#ab47bc', '#ff8a50'];
-    const isW = c => c[0] === 'W', isS = c => c[0] === 'S', isNat = c => !isW(c) && !isS(c), col = c => c[0], num = c => isNat(c) ? parseInt(c.slice(1), 10) : 0;
-    const ptsOf = c => isW(c) ? 25 : isS(c) ? 15 : num(c) >= 10 ? 10 : 5;
+    const AV = ['🦊', '🐼', '🦁', '🐯', '🐸', '🦉', '🐳', '🐧'], PC = ['#ef5350', '#42a5f5', '#66bb6a', '#ffca28', '#ab47bc', '#ff8a50', '#28dacb', '#dda1ff'];
+    const isW = c => c[0] === 'W' || xKey(c) === 'goldWild', isS = c => c[0] === 'S', isNat = c => COLS.includes(c[0]), col = c => c[0], num = c => isNat(c) ? parseInt(c.slice(1), 10) : 0;
+    const ptsOf = c => xKey(c) ? (rare(c) ? 25 : 15) : isW(c) ? 25 : isS(c) ? 15 : num(c) >= 10 ? 10 : 5;
     function deck() {
       const d = [];
       for (const c of COLS) for (let n = 1; n <= 12; n++) for (const k of ['a', 'b']) d.push(c + n + k);
@@ -61,7 +63,7 @@
       for (let i = 1; i <= 4; i++) d.push('S' + i);
       return d;
     }
-    const cardName = c => isW(c) ? 'جوكر' : isS(c) ? 'تخطي' : num(c) + ' ' + CNAME[col(c)];
+    const cardName = c => xKey(c) ? P10[xKey(c)][1] : isW(c) ? 'جوكر' : isS(c) ? 'تخطي' : num(c) + ' ' + CNAME[col(c)];
 
     const store = {
       get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -126,13 +128,15 @@
     const buzz = p => { if (navigator.vibrate && !Sound.muted) try { navigator.vibrate(p); } catch (e) {} };
     const REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
-    const clampSet = o => ({ order: o.order === 'any' ? 'any' : 'seq', range: ['odd', 'even'].includes(o.range) ? o.range : 'all', float: !!o.float, dig: !!o.dig, teams: !!o.teams, turn: Math.max(30, Math.min(180, Math.round(+o.turn) || 90)) });
+    const clampSet = o => ({ mode: typeof o.mode==='string' && Object.hasOwn(modes,o.mode) ? o.mode : 'classic',
+      cards: cardCounts(o.mode,o.cards), order: o.order === 'any' ? 'any' : 'seq', range: ['odd', 'even'].includes(o.range) ? o.range : 'all', float: !!o.float, dig: !!o.dig, teams: !!o.teams, turn: Math.max(30, Math.min(180, Math.round(+o.turn) || 90)) });
 
     let V = null, lastKey = '', lastEv = -1;
     let sel = [], bm = null, hitq = null, skipq = false, digOpen = false, digK = -1, flash = { ids: [], t: 0 }, rulesOpen = false, logOpen = false, toast = '', sortMode = store.get('p10-sort') || 'n';
 
     function bg(spec, cards, st) {
       const [t, n] = spec;
+      if (cards.some(c => xKey(c) && !isW(c))) return {err:'كروت الأكشن مش بتدخل في المرحلة'};
       if (cards.some(isS)) return { err: 'التخطي مش بيدخل في المراحل' };
       if (cards.length !== n) return { err: cards.length < n ? 'ناقص ' + (n - cards.length) : 'زيادة ' + (cards.length - n) };
       const nat = cards.filter(isNat), wl = cards.filter(isW);
@@ -151,7 +155,7 @@
       return { g: { t, cards: out }, sMin, sMax, s };
     }
     function tryHit(gr, c, end) {
-      if (isS(c)) return false;
+      if (!isNat(c) && !isW(c)) return false;
       if (gr.t === 'set') { if (isW(c) || num(c) === gr.v) { gr.cards.push({ c, v: gr.v }); return true; } return false; }
       if (gr.t === 'color') { if (isW(c) || col(c) === gr.col) { gr.cards.push({ c, v: 0 }); return true; } return false; }
       const lo = gr.cards[0].v, hi = gr.cards[gr.cards.length - 1].v;
@@ -194,21 +198,23 @@
     function startGame(S, ctx) {
       const ids = S.order.filter(u => ctx.isOnline(u)).slice(0, MAXP);
       if (ids.length < 2) return;
-      const cfg = clampSet(S.set); cfg.teams = cfg.teams && ids.length >= 4 && ids.length % 2 === 0;
+      const cfg = clampSet(S.set); cfg.teams = cfg.teams && [4,6].includes(ids.length);
+      cfg.multiplier = ids.length > 6 ? 2 : 1;
       const list = cfg.range === 'odd' ? [1, 3, 5, 7, 9] : cfg.range === 'even' ? [2, 4, 6, 8, 10] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
       const players = ids.map((u, i) => ({ u, name: S.m[u].n, hand: [], skipped: false, uk: cfg.teams ? 'T' + (i % 2) : u }));
       const units = {}, uorder = [], mk = (k, name) => { units[k] = { k, name, rem: [...list], cur: list[0], score: 0, done: false }; uorder.push(k); };
       if (cfg.teams) { mk('T0', 'فريق 1'); mk('T1', 'فريق 2'); } else players.forEach(p => mk(p.u, p.name));
       S.matchPlayers = players.map(pl => pl.u);
-      S.g = { gid: rid(), seq: 0, tseq: 0, gc: 0, cfg, teams: cfg.teams, round: 0, phase: 'play', step: 'draw', turn: 0, starter: 0, players, units, uorder, tab: [], stock: [], discard: [], res: null, ev: { n: 0 }, log: [], dl: 0, timer: null };
+      S.g = { gid: rid(), retired: [], mixes: 0, seq: 0, tseq: 0, gc: 0, cfg, teams: cfg.teams, round: 0, phase: 'play', step: 'draw', turn: 0, starter: 0, players, units, uorder, tab: [], stock: [], discard: [], res: null, ev: { n: 0 }, log: [], dl: 0, timer: null };
       newRound(S, 0, ctx);
     }
 
     function newRound(S, st, ctx) {
-      const g = S.g, d = shuffle(deck());
-      g.round++; g.res = null; g.phase = 'play'; g.step = 'draw'; g.tab = [];
-      g.players.forEach(p => { p.hand = d.splice(0, 10); p.skipped = false; });
-      const f = d.findIndex(c => !isS(c)); g.discard = d.splice(f, 1); g.stock = d;
+      const g = S.g, d = shuffle(pack(g.cfg,g.retired));
+      Object.assign(g,{dir:1,extra:false,again:false,used:false,pending:null});
+      g.receipts=null; g.round++; g.res = null; g.phase = 'play'; g.step = 'draw'; g.tab = [];
+      g.players.forEach(p => { p.protected = false; p.hand = d.splice(0, 10); p.skipped = false; });
+      const f = d.findIndex(c => !isS(c) && !xKey(c)); g.discard = d.splice(f, 1); g.stock = d;
       g.uorder.forEach(k => { const u = g.units[k]; u.done = false; u.cur = Math.min(...u.rem); });
       g.starter = st % g.players.length; g.turn = g.starter; setDl(S, g.cfg.turn * 1000, ctx);
       ev(S, 'round'); addLog(S, `🃏 الجولة ${g.round}: ${g.players[g.turn].name} بيبدأ`);
@@ -216,9 +222,13 @@
 
     function endTurn(S, ctx) {
       const g = S.g, n = g.players.length;
-      for (let k = 0; k < n + 1; k++) {
-        g.turn = (g.turn + 1) % n; const p = g.players[g.turn];
+      g.used = false;
+      g.extra = !!g.again;
+      g.again = false;
+      if (!g.extra) for (let k = 0; k < n + 1; k++) {
+        g.turn = (g.turn + g.dir + n) % n; const p = g.players[g.turn];
         if (p.skipped) { p.skipped = false; addLog(S, `⛔ ${p.name} اتمنع وضيّع دوره`); continue; }
+        p.protected = false;
         break;
       }
       g.step = 'draw'; setDl(S, g.cfg.turn * 1000, ctx);
@@ -229,6 +239,7 @@
     function doDraw(S, a, ctx) {
       const g = S.g, p = actor(S, a, 'draw'); if (!p) return false;
       const topSkipOnly = g.stock.length === 0 && g.discard.length === 1 && isS(g.discard[0]);
+      if (!['stock','discard','dig'].includes(a.src) || (a.src==='dig' && !g.cfg.dig)) return false;
       if (a.src === 'discard') {
         const t = g.discard[g.discard.length - 1];
         if (!t || (isS(t) && !topSkipOnly)) return false;
@@ -238,10 +249,11 @@
         const tk = g.discard.splice(k); p.hand.push(...tk);
         ev(S, 'draw', { p: g.turn, src: 'd', n: tk.length }); addLog(S, `📚 ${p.name} خد ${tk.length} كروت من كومة الرمي`);
       } else {
-        if (!g.stock.length && g.discard.length > 1) { const top = g.discard.pop(); g.stock = shuffle(g.discard); g.discard = [top]; }
+        refill(S);
         if (!g.stock.length) {
           if (topSkipOnly) { p.hand.push(g.discard.pop()); ev(S, 'draw', { p: g.turn, src: 'd', n: 1 }); }
-          else { endTurn(S, ctx); return true; }
+          else if (g.discard.length) { p.hand.push(g.discard.pop()); ev(S,'draw',{p:g.turn,src:'d',n:1}); }
+          else addLog(S,'الكومتين فاضيين، العب وارمي من إيدك');
         } else {
           p.hand.push(g.stock.pop()); ev(S, 'draw', { p: g.turn, src: 's', n: 1 });
         }
@@ -253,19 +265,26 @@
     function doLay(S, a, ctx) {
       const g = S.g, p = actor(S, a, 'act'); if (!p) return false;
       const u = unitOf(g, p); if (u.done || !Array.isArray(a.groups)) return false;
+      const mask = a.mask;
+      if (mask && (g.used || !g.cfg.cards?.disguise || !p.hand.includes(mask.cost) ||
+          xKey(mask.cost)!=='disguise' || !p.hand.includes(mask.card) || !isNat(mask.card) ||
+          !COLS.includes(mask.color) || mask.color===col(mask.card))) return false;
       const spec = PH[u.cur], filled = new Set(g.tab.filter(x => x.uk === u.k).map(x => x.slot)), built = [], all = [];
       for (const gr of a.groups) {
         if (!gr || !Number.isInteger(gr.slot) || gr.slot < 0 || gr.slot >= spec.length || filled.has(gr.slot) || built.some(b => b.slot === gr.slot) || !Array.isArray(gr.cards)) return false;
         if (gr.cards.some(c => typeof c !== 'string' || !p.hand.includes(c))) return false;
-        const r = bg(spec[gr.slot], gr.cards, gr.st); if (!r.g) return false;
+        const r = buildGroup(spec[gr.slot], gr.cards, gr.st, mask); if (!r.g) return false;
         built.push({ slot: gr.slot, ...r.g }); all.push(...gr.cards);
       }
       if (!built.length || new Set(all).size !== all.length) return false;
       if (!g.teams && built.length !== spec.length) return false;
-      if (!g.cfg.float && p.hand.length - all.length < 1) return false;
+      if (mask && !all.includes(mask.card)) return false;
+      if (!g.cfg.float && p.hand.length - all.length - (mask ? 1 : 0) < 1) return false;
+      if (mask) { bin(g,take(p,mask.cost)); g.used=true; announce(S,'🎭 '+p.name+' غيّر لون كارت'); }
       p.hand = p.hand.filter(c => !all.includes(c));
       built.forEach(b => g.tab.push({ id: 'G' + (++g.gc), uk: u.k, by: g.turn, ...b }));
       if (spec.every((_, i) => g.tab.some(x => x.uk === u.k && x.slot === i))) u.done = true;
+      markGold(g,p);
       ev(S, 'lay', { p: g.turn, uk: u.k, ids: all, done: u.done });
       addLog(S, u.done ? `✅ ${g.teams ? u.name + ' (' + p.name + ')' : p.name} نزّل المرحلة ${u.cur}` : `🧩 ${p.name} نزّل جزء من مرحلة ${u.name}`);
       if (!p.hand.length) roundEnd(S, g.turn, ctx);
@@ -277,7 +296,8 @@
       const u = unitOf(g, p); if (!u.done || !Array.isArray(a.cards)) return false;
       const gr = g.tab.find(x => x.id === a.gid); if (!gr) return false;
       // أولوية للكروت العادية قبل الجوكر عند الإضافة
-      let rem = [...new Set(a.cards)].filter(c => typeof c === 'string' && p.hand.includes(c)).sort((a1, b1) => (isW(a1) ? 1 : 0) - (isW(b1) ? 1 : 0));
+      if (a.cards.some(c=>typeof c!=='string' || !p.hand.includes(c)) || new Set(a.cards).size!==a.cards.length) return false;
+      let rem = [...a.cards].sort((a1, b1) => (isW(a1) ? 1 : 0) - (isW(b1) ? 1 : 0));
       const placed = []; let prog = true;
       while (prog) {
         prog = false;
@@ -288,6 +308,7 @@
       }
       if (!placed.length) return false;
       p.hand = p.hand.filter(c => !placed.includes(c));
+      markGold(g,p);
       ev(S, 'hit', { p: g.turn, gid: gr.id, ids: placed }); addLog(S, `➕ ${p.name} ضاف ${placed.length} على مرحلة ${g.units[gr.uk].name}`);
       if (!p.hand.length) roundEnd(S, g.turn, ctx);
       return true;
@@ -296,8 +317,11 @@
     function doDiscard(S, a, ctx) {
       const g = S.g, p = actor(S, a, 'act'); if (!p || typeof a.c !== 'string' || !p.hand.includes(a.c)) return false;
       let t = -1;
-      if (isS(a.c)) { t = a.t; if (!Number.isInteger(t) || !g.players[t] || g.players[t] === p) return false; }
-      p.hand = p.hand.filter(c => c !== a.c); g.discard.push(a.c);
+      if (isS(a.c) && expanded(g)) {
+        if (!a.plain) return playExpansion(S,a,ctx);
+        if (g.players.some((pl,i)=>canAttack(g,i,ctx.isOnline(pl.u)))) return false;
+      } else if (isS(a.c)) { t = a.t; if (!Number.isInteger(t) || !g.players[t] || g.players[t] === p) return false; }
+      bin(g,take(p,a.c));
       if (t >= 0) { g.players[t].skipped = true; addLog(S, `⛔ ${p.name} منع ${g.players[t].name}`); }
       ev(S, 'discard', { p: g.turn, c: a.c, t });
       if (!p.hand.length) { roundEnd(S, g.turn, ctx); return true; }
@@ -311,25 +335,15 @@
       const gain = {}, done = {}, curs = {}, fin = []; g.uorder.forEach(k => (gain[k] = 0));
       g.players.forEach((p, i) => { gain[p.uk] += pts[i]; });
       g.uorder.forEach(k => { const u = g.units[k]; u.score += gain[k]; done[k] = u.done; curs[k] = u.cur; if (u.done) { u.rem = u.rem.filter(x => x !== u.cur); if (!u.rem.length) fin.push(k); } });
-      g.res = { w, hands: g.players.map(p => p.hand.slice()), pts, gain, done, curs, fin, winners: [] };
+      g.res = { w, breakdown:g.players.map((p,i)=>pts[i]?breakdown(p.hand):[0,0,0]), pts, gain, done, curs, fin, winners: [] };
+      if (!expanded(g)) g.res.hands = g.players.map(p => p.hand.slice());
+      for (const p of g.players) for (const c of p.hand) if (rare(c)) retire(g,c);
+      for (const gr of g.tab) for (const x of gr.cards) if (rare(x.c)) retire(g,x.c);
+      g.again=false;
       if (fin.length) { const mn = Math.min(...fin.map(k => g.units[k].score)); g.res.winners = fin.filter(k => g.units[k].score === mn); g.phase = 'over'; } else g.phase = 'roundEnd';
       g.dl = 0; g.timer = ctx.buildTimer({ phaseId: g.phase, durationMs: 0, status: 'ended' });
       g.starter = (g.starter + 1) % g.players.length;
       ev(S, 'end', { w }); addLog(S, `🏁 ${g.players[w].name} خلّص كروته`);
-    }
-
-    function dropPlayer(S, u, ctx) {
-      const g = S.g, i = g.players.findIndex(p => p.u === u); if (i < 0) return;
-      const p = g.players[i];
-      if (g.phase === 'over') return;
-      if (g.teams || g.players.length <= 2 || g.phase !== 'play') { S.g = null; return; }
-      addLog(S, `🚪 ${p.name} سابنا`);
-      g.stock.push(...p.hand); g.tab.filter(x => x.uk === u).forEach(x => g.stock.push(...x.cards.map(y => y.c))); shuffle(g.stock);
-      g.tab = g.tab.filter(x => x.uk !== u); delete g.units[u]; g.uorder = g.uorder.filter(k => k !== u);
-      g.players.splice(i, 1);
-      if (i < g.turn) g.turn--; else if (i === g.turn) { g.step = 'draw'; setDl(S, g.cfg.turn * 1000, ctx); }
-      if (i < g.starter) g.starter--;
-      g.turn %= g.players.length; g.starter %= g.players.length;
     }
 
     const autoDiscard = p => { const h = p.hand, nat = h.filter(isNat), w = h.filter(isW), pool = nat.length ? nat : w.length ? w : h; return pool.reduce((b, c) => ptsOf(c) > ptsOf(b) ? c : b); };
@@ -348,17 +362,36 @@
       },
 
       createInitialState(hostSid, hostName) {
-        return { m: { [hostSid]: { n: hostName } }, order: [hostSid], rejected: {}, g: null, set: { ...DEFSET } };
+        return { rev: 0, m: { [hostSid]: { n: hostName } }, order: [hostSid], rejected: {}, g: null, set: clampSet(DEFSET) };
       },
 
       restoreState(raw) {
         if (!raw) return null;
         if (!raw.rejected) raw.rejected = {};
-        if (!raw.set) raw.set = { ...DEFSET };
+        raw.set = clampSet(raw.set || DEFSET);
+        raw.rev ??= 0;
+        if (raw.g) {
+          raw.g.dir ??= 1;
+          raw.g.retired ??= [];
+          raw.g.cfg.multiplier ??= 1;
+        }
         return raw;
       },
 
-      handleAction(S, a, ctx) {
+      handleAction(S,a,ctx) {
+        if (a.type==='hello') return this.reduce(S,a,ctx);
+        if (!Object.hasOwn(S.m,a.id)) return false;
+        const q=S.g?.pending;
+        // Simultaneous choices share the opening revision, one lock per seat.
+        const simultaneous=q?.stage==='chaos' && a.type==='respond' && Number.isInteger(a.rev) && a.rev>=q.base && a.rev<=S.rev;
+        if ((a.rev!==S.rev && !simultaneous) || a.match!==(S.g?.gid || 'lobby')) return false;
+        if (S.g?.phase==='play' && ctx.serverNow()>=S.g.dl) return false;
+        const changed=this.reduce(S,a,ctx);
+        if (changed) S.rev++;
+        return changed;
+      },
+
+      reduce(S, a, ctx) {
         const host = a.id === ctx.hostSid;
         let m = S.m[a.id];
         if (a.type === 'hello') {
@@ -368,7 +401,7 @@
               S.rejected[a.id] = 'اللعبة شغالة بالفعل. استنى لما تخلص'; return true;
             }
             if (S.order.length >= MAXP) {
-              S.rejected[a.id] = 'الطاولة مليانة (6 لاعبين بالكتير)'; return true;
+              S.rejected[a.id] = 'الطاولة مليانة (٨ لاعبين بالكتير)'; return true;
             }
             const base = name; for (let n = 2; S.order.some(u => S.m[u] && S.m[u].n === name); n++) name = base + ' ' + n;
             m = S.m[a.id] = { n: name }; S.order.push(a.id);
@@ -380,22 +413,28 @@
         }
         if (!m) return false;
         const g = S.g;
-        if (a.type === 'leave') {
-          if (!g || g.phase === 'over') { if (!host) { S.order = S.order.filter(u => u !== a.id); delete S.m[a.id]; } }
-          else { dropPlayer(S, a.id, ctx); if (!S.g) { S.order = S.order.filter(u => u !== a.id); delete S.m[a.id]; } }
-          return true;
-        }
-        if (a.type === 'kick' && host && a.t !== ctx.hostSid) {
-          if (!g || g.phase === 'over') { S.order = S.order.filter(u => u !== a.t); delete S.m[a.t]; }
-          else { dropPlayer(S, a.t, ctx); if (!S.g) { S.order = S.order.filter(u => u !== a.t); delete S.m[a.t]; } }
+        if (a.type==='kick' || a.type==='leave') {
+          if (g && g.phase!=='over') return false; // keep the seat for reconnect
+          const id=a.type==='leave'?a.id:a.t;
+          if ((a.type==='kick' && !host) || id===ctx.hostSid || !S.order.includes(id)) return false;
+          S.order=S.order.filter(u=>u!==id);
+          delete S.m[id];
           return true;
         }
         if (!g) {
           if (host && a.type === 'set' && a.set) { S.set = clampSet(a.set); return true; }
-          if (host && a.type === 'start') { startGame(S, ctx); return true; }
+          if (host && a.type === 'start') { startGame(S, ctx); return !!S.g; }
           return false;
         }
-        if (host && a.type === 'lobby') { S.g = null; return true; }
+        if (g.pending) return respond(S,a,ctx);
+        if (host && g.phase==='over' && a.type === 'lobby') { S.g = null; return true; }
+        if (g.phase!=='play' && a.type!=='next') return false;
+        if (a.type==='use') return playExpansion(S,a,ctx);
+        if (a.type==='assign') {
+          const p=actor(S,a,'act');
+          if (!p || !reassign(g,p,a)) return false;
+          announce(S,'🌈 '+p.name+' غيّر الجوكر الذهبي'); return true;
+        }
         if (a.type === 'draw') return doDraw(S, a, ctx);
         if (a.type === 'lay') return doLay(S, a, ctx);
         if (a.type === 'hit') return doHit(S, a, ctx);
@@ -415,18 +454,26 @@
       },
 
       onTick(S, ctx) {
+        const changed=this.expire(S,ctx);
+        if (changed) S.rev++;
+        return changed;
+      },
+
+      expire(S,ctx) {
         const g = S.g, now = ctx.serverNow();
-        if (g && g.phase === 'play' && g.dl && now > g.dl) {
+        if (g && g.phase === 'play' && g.dl && now >= g.dl) {
+          if (g.pending) return respond(S,{},ctx,true);
           const p = g.players[g.turn];
           if (g.step === 'draw') {
             const t = g.discard[g.discard.length - 1];
             if (g.stock.length || g.discard.length > 1) doDraw(S, { id: p.u, src: 'stock' }, ctx);
             else if (t && (!isS(t) || g.discard.length === 1)) doDraw(S, { id: p.u, src: 'discard' }, ctx);
-            else endTurn(S, ctx);
+            else doDraw(S,{id:p.u,src:'stock'},ctx);
             setDl(S, 8000, ctx);
           } else {
             const c = autoDiscard(p);
-            doDiscard(S, { id: p.u, c, t: (g.turn + 1) % g.players.length }, ctx);
+            const t=expanded(g) ? turnOrder(g).find(i=>canAttack(g,i,ctx.isOnline(g.players[i].u))) : (g.turn+1)%g.players.length;
+            doDiscard(S, { id:p.u,c,t,plain:t===undefined },ctx);
           }
           return true;
         }
@@ -448,14 +495,15 @@
         let publicG = null;
         if (g) {
           publicG = {
-            gid: g.gid, round: g.round, phase: g.phase, step: g.step, turn: g.turn, teams: g.teams, cfg: g.cfg, starter: g.starter,
+            dir:g.dir,used:!!g.used,extra:!!g.extra,notice:g.notice || null,mixes:g.mixes || 0,
+            pending:publicWait(g.pending,g.dl),gid: g.gid, round: g.round, phase: g.phase, step: g.step, turn: g.turn, teams: g.teams, cfg: g.cfg, starter: g.starter,
             units: g.uorder.map(k => { const x = g.units[k]; return { k, name: x.name, rem: x.rem, cur: x.cur, score: x.score, done: x.done }; }),
             tab: g.tab, discard: g.discard, stock: g.stock.length, res: g.res, ev: g.ev, log: g.log.slice(-25),
-            players: g.players.map(p => ({ u: p.u, name: p.name, n: p.hand.length, uk: p.uk, skipped: p.skipped }))
+            players: g.players.map(p => ({ u: p.u, name: p.name, n: p.hand.length, uk: p.uk, protected:!!p.protected, skipped: p.skipped }))
           };
           S.order.forEach(u => {
             const seat = g.players.findIndex(p => p.u === u);
-            privateStates[u] = { hand: seat >= 0 ? g.players[seat].hand.slice() : [], seat };
+            privateStates[u] = { receipt:g.receipts?.[seat] || '', preview:privateView(g,seat,ctx.serverNow()), rev:S.rev, hand: seat >= 0 ? g.players[seat].hand.slice() : [], seat };
           });
         } else {
           S.order.forEach(u => { privateStates[u] = { hand: [], seat: -1 }; });
@@ -467,7 +515,7 @@
           timer: (g && g.timer) || ctx.buildTimer({ phaseId: 'lobby', durationMs: 0, status: 'idle' }),
           playersPatch,
           publicState: {
-            set: S.set, members, g: publicG,
+            rev:S.rev,set: S.set, members, g: publicG,
             matchResult: (g && g.phase === 'over' && g.res) ? {
               matchKey: 'phase10:' + g.gid,
               participants: (S.matchPlayers || g.players.map(pl => pl.u)).slice(),
@@ -487,10 +535,11 @@
         let gView = null;
         if (pub.g) {
           const pg = pub.g;
+          if (pub.rev!=null && priv.rev!==pub.rev) return;
           const pgPlayers = Array.isArray(pg.players) ? pg.players : [];
           const seat = typeof priv.seat === 'number' && priv.seat >= 0 ? priv.seat : pgPlayers.findIndex(p => p.u === snap.sid);
           gView = {
-            ...pg,
+            ...pg,receipt:priv.receipt || '',preview:priv.preview || [],
             tab: Array.isArray(pg.tab) ? pg.tab : [],
             discard: Array.isArray(pg.discard) ? pg.discard : [],
             log: Array.isArray(pg.log) ? pg.log : [],
@@ -500,18 +549,23 @@
             players: pgPlayers.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
           };
         }
-        const v = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { ...DEFSET }, members, g: gView };
+        const v = { rev:pub.rev || 0,isHost: snap.isHost, sid: snap.sid, set: pub.set || { ...DEFSET }, members, g: gView };
         const key = JSON.stringify(v);
         if (key === lastKey) return;
         lastKey = key;
 
         const old = V; V = v;
+        if (old?.rev!==v.rev || old?.g?.gid!==v.g?.gid) clearChoice();
+        if (v.g && old?.g?.gid===v.g.gid) {
+          if (v.g.mixes>old.g.mixes) FB.UI.toast('🔀 الكروت اتخلطت من جديد!');
+          if (v.g.notice && old.g.notice?.n!==v.g.notice.n) showAction(v.g);
+        }
         const g = v.g, og = old && old.g;
         if (g) {
           if (g.ev.n !== lastEv) { const first = lastEv === -1; lastEv = g.ev.n; if (!first && og && og.gid === g.gid) onEvent(g.ev, g); }
           const prevMp = og && og.players[og.seat], prevMyU = prevMp && og.units.find(u => u.k === prevMp.uk);
           const curMp = g.players[g.seat], curMyU = curMp && g.units.find(u => u.k === curMp.uk);
-          const turnChg = !og || og.gid !== g.gid || og.round !== g.round || og.turn !== g.turn || og.step !== g.step;
+          const turnChg = !og || og.pending?.stage!==g.pending?.stage || og.gid !== g.gid || og.round !== g.round || og.turn !== g.turn || og.step !== g.step;
           const phasePickChg = Boolean(prevMyU && curMyU && prevMyU.cur !== curMyU.cur);
           if (turnChg || phasePickChg) { sel = []; bm = null; hitq = null; skipq = false; digOpen = false; digK = -1; toast = ''; }
           else sel = sel.filter(c => g.hand.includes(c));
@@ -523,15 +577,23 @@
         timerTick();
       },
 
-      onLeft() { V = null; lastKey = ''; lastEv = -1; sel = []; bm = null; home(); },
+      onLeft() { clearChoice(); V = null; lastKey = ''; lastEv = -1; sel = []; bm = null; home(); },
       onRoomClosed(msg) { V = null; lastKey = ''; setErr(msg); home(); }
     });
 
-    const send = (a, opts) => bridge.send(a, opts || { dedupeScope: 'step', step: Date.now() + ':' + Math.random().toString(36).slice(2, 6) });
+    const send = (a, opts) => bridge.send({ ...a, rev:V.rev, match:V.g?.gid || 'lobby' }, opts || { dedupeScope: 'step', step: Date.now() + ':' + Math.random().toString(36).slice(2, 6) });
     const screen = (...k) => $('view').replaceChildren(...k.flat(9).filter(Boolean));
-    function pcard(c, cls = '', on) {
-      const nat = isNat(c), e = el(on ? 'button' : 'div', { class: 'pc ' + (nat ? 'k-' + col(c) : isW(c) ? 'w' : 's') + ' ' + cls, 'data-c': c, type: on ? 'button' : null, 'aria-label': cardName(c) });
-      if (nat) e.append(T('i', num(c), 'cn'), T('b', num(c), 'big'), T('i', SHAPE[col(c)], 'sh'));
+    function pcard(c, cls = '', on, effective) {
+      const key=xKey(c);
+      if (key) {
+        const [icon,name,,color]=P10[key];
+        const face=el(on?'button':'div',{class:'pc x-card '+cls+(rare(c)?' x-rare':''),type:on?'button':null,
+          style:'--ink:'+color, 'aria-label':name, 'data-c':c, onclick:on},
+          T('i',icon,'cn'),cardMark(key),T('small',name),rare(c)&&T('i','♛','sh'));
+        return face;
+      }
+      const nat = isNat(c), e = el(on ? 'button' : 'div', { class: 'pc ' + (nat ? 'k-' + (effective || col(c)) : isW(c) ? 'w' : 's') + ' ' + cls, 'data-c': c, type: on ? 'button' : null, 'aria-label': effective ? num(c)+' '+CNAME[effective] : cardName(c) });
+      if (nat) e.append(T('i', num(c), 'cn'), T('b', num(c), 'big'), T('i', SHAPE[effective || col(c)], 'sh'));
       else if (isW(c)) e.append(T('b', '✦', 'big'), T('small', 'جوكر'));
       else e.append(T('b', '⛔', 'big'), T('small', 'تخطي'));
       if (on) e.onclick = on; return e;
@@ -544,6 +606,12 @@
         P_('مجموعة = نفس الرقم. تسلسل = أرقام ورا بعض. الجوكر ✦ بيمثل أي كارت. التخطي ⛔ بتمنع بيه لاعب من دوره وما بيدخلش في المراحل.'),
         el('div', { class: 'phs' }, Object.keys(PH).map(k => el('div', { class: 'phr' }, T('b', k), T('span', phLabel(+k))))),
         P_('اللي ينزّل مرحلته قبل ما الجولة تخلص بينتقل للي بعدها، والباقي بيعيد نفس المرحلة. اللي يخلّص كروته الأول بياخد 0، والباقي نقط على الكروت اللي في إيديهم: 1–9 = 5 نقط، 10–12 = 10، تخطي = 15، جوكر = 25.'));
+      d.append(T('h3','إزاي تلعب بالتوسعة؟'),
+        P_('الكلاسيكي من غير إضافات. الأكشن فيه الكروت العادية. الفوضى فيها النادرة كمان. صاحب القعدة يختار الكروت وعددها قبل البداية. من ٧ لاعبين الرزمة الأساسية بس بتتضاعف.'),
+        P_('اختار كارت أكشن بعد السحب واستخدمه بدل الرمي، أو ارميه من غير تفعيل. كارت نشط واحد في الدور. الدرع والمراية للدفاع ومش بيضيعوا دورك. المغناطيس والمارد بدل السحب.'),
+        P_('الهجوم والتخطي بيتصدوا خلال ٦ ثواني. في التوسعة، اللي اتهاجم محمي لحد دوره العادي. الاختيارات السرية بتتم تلقائي لو الوقت خلص.'),
+        P_('كارت الأكشن بـ١٥ نقطة والنادر بـ٢٥. النادر نسخة واحدة في الماتش. بعد الاستخدام أو الرمي أو لو فضل في إيدك آخر الجولة مش هيرجع.'),
+        gallery());
       d.open = rulesOpen; d.ontoggle = () => (rulesOpen = d.open); return d;
     }
 
@@ -567,16 +635,16 @@
     function lobby(v) {
       const H_ = v.isHost, n = v.members.filter(m => m.on).length, code = bridge.getRoomCode();
       const link = location.protocol.startsWith('http') ? location.href.split('#')[0] + '#' + code : null, s = v.set;
-      const upd = o => send({ type: 'set', set: { ...s, ...o } }, { dedupeScope: 'unique' });
+      const upd = o => commit({ type:'set',set:{...s,...o} });
       const row = (l, ctrl) => el('div', { class: 'srow2' }, T('span', l), ctrl);
       const opt = (items, cur, f, dis = false) => el('div', { class: 'seg' }, items.map(([val, t]) => B(t, () => f(val), 'sm' + (cur === val ? ' gold' : ''), !H_ || dis)));
       const teamOk = n === 4 || n === 6;
       screen(title(),
         el('div', { class: 'panel' }, P_('كود الطاولة'), el('div', { class: 'code' }, [...code].map(c => T('span', c))),
           link && B('📨 انسخ لينك الدعوة', b => navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)), 'ghost sm')),
-        el('div', { class: 'panel' }, T('h3', `اللاعبين (${n}/6)`),
-          el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline'), style: `border-color:${PC[i % 6]}99` },
-            T('div', AV[i % 6], 'av2'), T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
+        el('div', { class: 'panel' }, T('h3', `اللاعبين (${n}/${MAXP})`),
+          el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline'), style: `border-color:${PC[i % PC.length]}99` },
+            T('div', AV[i % AV.length], 'av2'), T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
             T('small', m.host ? '👑 صاحب الطاولة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل'),
             H_ && !m.me && B('طرد ❌', () => send({ type: 'kick', t: m.u }, { dedupeScope: 'unique' }), 'sm x'))))),
         el('div', { class: 'panel' }, T('h3', '⚡ الوضع السريع والإعدادات'),
@@ -588,7 +656,8 @@
           !teamOk && P_('الفريقين محتاجين 4 أو 6 لاعبين.'),
           row('⏱️ وقت الدور', H_ ? el('div', { class: 'step' }, B('−', () => upd({ turn: s.turn - 15 }), 'sm'), T('b', s.turn + ' ث'), B('+', () => upd({ turn: s.turn + 15 }), 'sm')) : T('b', s.turn + ' ث')),
           P_(s.range === 'all' ? '30–45 دقيقة تقريبًا في اللعب الكامل.' : 'ربع الوقت تقريبًا — خمس مراحل بس.')),
-        H_ ? [B('🎬 ابدأ اللعبة', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold big', n < 2), P_(n < 2 ? 'محتاج لاعبين على الأقل' : 'يلا نبدأ!')] : P_('مستنيين صاحب الطاولة يبدأ…'), rules());
+        settingsPanel(v,n),
+        H_ ? [B('🎬 ابدأ اللعبة', () => commit({type:'start'}), 'gold big', n < 2), P_(n < 2 ? 'محتاج لاعبين على الأقل' : 'يلا نبدأ!')] : P_('مستنيين صاحب الطاولة يبدأ…'), rules());
     }
 
     const fxl = (cls, child, ms) => { const d = el('div', { class: cls }, child); $('fx').append(d); setTimeout(() => d.remove(), ms); return d; };
@@ -612,7 +681,14 @@
 
     function timerTick() {
       const t = $('tmr'); if (!t || !V || !V.g || V.g.phase !== 'play') return;
-      const s = Math.max(0, Math.ceil(bridge.remainingMs() / 1000));
+      const remaining=V.g.pending ? V.g.pending.until-bridge.serverNow() : bridge.remainingMs();
+      const s = Math.max(0, Math.ceil(remaining / 1000));
+      const clock=document.querySelector('.x-timer');
+      if (clock) clock.textContent=s+' ث';
+      if (V.g.pending && !s && ['spy','genie'].includes(V.g.pending.stage)) {
+        document.querySelector('.x-overlay')?.remove();
+        V.g.preview=[];
+      }
       t.textContent = s + ' ث'; t.classList.toggle('low', s <= 10);
     }
     setInterval(timerTick, 250);
@@ -627,19 +703,21 @@
       if (!g) { document.body.className = ''; return lobby(v); }
       document.body.className = 'playing';
       const H_ = v.isHost, seat = g.seat, mp = g.players[seat], myUk = mp ? mp.uk : null, myU = g.units.find(u => u.k === myUk);
-      const play = g.phase === 'play', myTurn = play && g.turn === seat && seat >= 0, drawing = myTurn && g.step === 'draw', acting = myTurn && g.step === 'act';
+      const play = g.phase === 'play', myTurn = play && !g.pending && g.turn === seat && seat >= 0, drawing = myTurn && g.step === 'draw', acting = myTurn && g.step === 'act';
       const hand = g.hand || [], topD = g.discard[g.discard.length - 1], spec = myU ? PH[myU.cur] : [];
       const myTab = myU ? tabOf(g, myUk) : [], filled = new Set(myTab.map(x => x.slot));
 
-      const top = el('div', { class: 'top' }, el('span', { class: 'pill' }, `جولة ${g.round}`), myU && el('span', { class: 'pill gold' }, `مرحلتك ${myU.cur}`),
+      const top = el('div', { class: 'top' },
+        g.cfg.multiplier===2 && T('span','📦 رزمة مضاعفة ×2','pill gold'),
+        expanded(g) && T('span',modes[g.cfg.mode]+(g.dir===1?' ↻':' ↺')+(g.extra?' · دور إضافي':''),'pill'), el('span', { class: 'pill' }, `جولة ${g.round}`), myU && el('span', { class: 'pill gold' }, `مرحلتك ${myU.cur}`),
         el('div', { class: 'tb' }, B(sortMode === 'c' ? '🎨' : '🔢', () => { sortMode = sortMode === 'c' ? 'n' : 'c'; store.set('p10-sort', sortMode); render(); }, 'ghost sm'),
           B('خروج 🚪', b => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'دوس تاني للتأكيد'; return; } bridge.leaveRoom(); }, 'ghost sm x')));
 
       const pl = el('div', { class: 'plrow' }, g.players.map((p, i) => {
         const u = g.units.find(x => x.k === p.uk);
-        return el('div', { class: 'pl' + (play && g.turn === i ? ' turn' : '') + (i === seat ? ' me' : '') + (p.on ? '' : ' off gz-player-offline'), style: `--c:${g.teams ? PC[p.uk === 'T0' ? 0 : 1] : PC[i % 6]}` },
-          T('div', AV[i % 6], 'av'), T('b', [FB.UI.presenceDotEl(p.on), p.name + (i === seat ? ' (أنت)' : ''), FB.UI.offlineBadgeEl(p.on, true)]), el('div', { class: 'meta' }, T('span', '🂠 ' + p.n), T('span', 'م' + u.cur), u.done && T('span', '✅')),
-          T('small', u.score + ' نقطة'), p.skipped && T('em', '⛔ هيتمنع'));
+        return el('div', { class: 'pl' + (play && g.turn === i ? ' turn' : '') + (i === seat ? ' me' : '') + (p.on ? '' : ' off gz-player-offline'), style: `--c:${g.teams ? PC[p.uk === 'T0' ? 0 : 1] : PC[i % PC.length]}` },
+          T('div', AV[i % AV.length], 'av'), T('b', [FB.UI.presenceDotEl(p.on), p.name + (i === seat ? ' (أنت)' : ''), FB.UI.offlineBadgeEl(p.on, true)]), el('div', { class: 'meta' }, T('span', '🂠 ' + p.n), T('span', 'م' + u.cur), u.done && T('span', '✅')),
+          T('small', u.score + ' نقطة'), p.protected && T('small','🛡 محمي'), p.skipped && T('em', '⛔ هيتمنع'));
       }));
 
       const grEl = gr => {
@@ -652,7 +730,10 @@
             send({ type: 'hit', gid: gr.id, cards: sel, end: 'hi' }); sel = []; render();
           }
         }, T('small', gr.t === 'set' ? 'مجموعة ' + gr.v : gr.t === 'run' ? 'تسلسل' : CNAME[gr.col]),
-        el('div', { class: 'cr' }, gr.cards.map(x => pcard(x.c, 'mini' + (flash.ids.includes(x.c) && Date.now() - flash.t < 1500 ? ' fl' : '')))));
+        el('div', { class: 'cr' }, gr.cards.map(x => {
+          const face=pcard(x.c,'mini'+(flash.ids.includes(x.c) && Date.now()-flash.t<1500?' fl':''),null,x.color);
+          return x.owner ? el('span',{class:'x-value'},face,T('small',x.v+' '+CNAME[x.color])) : face;
+        })));
       };
 
       const blocks = g.units.filter(u => tabOf(g, u.k).length).map(u => el('div', { class: 'ub' + (u.k === myUk ? ' mine' : '') }, el('div', { class: 'uh' }, T('b', u.name), T('small', 'م' + u.cur + (u.done ? ' ✅' : ' (ناقصة)'))), el('div', { class: 'grs' }, tabOf(g, u.k).map(grEl))));
@@ -664,6 +745,8 @@
       const curTurnPl = g.players[g.turn];
       if (g.phase === 'roundEnd') status = 'خلصت الجولة';
       else if (g.phase === 'over') status = 'انتهت المباراة';
+      else if (g.pending) status = g.pending.stage==='chaos' ? '🌀 اختاروا كارت · '+g.pending.locked.length+' / '+g.pending.seats.length :
+        g.pending.stage==='defend' ? 'مستنيين ردّ '+g.players[g.pending.to].name : '⏳ '+g.players[g.pending.from].name+' بيشوف الكروت';
       else if (seat < 0) status = 'بتتفرج على اللعبة';
       else if (drawing) status = 'دورك! اسحب كارت';
       else if (acting) status = bm ? 'ركّب مرحلتك من كروتك' : myU.done ? 'ضيف كروتك على الطاولة أو ارمي كارت' : 'نزّل مرحلتك لو جاهزة، أو ارمي كارت';
@@ -671,48 +754,52 @@
       const tm = el('div', { class: 'tmr gz-cue-timer', id: 'tmr' }, '--');
 
       const mine = myU && el('div', { class: 'mph' }, el('div', { class: 'chips' }, spec.map((s, i) => el('span', { class: 'chip' + (filled.has(i) ? ' ok' : '') }, (filled.has(i) ? '✅ ' : '') + specLabel(s)))),
-        g.cfg.order === 'any' && myTab.length === 0 && play && el('div', { class: 'pick' }, T('small', 'اختار مرحلتك:'),
+        g.cfg.order === 'any' && myTab.length === 0 && play && !g.pending && el('div', { class: 'pick' }, T('small', 'اختار مرحلتك:'),
           el('div', { class: 'nums' }, myU.rem.map(x => B(String(x), () => { bm = null; sel = []; toast = ''; send({ type: 'pick', ph: x }, { dedupeScope: 'unique' }); }, 'sm' + (myU.cur === x ? ' gold' : ''))))));
 
       let act = null;
       const topSkipOnly = Boolean(topD && isS(topD) && g.stock === 0 && g.discard.length === 1);
       if (drawing) {
         act = el('div', { class: 'ctl' },
-          B(`🂠 اسحب من الكومة`, () => send({ type: 'draw', src: 'stock' }), 'gold big'),
+          B(!g.stock && !g.discard.length?'العب من إيدك':`🂠 اسحب من الكومة`, () => send({ type: 'draw', src: 'stock' }), 'gold big'),
           B(topSkipOnly ? '⛔ خد التخطي (آخر كارت)' : topD && !isS(topD) ? '👆 خد المكشوفة' : '🚫 المكشوفة تخطي', () => send({ type: 'draw', src: 'discard' }), 'big', !topD || (isS(topD) && !topSkipOnly)),
           g.cfg.dig && B('📚 اختار من الكومة', () => { digOpen = true; digK = -1; render(); }, 'ghost big'));
       } else if (acting && bm) {
         const slots = el('div', { class: 'slots' }, spec.map((sp, i) => {
           if (filled.has(i)) return el('div', { class: 'slot done' }, T('b', specLabel(sp)), T('small', '✅ اتنزلت'));
-          const cs = bm.slots[i] || [], r = bg(sp, cs, bm.st[i]);
+          const cs = bm.slots[i] || [], r = buildGroup(sp, cs, bm.st[i],bm.mask);
           const shift = r.sMin < r.sMax && el('div', { class: 'shift' }, T('small', 'حرّك الجوكر'), B('◀', () => { bm.st[i] = Math.max(r.sMin, r.s - 1); render(); }, 'sm'), B('▶', () => { bm.st[i] = Math.min(r.sMax, r.s + 1); render(); }, 'sm'));
           const shown = r.g && sp[0] === 'run' ? r.g.cards.map(x => x.c) : cs;
           return el('div', { class: 'slot' + (bm.act === i ? ' act' : '') + (r.g ? ' valid' : ''), onclick: () => { bm.act = i; render(); } },
             el('div', { class: 'sh2' }, T('b', specLabel(sp)), T('small', r.g ? '✓ تمام' : cs.length ? r.err : cs.length + '/' + sp[1])),
-            el('div', { class: 'cr big' }, shown.map(c => pcard(c, 'mini', () => { bm.slots[i] = bm.slots[i].filter(x => x !== c); render(); })), cs.length < sp[1] && T('span', '＋', 'plus')), shift);
+            el('div', { class: 'cr big' }, shown.map(c => pcard(c, 'mini', () => { bm.slots[i] = bm.slots[i].filter(x => x !== c); render(); },bm.mask?.card===c?bm.mask.color:null)), cs.length < sp[1] && T('span', '＋', 'plus')), shift);
         }));
         const used = bm.slots.flat(), open = spec.map((_, i) => i).filter(i => !filled.has(i));
-        const parts = open.filter(i => (bm.slots[i] || []).length > 0), ok = parts.length > 0 && parts.every(i => bg(spec[i], bm.slots[i], bm.st[i]).g) && (g.teams || parts.length === open.length);
-        const left = hand.length - used.length, bad = !g.cfg.float && left < 1;
-        act = el('div', { class: 'builder' }, slots, toast && T('small', toast, 'warn'), el('div', { class: 'ctl' },
-          B('🪄 تلقائي', () => { const r = solveSlots(spec, open, hand); if (!r) { toast = 'مفيش تركيبة جاهزة في إيدك'; return render(); } toast = ''; open.forEach(i => { bm.slots[i] = r[i] || []; }); render(); }, 'big'),
+        const parts = open.filter(i => (bm.slots[i] || []).length > 0), ok = parts.length > 0 && parts.every(i => buildGroup(spec[i], bm.slots[i], bm.st[i],bm.mask).g) && (!bm.mask || used.includes(bm.mask.card)) && (g.teams || parts.length === open.length);
+        const left = hand.length - used.length - (bm.mask?1:0), bad = !g.cfg.float && left < 1;
+        act = el('div', { class: 'builder' }, bm.mask && P_('🎭 استخدم '+cardName(bm.mask.card)+' كلون '+CNAME[bm.mask.color]), slots, toast && T('small', toast, 'warn'), el('div', { class: 'ctl' },
+          !bm.mask && B('🪄 تلقائي', () => { const r = solveSlots(spec, open, hand); if (!r) { toast = 'مفيش تركيبة جاهزة في إيدك'; return render(); } toast = ''; open.forEach(i => { bm.slots[i] = r[i] || []; }); render(); }, 'big'),
           B('إلغاء', () => { bm = null; toast = ''; render(); }, 'ghost big'),
-          B(bad ? 'سيب كارت للرمي' : '✅ نزّل', () => { send({ type: 'lay', groups: parts.map(i => ({ slot: i, cards: bm.slots[i], st: bm.st[i] })) }); bm = null; sel = []; render(); }, 'gold big', !ok || bad)));
+          B(bad ? 'سيب كارت للرمي' : '✅ نزّل', () => { send({ type: 'lay', ...(bm.mask ? {mask:bm.mask}:{}), groups: parts.map(i => ({ slot: i, cards: bm.slots[i], st: bm.st[i] })) }); bm = null; sel = []; render(); }, 'gold big', !ok || bad)));
       } else if (acting) {
         const one = sel.length === 1;
+        const skipTarget=(p,i)=>i!==seat && (!expanded(g) || canAttack(g,i,p.on));
+        const targetSkip=one && isS(sel[0]) && g.players.some(skipTarget);
         if (skipq && one) {
-          act = el('div', { class: 'mbar' }, T('small', '⛔ تمنع مين؟'), el('div', { class: 'row2' }, g.players.map((p, i) => i === seat ? null : B(p.name, () => { send({ type: 'discard', c: sel[0], t: i }); sel = []; skipq = false; render(); }, 'gold')), B('إلغاء', () => { skipq = false; render(); }, 'ghost')));
+          act = el('div', { class: 'mbar' }, T('small', '⛔ تمنع مين؟'), el('div', { class: 'row2' }, g.players.map((p, i) => !skipTarget(p,i) ? null : B(p.name, () => { send({ type: 'discard', c: sel[0], t: i }); sel = []; skipq = false; render(); }, 'gold')), B('إلغاء', () => { skipq = false; render(); }, 'ghost')));
         } else if (hitq) {
           act = el('div', { class: 'mbar' }, T('small', '✦ الجوكر يتحط فوق ولا تحت التسلسل؟'), el('div', { class: 'row2' }, B('⬆ فوق', () => { send({ type: 'hit', gid: hitq.gid, cards: sel, end: 'hi' }); sel = []; hitq = null; render(); }, 'gold'), B('⬇ تحت', () => { send({ type: 'hit', gid: hitq.gid, cards: sel, end: 'lo' }); sel = []; hitq = null; render(); }, 'gold'), B('إلغاء', () => { hitq = null; render(); }, 'ghost')));
         } else act = el('div', { class: 'ctl' },
           !myU.done && B('🧩 نزّل المرحلة', () => { const open = spec.map((_, i) => i).filter(i => !filled.has(i)); bm = { slots: spec.map(() => []), act: open[0], st: [] }; sel = []; render(); }, 'gold big'),
-          B(one && isS(sel[0]) ? '⛔ ارمي وامنع' : '🗑️ ارمي', () => { if (isS(sel[0])) { skipq = true; return render(); } send({ type: 'discard', c: sel[0] }); sel = []; render(); }, 'big', !one),
+          B(targetSkip ? '⛔ ارمي وامنع' : '🗑️ ارمي', () => { if (targetSkip) { skipq = true; return render(); } send({ type: 'discard', c: sel[0],plain:true }); sel = []; render(); }, 'big', !one),
           myU.done && sel.length > 0 && T('small', 'دوس على مجموعة منوّرة في الطاولة عشان تضيف عليها', 'hint'));
       }
 
       const inB = bm ? bm.slots.flat() : [];
-      const handEl = el('div', { class: 'hand gz-cue-secret' }, sortHand(hand).filter(c => !inB.includes(c)).map(c => pcard(c, (sel.includes(c) ? 'sel ' : '') + (acting && !bm ? 'ok' : ''), () => {
+      const handEl = el('div', { class: 'hand gz-cue-secret' }, sortHand(hand).filter(c => !inB.includes(c) && bm?.mask?.cost!==c).map(c => pcard(c, (sel.includes(c) ? 'sel ' : '') + (acting && !bm ? 'ok' : ''), () => {
+        if (drawing && canUse(g,c,myU)) return startChoice(c);
         if (bm && acting) {
+          if (xKey(c) && !isW(c)) return;
           const i = bm.act; const sp = spec[i];
           if (i == null || !sp || filled.has(i) || bm.slots[i].length >= sp[1]) { toast = 'الخانة دي مليانة، اختار خانة تانية'; return render(); }
           toast = ''; bm.slots[i].push(c);
@@ -720,11 +807,11 @@
           Sound.play('sel'); return render();
         }
         if (!acting) return; Sound.play('sel'); sel = sel.includes(c) ? sel.filter(x => x !== c) : [...sel, c]; skipq = false; hitq = null; render();
-      })), hand.length === 0 && seat >= 0 && T('small', 'إيدك فاضية!', 'dim'));
+      },bm?.mask?.card===c?bm.mask.color:null)), hand.length === 0 && seat >= 0 && T('small', 'إيدك فاضية!', 'dim'));
 
-      const dock = el('div', { class: 'dock panel' + (myTurn ? ' mine gz-cue-turn' : '') }, el('div', { class: 'srow' }, T('p', status, 'ins'), myTurn && tm), mine, act, handEl);
+      const dock = el('div', { class: 'dock panel' + (myTurn ? ' mine gz-cue-turn' : '') }, el('div', { class: 'srow' }, T('p', status, 'ins'), (myTurn || g.pending) && tm), mine, act, myTurn && !bm && !hitq && !skipq && expanded(g) && xControls(g,myU), handEl);
 
-      let sheet = null;
+      let sheet = play && xModal(g);
       if (digOpen && drawing) {
         const n = g.discard.length;
         sheet = el('div', { class: 'veil' }, el('div', { class: 'sheet' }, T('h2', '📚 كومة الرمي'), P_('اختار كارت (لازم تاخد معاه كل اللي فوقه). التخطي ما ينفعش.'),
@@ -741,7 +828,8 @@
             const on = p.on !== false;
             return el('div', { class: 'rh' + (on ? '' : ' gz-player-offline') },
               el('b', {}, window.GamiezFirebase.UI.presenceDotEl(on), p.name + (i === seat ? ' (أنت)' : '') + (i === r.w ? ' 🏁' : ''), window.GamiezFirebase.UI.offlineBadgeEl(on, true)),
-              el('div', { class: 'rcards' }, r.hands[i].length ? r.hands[i].map(c => pcard(c, 'mini')) : T('small', 'فاضية ✅')),
+              r.breakdown && P_('أساسي '+r.breakdown[i][0]+' · أكشن '+r.breakdown[i][1]+' · نادر '+r.breakdown[i][2]),
+              r.hands && el('div', { class: 'rcards' }, r.hands[i].length ? r.hands[i].map(c => pcard(c, 'mini')) : T('small', 'فاضية ✅')),
               T('small', r.pts[i] + ' نقطة' + (r.done[p.uk] && !g.teams ? ' · نزّل المرحلة ' + r.curs[p.uk] + ' ✅' : '') + (g.teams ? '' : !r.done[p.uk] ? ' · هيعيد المرحلة ' + r.curs[p.uk] : '')));
           })),
           el('table', { class: 'scoret' }, el('tbody', {}, sorted.map(u => el('tr', {}, T('td', u.name), T('td', r.done[u.k] ? '✅ م' + r.curs[u.k] : '🔁 م' + r.curs[u.k]), T('td', '+' + r.gain[u.k]), T('td', u.score, 'tot'))))),
@@ -752,7 +840,11 @@
       const logBox = el('details', { class: 'panel' }, el('summary', {}, '📜 سجل اللعب'), el('div', { class: 'log' }, g.log.map(l => T('div', l, 'lg'))));
       logBox.open = logOpen; logBox.ontoggle = () => (logOpen = logBox.open);
       const y = scrollY;
-      screen(top, pl, tbl, dock, logBox, sheet);
+      screen(top, pl, tbl, dock, logBox, rules(), sheet);
+      if (sheet) {
+        for (const node of $('view').children) node.inert = node!==sheet;
+        sheet.querySelector('button:enabled')?.focus({preventScroll:true});
+      }
       scrollTo(0, y);
       timerTick();
     }

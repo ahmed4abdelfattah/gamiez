@@ -181,7 +181,9 @@ function loadGameEnvironment(htmlName) {
   sandbox.globalThis = sandbox;
 
   // Prevent auto boot() network loops during pure engine load by wrapping boot safely if needed
-  const wrappedCode = inlineCode + `\n;this.__TEST_EXPORTS__ = {
+  const localScripts = htmlName === 'phase10.html' ? ['js/phase10-expansion.js','js/phase10-ui.js']
+    .map(file=>fs.readFileSync(path.join(ROOT,file),'utf8')).join('\n') : '';
+  const wrappedCode = localScripts + '\n' + inlineCode + `\n;this.__TEST_EXPORTS__ = {
     get resolveNight() { return typeof resolveNight === 'function' ? resolveNight : null; },
     get evaluateWinCondition() { return typeof evaluateWinCondition === 'function' ? evaluateWinCondition : null; },
     get startRound() { return typeof startRound === 'function' ? startRound : null; },
@@ -214,6 +216,11 @@ function loadGameEnvironment(htmlName) {
   };`;
 
   vm.runInNewContext(wrappedCode, sandbox, { filename: htmlName });
+  // Old Phase 10 scenarios submit local intents. Attach the same envelope as send().
+  if (htmlName === 'phase10.html') {
+    const apply=capturedAdapter.handleAction.bind(capturedAdapter);
+    capturedAdapter.handleAction=(s,a,ctx)=>apply(s,{rev:s.rev,match:s.g?.gid || 'lobby',...a},ctx);
+  }
   return { adapter: capturedAdapter, exports: sandbox.__TEST_EXPORTS__, sandbox };
 }
 

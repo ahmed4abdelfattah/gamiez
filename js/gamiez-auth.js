@@ -24,8 +24,17 @@
  * would entangle accounts; guest stats stay under the old anonymous uid
  * after upgrade (not merged into the Google account).
  *
+ * Device UUID: every device/browser gets one random UUID
+ * (crypto.randomUUID), generated once and persisted redundantly in
+ * localStorage + a 1-year cookie + IndexedDB mirror, so partial
+ * clearing still restores the same id. It is per device/browser,
+ * not per account (Google and guest on one device share it), and
+ * syncs into users/{uid}/profile.deviceId. Random only — no
+ * fingerprinting. Web cannot read a true hardware ID: a new
+ * browser/device/incognito profile gets a new UUID.
+ *
  * Stats data model:
- *   users/{uid}/profile            { name, photo, provider, updatedAt }
+ *   users/{uid}/profile            { name, photo, provider, deviceId, updatedAt }
  *   users/{uid}/stats/{gameId}     { played, wins }
  *   users/{uid}/totals             { played, wins }
  *   users/{uid}/recorded/{marker}  timestamp (idempotency, pruned to 200)
@@ -152,6 +161,32 @@
     }) && !user.email;
   }
 
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  function isUuid(v) {
+    return typeof v === 'string' && UUID_RE.test(v);
+  }
+
+  /** Random UUID v4. Prefers crypto.randomUUID, then getRandomValues. */
+  function generateUuid() {
+    var c = typeof global.crypto !== 'undefined' ? global.crypto : null;
+    if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+    var bytes = new Array(16);
+    if (c && typeof c.getRandomValues === 'function') {
+      var buf = new Uint8Array(16);
+      c.getRandomValues(buf);
+      for (var i = 0; i < 16; i++) bytes[i] = buf[i];
+    } else {
+      for (var j = 0; j < 16; j++) bytes[j] = Math.floor(Math.random() * 256);
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant
+    var hex = bytes.map(function (b) {
+      return (b < 16 ? '0' : '') + b.toString(16);
+    }).join('');
+    return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' +
+      hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+  }
+
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -168,6 +203,8 @@
     winRate: winRate,
     initials: initials,
     isAnonymousUser: isAnonymousUser,
+    isUuid: isUuid,
+    generateUuid: generateUuid,
     esc: esc
   };
 
@@ -238,6 +275,7 @@
       uid: user.uid,
       name: String(name || user.displayName ||
         (same ? prev.name : '') || storedGuestName() || '').trim().slice(0, 24),
+      deviceId: deviceId(),
       createdAt: same && prev.createdAt ? prev.createdAt : Date.now(),
       lastSeenAt: Date.now()
     };
@@ -254,6 +292,112 @@
         localStorage.removeItem(GUEST_PROFILE_KEY);
       }
     } catch (e) {}
+  }
+
+  /* ───────────────────────── device UUID ─────────────────────────
+   * One random UUID per device/browser, generated once. Stored in
+   * localStorage (primary), a 1-year cookie, and an IndexedDB
+   * mirror — if one store is cleared the others restore it.
+   * Survives guest sign-out/upgrade (it identifies the device,
+   * not the account). */
+  var DEVICE_ID_KEY = 'gz-device-id';
+  var _deviceId = '';
+
+  function deviceIdFromCookie() {
+    try {
+      if (typeof document === 'undefined') return '';
+      var parts = String(document.cookie || '').split(';');
+      for (var i = 0; i < parts.length; i++) {
+        var kv = parts[i].trim().split('=');
+        if (kv[0] === DEVICE_ID_KEY && isUuid(kv[1])) return kv[1];
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function persistDeviceId(id) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(DEVICE_ID_KEY, id);
+      }
+    } catch (e) {}
+    try {
+      if (typeof document !== 'undefined') {
+        var secure = typeof location !== 'undefined' &&
+          location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = DEVICE_ID_KEY + '=' + id +
+          '; Max-Age=' + (365 * 24 * 60 * 60) +
+          '; Path=/; SameSite=Lax' + secure;
+      }
+    } catch (e) {}
+    // IndexedDB mirror is written by restoreDeviceIdFromIdb() after
+    // it checks for an older surviving UUID — writing here first
+    // would overwrite the mirror we are trying to restore from.
+  }
+
+  function idbDeviceId(writeValue) {
+    return new Promise(function (resolve) {
+      try {
+        if (typeof global.indexedDB === 'undefined') return resolve('');
+        var req = global.indexedDB.open('gamiez-device', 1);
+        req.onupgradeneeded = function () {
+          req.result.createObjectStore('kv');
+        };
+        req.onerror = function () { resolve(''); };
+        req.onsuccess = function () {
+          try {
+            var db = req.result;
+            var tx = db.transaction('kv', writeValue ? 'readwrite' : 'readonly');
+            var store = tx.objectStore('kv');
+            var op = writeValue
+              ? store.put(writeValue, DEVICE_ID_KEY)
+              : store.get(DEVICE_ID_KEY);
+            op.onsuccess = function () {
+              resolve(isUuid(op.result) ? op.result : '');
+            };
+            op.onerror = function () { resolve(''); };
+          } catch (e) { resolve(''); }
+        };
+      } catch (e) { resolve(''); }
+    });
+  }
+
+  /** This device's UUID — stable across visits/games/hub/PWA. */
+  function deviceId() {
+    if (isUuid(_deviceId)) return _deviceId;
+    var id = '';
+    try {
+      if (typeof localStorage !== 'undefined') {
+        id = localStorage.getItem(DEVICE_ID_KEY) || '';
+      }
+    } catch (e) {}
+    if (!isUuid(id)) id = deviceIdFromCookie();
+    if (!isUuid(id)) {
+      var rec = storedGuestProfile();
+      if (rec && isUuid(rec.deviceId)) id = rec.deviceId;
+    }
+    if (!isUuid(id)) id = generateUuid();
+    _deviceId = id;
+    persistDeviceId(id);
+    return id;
+  }
+
+  // If localStorage+cookie were cleared but the IndexedDB mirror
+  // survived, adopt the original UUID (only when this visit had to
+  // mint a fresh one and nothing references it yet).
+  function restoreDeviceIdFromIdb() {
+    var minted = deviceId();
+    idbDeviceId(null).then(function (stored) {
+      if (isUuid(stored) && stored !== minted) {
+        _deviceId = stored;
+        persistDeviceId(stored);
+        if (isGuestUser(_user)) rememberGuest(_user, storedGuestName());
+        if (_user) syncProfile(null);
+        renderControls();
+      } else {
+        idbDeviceId(minted); // mirror current id (new or confirmed)
+      }
+    }).catch(function () {});
   }
 
   // Name the player already typed into a game page (before the gate
@@ -293,6 +437,7 @@
   function init() {
     if (_initStarted) return;
     _initStarted = true;
+    restoreDeviceIdFromIdb(); // ensure this device has its UUID
     if (typeof document !== 'undefined') {
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', function () {
@@ -370,6 +515,7 @@
       next.photo = String(photo).slice(0, 500);
       next.provider = isGuestUser(_user) ? 'anonymous'
         : (providerIdOf(_user) || next.provider || '');
+      next.deviceId = deviceId();
       next.updatedAt = Date.now();
       return next;
     }).then(function (res) {
@@ -712,17 +858,28 @@
       esc(initials(name)) + '</span>';
   }
 
+  function deviceChipHtml() {
+    var id = deviceId();
+    return '<button type="button" class="gz-auth-device" data-gz-device ' +
+      'title="معرّف الجهاز: ' + esc(id) + ' — اضغط للنسخ" ' +
+      'aria-label="معرّف الجهاز ' + esc(id) + '، اضغط للنسخ">' +
+      '<span aria-hidden="true">📱</span>' +
+      '<span class="gz-auth-device-id" dir="ltr">' + esc(id.slice(0, 8)) + '…</span></button>';
+  }
+
   function controlHtml() {
     if (_user && isGuestUser(_user)) {
       return '<span class="gz-auth-user">' + avatarHtml(28) +
         '<span class="gz-auth-name">' + esc(displayName() || 'ضيف') + '</span>' +
         '<span class="gz-auth-guest-badge">ضيف</span></span>' +
+        deviceChipHtml() +
         '<button type="button" class="gz-auth-btn gz-auth-upgrade" data-gz-upgrade>سجّل بجوجل</button>' +
         '<button type="button" class="gz-auth-btn gz-auth-signout" data-gz-signout>خروج</button>';
     }
     if (_user) {
       return '<span class="gz-auth-user">' + avatarHtml(28) +
         '<span class="gz-auth-name">' + esc(displayName() || 'لاعب') + '</span></span>' +
+        deviceChipHtml() +
         '<button type="button" class="gz-auth-btn gz-auth-signout" data-gz-signout>خروج</button>';
     }
     return '<button type="button" class="gz-auth-btn gz-auth-signin" data-gz-signin>' +
@@ -739,6 +896,23 @@
       });
       var outBtn = el.querySelector('[data-gz-signout]');
       if (outBtn) outBtn.addEventListener('click', function () { signOut(); });
+      var devBtn = el.querySelector('[data-gz-device]');
+      if (devBtn) devBtn.addEventListener('click', function () {
+        var id = deviceId();
+        var done = function () {
+          var label = devBtn.querySelector('.gz-auth-device-id');
+          if (label) {
+            label.textContent = 'تم النسخ ✓';
+            setTimeout(function () { renderControls(); }, 1500);
+          }
+        };
+        if (global.navigator && global.navigator.clipboard &&
+            global.navigator.clipboard.writeText) {
+          global.navigator.clipboard.writeText(id).then(done).catch(done);
+        } else if (typeof global.prompt === 'function') {
+          global.prompt('معرّف الجهاز (انسخه):', id);
+        }
+      });
       var upBtn = el.querySelector('[data-gz-upgrade]');
       if (upBtn) upBtn.addEventListener('click', function () {
         // Upgrade = sign out anonymous, then Google (seat not carried).
@@ -903,6 +1077,7 @@
     isGoogleUser: function () { return isGoogleUser(_user); },
     currentUser: function () { return _user; },
     uid: function () { return _user ? _user.uid : null; },
+    deviceId: deviceId,
     displayName: displayName,
     photoURL: photoURL,
     profile: function () { return _profile; },

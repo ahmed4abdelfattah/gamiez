@@ -331,3 +331,97 @@ button.pc { cursor: pointer; }
 .scoret td.tot { font-weight: 900; color: var(--gold); }
 .conf { position: fixed; top: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; }
 .dim { opacity: 0.7; }
+
+/* Expansion controls and cards use the existing table, button and motion styles. */
+#app:has(.x-config),body.playing #app { max-width: 880px; }
+#view, #view > *, .plrow, .x-scroll, .x-summary > div, .x-tile { min-width: 0; }
+.x-row, .x-totals, .x-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.x-row > .btn, .x-sheet .btn { min-height: 44px; overflow-wrap: anywhere; }
+.x-config h3, .x-gallery h3 { color: var(--gold); text-align: center; }
+.x-config h3 { padding-block: 6px; }
+.x-totals { font-size: .88rem; background: #031f18aa; border-radius: 14px; padding: 10px; }
+.x-totals b { color: var(--gold); }
+.x-totals span { color: #dcfff0; }
+.x-settings, .x-guide, .x-gallery { width: 100%; min-width: 0; }
+.x-settings > summary, .x-guide summary { cursor: pointer; color: #b0f4da; padding: 9px 3px; min-height: 44px; }
+.x-settings > summary { text-align: center; font-weight: 900; color: var(--gold); }
+.x-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,244px),1fr)); gap: 10px; }
+.x-tile { background: #071e19a1; border-radius: 16px; border: 1px solid #ffffff20; padding: 12px; }
+.x-tile.enabled { border-color: #ffcf6480; background: linear-gradient(135deg,#28574563,#05271f); }
+.x-summary,.x-guide-row { display: flex; align-items: center; gap: 12px; }
+.x-summary { min-height: 104px; margin-bottom: 8px; }
+.x-summary small { color: var(--gold); margin-inline-start: 6px; }
+.x-summary .sub,.x-guide .sub { text-align: start; }
+.x-count { min-width: 30px; direction: ltr; text-align: center; }
+.x-guide-row { padding: 10px 0; border-bottom: 1px solid #ffffff20; }
+.x-guide { font-size: .87rem; }
+.x-guide summary { font-weight: 800; }
+.pc.x-card {
+  background: radial-gradient(ellipse at 50% 40%,#ffffff30,transparent 58%),
+              linear-gradient(150deg,var(--ink),#101325);
+  color: #fff;
+  border: 2px solid #dafff1;
+  grid-template-rows: 1fr auto;
+  padding: 10px 1px 4px;
+  gap: 0;
+}
+.pc.x-card .cn { font-size: 10px; color: #fff; inset-inline-start: 2px; }
+.pc.x-card small { font: 800 10.5px/1.2 Cairo, sans-serif; white-space: normal; text-align: center; }
+.pc.x-rare { border-color: #ffd773; box-shadow: 0 0 0 1px #82560e,0 3px 10px #ffca372a; }
+.pc.x-rare .sh { color: #ffdc78; top: 2px; bottom: auto; }
+.pc.x-card.mini { grid-template-rows: 1fr; padding: 0; }
+.x-value { display: grid; place-items: center; }
+.x-value small { color: var(--gold); }
+.x-overlay { padding: max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)); }
+.x-sheet { max-width: 560px; max-height: min(90dvh, 750px); padding: 14px; }
+.x-sheet > :not(.x-scroll) { flex: none; }
+.x-scroll { overflow: auto; overscroll-behavior: contain; display: grid; gap: 10px; padding: 6px; }
+.x-scroll > * { min-width: 0; }
+.x-timer { color: var(--gold); }
+.x-cards { padding: 6px; }
+.x-cards .sel { outline: 3px solid var(--gold); }
+#fx .x-flight { position: absolute; top: 0; left: 0; pointer-events: none; }
+.hand { grid-template-columns: repeat(auto-fit,minmax(52px,1fr)); justify-items: center; }
+.plrow { flex-wrap: wrap; }
+.pl { flex: 1 1 108px; min-width: 0; }
+.pl b { max-width: 100%; }
+.grp,.cr { max-width: 100%; }
+.grp .cr { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  .plrow:has(.pl:nth-child(5)) .pl { flex-basis: 80px; padding: 5px; }
+  .pl .meta, .srow2, .seg, .tb { flex-wrap: wrap; }
+  .pl .meta { justify-content: center; }
+  .x-sheet { padding: 10px; }
+  .hand { padding-inline: 0; column-gap: 3px; }
+  .x-tile { padding: 8px; }
+}
+@media (max-height: 480px) {
+  .gz-topbar { position: relative; }
+  .x-sheet { padding: 8px; gap: 4px; }
+  .x-sheet h2 { font-size: 1rem; }
+}
+.hand.gz-cue-secret::before { grid-column: 1/-1; justify-self: start; white-space: nowrap; }
+.pc.x-card svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pc.x-rare svg { color: #ffe38e; }
+.pc.x-card.mini svg { width: 19px; height: 19px; }
+.pc.x-card small { color: #fff6d7; }
+.x-config,.dock,.x-tile { scroll-margin-block-start: 110px; }
+.x-row > .btn { min-width: 44px; }
+@media (max-width: 360px) {
+  .x-tile .x-row { gap: 4px; }
+  .x-tile .btn { padding-inline: 7px; }
+}

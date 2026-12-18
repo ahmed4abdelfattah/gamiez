@@ -81,7 +81,7 @@
         ".read": "(auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous'))",
         ".write": "(auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')) && auth.uid === $uid",
         "profile": {
-          ".validate": "newData.hasChildren(['name', 'updatedAt']) && newData.child('name').isString() && newData.child('name').val().length <= 60 && (!newData.child('photo').exists() || (newData.child('photo').isString() && newData.child('photo').val().length <= 500)) && (!newData.child('provider').exists() || (newData.child('provider').isString() && newData.child('provider').val().length <= 40)) && newData.child('updatedAt').isNumber()"
+          ".validate": "newData.hasChildren(['name', 'updatedAt']) && newData.child('name').isString() && newData.child('name').val().length <= 60 && (!newData.child('photo').exists() || (newData.child('photo').isString() && newData.child('photo').val().length <= 500)) && (!newData.child('provider').exists() || (newData.child('provider').isString() && newData.child('provider').val().length <= 40)) && (!newData.child('deviceId').exists() || (newData.child('deviceId').isString() && newData.child('deviceId').val().length === 36)) && newData.child('updatedAt').isNumber()"
         },
         "stats": {
           "$gameId": {

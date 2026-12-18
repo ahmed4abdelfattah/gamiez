@@ -39,6 +39,11 @@ check('isAnonymousUser: google user is not guest',
 check('isAnonymousUser: null is not guest', P.isAnonymousUser(null) === false);
 check('applyResult unchanged (exactly-once core)',
   P.applyResult(null, { gameId: 'eqlib7', roomCode: 'AB12', matchKey: 'm1', won: true, now: 1 }).changed === true);
+const uuidA = P.generateUuid(), uuidB = P.generateUuid();
+check('generateUuid: valid v4 format', P.isUuid(uuidA) && uuidA.length === 36, uuidA);
+check('generateUuid: unique per call', uuidA !== uuidB);
+check('isUuid rejects junk', !P.isUuid('') && !P.isUuid('not-a-uuid') &&
+  !P.isUuid(uuidA.slice(0, 35)) && !P.isUuid(null));
 
 const FAKE = `
 window.__GAMIEZ_FIREBASE_OVERRIDE__ = { apiKey:'AIzaFake', authDomain:'x.firebaseapp.com', projectId:'x', appId:'1:1:web:1', databaseURL:'https://x.example' };
@@ -246,6 +251,18 @@ async function main() {
   check('guest identity saved in browser (uid+name+createdAt)',
     guestRec && guestRec.uid === 'guest-uid-1' && guestRec.name === 'ضيفنا العزيز' && guestRec.createdAt > 0,
     JSON.stringify(guestRec));
+  let dev = await page.evaluate(() => ({
+    id: window.GamiezAuth.deviceId(),
+    again: window.GamiezAuth.deviceId(),
+    stored: localStorage.getItem('gz-device-id'),
+    cookie: document.cookie,
+    chip: (document.querySelector('[data-gz-device]') || {}).title || ''
+  }));
+  check('device UUID: valid, stable, in localStorage+cookie, chip shown',
+    /^[0-9a-f-]{36}$/.test(dev.id) && dev.id === dev.again &&
+    dev.stored === dev.id && dev.cookie.includes('gz-device-id=' + dev.id) &&
+    dev.chip.includes(dev.id) && guestRec.deviceId === dev.id,
+    JSON.stringify(dev));
   check('guest typed name adopted', st.name === 'ضيفنا العزيز' && st.roomLog.includes('create:ضيفنا العزيز'));
   check('nav shows guest name + ضيف badge + upgrade', st.control.includes('ضيفنا العزيز') && st.control.includes('ضيف') && st.control.includes('سجّل بجوجل'), st.control);
   check('guest profile synced with chosen name',
@@ -260,7 +277,8 @@ async function main() {
     guestLb.totals && guestLb.totals.played === 1 && guestLb.totals.wins === 1 &&
     guestLb.entry && guestLb.entry.name === 'ضيفنا العزيز' &&
     guestLb.entry.wins === 1 && guestLb.gameEntry &&
-    guestLb.profile && guestLb.profile.provider === 'anonymous',
+    guestLb.profile && guestLb.profile.provider === 'anonymous' &&
+    /^[0-9a-f-]{36}$/.test(guestLb.profile.deviceId || ''),
     JSON.stringify(guestLb));
   let guestRecord = await page.evaluate(() =>
     window.GamiezAuth.recordResult({ gameId: 'eqlib7', roomCode: 'AB12', matchKey: 'm1', won: true }));
@@ -424,6 +442,13 @@ async function main() {
   check('leaderboard page loads for guest (no Google-only block)',
     !txt.includes('للمسجلين بجوجل بس') &&
     (txt.includes('لسه مفيش نتائج') || txt.includes('جاري تحميل')), txt.slice(0, 200));
+  let devAfterNav = await page.evaluate(() => window.GamiezAuth.deviceId());
+  await page.reload({ waitUntil: 'load', timeout: 30000 });
+  await sleep(400);
+  let devAfterReload = await page.evaluate(() => window.GamiezAuth.deviceId());
+  check('device UUID stable across navigation + reload',
+    /^[0-9a-f-]{36}$/.test(devAfterNav) && devAfterNav === devAfterReload,
+    devAfterNav + ' vs ' + devAfterReload);
   check('no page errors on hub/leaderboard', page.__errs.length === 0, page.__errs.join(' | '));
   await page.close();
 

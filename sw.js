@@ -2,8 +2,9 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '15';
+const version = prefix + '16';
 const assets = [
+  'js/phase10-expansion.js', 'js/phase10-ui.js', 'css/themes/phase10.css',
   'marsad.html', 'css/marsad.css', 'js/marsad.js', 'js/marsad-config.js',
   'moon.html', 'css/moon.css', 'fonts/cairo.woff2', 'js/moon.js', 'js/moon-art.js', 'js/moon-engine.mjs', 'js/moon-room.mjs', 'js/moon-proof.mjs', 'js/moon-fx.js',
   'gold.html', 'css/gold.css', 'js/gold.js', 'js/gold-art.js', 'js/gold-engine.mjs', 'js/gold-room.mjs',

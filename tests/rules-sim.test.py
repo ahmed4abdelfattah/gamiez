@@ -247,6 +247,14 @@ check("guest writes own users/{uid}", can(R, TREE, anon, "write",
       ["users", GUEST], {"totals": {"played": 1, "wins": 1}}), True)
 check("guest writes own users profile", can(R, TREE, anon, "write",
       ["users", GUEST, "profile"], {"name": "ضيف", "provider": "anonymous", "updatedAt": NOW}), True)
+check("profile with deviceId uuid allowed", can(R, TREE, anon, "write",
+      ["users", GUEST, "profile"],
+      {"name": "ضيف", "provider": "anonymous", "updatedAt": NOW,
+       "deviceId": "123e4567-e89b-42d3-a456-426614174000"}), True)
+check("profile with oversized deviceId denied", can(R, TREE, anon, "write",
+      ["users", GUEST, "profile"],
+      {"name": "ضيف", "provider": "anonymous", "updatedAt": NOW,
+       "deviceId": "x" * 200}), False)
 check("guest cannot write another's users/{uid}", can(R, TREE, anon, "write",
       ["users", HOST_G, "totals"], {"played": 0, "wins": 0}), False)
 check("guest reads users/{uid} (same as google)", can(R, TREE, anon, "read", ["users", HOST_G]), True)
