@@ -229,3 +229,22 @@
   font-size: 0.8rem;
   line-height: 1.6;
 }
+
+/* Compact account control inside the mobile game topbar */
+@media (max-width: 640px) {
+  .gz-topbar .gz-auth-control { gap: 6px; }
+  .gz-topbar .gz-auth-name { display: none; }
+  .gz-topbar .gz-auth-user { gap: 5px; }
+  .gz-topbar .gz-auth-btn {
+    min-height: 44px;
+    padding: 4px 12px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 400px) {
+  .gz-topbar .gz-auth-control { gap: 4px; }
+  .gz-topbar .gz-auth-avatar { width: 24px; height: 24px; font-size: 0.68rem; }
+  .gz-topbar .gz-auth-btn { padding: 4px 9px; font-size: 0.75rem; }
+  .gz-topbar .gz-auth-guest-badge { padding: 2px 7px; font-size: 0.68rem; }
+}

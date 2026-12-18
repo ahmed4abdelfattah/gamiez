@@ -2,7 +2,7 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '17';
+const version = prefix + '18';
 const assets = [
   'js/phase10-expansion.js', 'js/phase10-ui.js', 'css/themes/phase10.css',
   'marsad.html', 'css/marsad.css', 'js/marsad.js', 'js/marsad-config.js',

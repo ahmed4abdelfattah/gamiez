@@ -254,31 +254,69 @@ body {
   color: #fecaca;
 }
 
-@media (max-width: 460px) {
+/* Compact mobile topbar: two short rows instead of 3-4 stacked rows.
+   Row 1: home + title + connection dot + sound/rules + leave.
+   Row 2: room code + account control. Touch targets stay 44px. */
+@media (max-width: 640px) {
   .gz-topbar {
-    padding: calc(5px + env(safe-area-inset-top, 0px)) 8px 5px;
-    gap: 5px;
+    padding: calc(4px + env(safe-area-inset-top, 0px)) 8px 4px;
+    gap: 4px 6px;
+    min-height: 0;
+    justify-content: flex-start;
   }
+  .gz-top-end,
+  .gz-top-actions {
+    display: contents;
+  }
+  .gz-top-start { order: 1; gap: 4px; }
+  .gz-conn-pill { order: 2; margin-inline-start: auto; }
+  .gz-top-btn { order: 3; }
+  .gz-leave-btn { order: 4; }
+  .gz-room-pill { order: 5; }
+  .gz-topbar .gz-auth-control { order: 6; flex: 1 1 auto; min-width: 0; }
   .gz-home-txt,
   .gz-room-lbl {
     display: none;
   }
   .gz-home-link {
     padding: 0 8px;
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
   }
   .gz-brand-title {
-    max-width: 82px;
-    font-size: 12.5px;
+    max-width: 96px;
+    font-size: 13px;
   }
   .gz-room-pill {
     padding: 0 8px;
+    min-height: 44px;
+  }
+  .gz-top-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 7px;
   }
   .gz-conn-pill {
     padding: 3px 7px;
     font-size: 10.5px;
-    max-width: 155px;
+    min-height: 32px;
+    max-width: 150px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* Connected = green dot only (text kept for screen readers);
+     weak/reconnecting/offline keep their readable label. */
+  .gz-conn-pill.is-connected #gz-conn-txt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .gz-conn-pill.is-connected {
+    padding: 3px 6px;
   }
 }
 
@@ -580,4 +618,16 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+@media (max-width: 400px) {
+  .gz-topbar { gap: 4px; padding-inline: 6px; }
+  .gz-brand-title { max-width: 44px; font-size: 12px; }
+  .gz-brand-ico { font-size: 14px; }
+  .gz-room-pill { padding: 0 6px; gap: 3px; }
+  .gz-room-pill b { font-size: 13px; }
+}
+@media (max-width: 400px) {
+  .gz-conn-pill { max-width: 82px; min-width: 0; flex-shrink: 1; }
+  #gz-conn-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
