@@ -24,7 +24,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(base)
     page.wait_for_function('navigator.serviceWorker.controller', timeout=10000)
-    assert page.locator('.game-card').count() == 15
+    assert page.locator('.game-card').count() == 16
     assert page.locator('[data-install]').is_visible()
     page.tap('[data-gz-signin]')
     assert page.locator('[data-provider="google"]').is_visible()
@@ -44,7 +44,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
     page.evaluate("results({error:true})")
     assert page.locator('#lbRetry').is_visible()
     context.set_offline(True)
-    for path in ['', 'install.html', 'leaderboard.html', 'huroof.html', 'moon.html', 'marsad.html', 'village.html']:
+    for path in ['', 'install.html', 'leaderboard.html', 'huroof.html', 'moon.html', 'marsad.html', 'phase20.html', 'village.html']:
         page.goto(base + path, timeout=8000)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), path
         if not path:
@@ -60,6 +60,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
             page.tap('[data-action="practice"]')
             page.tap('[data-action="start"]')
             assert page.locator('.tile').count() == 4
+        elif path == 'phase20.html':
+            page.locator('#view summary').first.click()
+            assert page.locator('.phr').count() == 20
         elif path == 'marsad.html':
             page.tap('#btnPreview')
             assert page.locator('#previewBoard .card').count() == 25

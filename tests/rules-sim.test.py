@@ -272,7 +272,9 @@ check("guest cannot read adminLog", can(R, TREE, anon, "read", ["adminLog"]), Fa
 
 
 print("guest: gold/moon rooms + host failover takeover")
-for gt in ["gold", "moon"]:
+check("guest Phase 20 ranking", can(R, TREE, anon, "write",
+      ["leaderboard", "phase20", GUEST], {"name": "ضيف", "wins": 1, "played": 1}), True)
+for gt in ["gold", "moon", "phase20"]:
     check(f"guest creates {gt} room meta", can(R, TREE, anon, "write",
           ["rooms", "ZZ98", "meta"], dict(META, roomCode="ZZ98", gameType=gt, hostSessionId=GUEST)), True)
 stale = copy.deepcopy(TREE)
