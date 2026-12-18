@@ -147,11 +147,11 @@
       actionsHtml +=
         '<button type="button" id="gz-mute-btn" class="gz-top-btn" aria-label="كتم أو تشغيل الصوت">' +
         (opts.isMuted ? '🔇' : '🔊') +
-        '</button>';
+        '<span class="gz-menu-lbl">الصوت</span></button>';
     }
     if (typeof opts.onShowRules === 'function') {
       actionsHtml +=
-        '<button type="button" id="gz-rules-btn" class="gz-top-btn" aria-label="قواعد اللعبة">❓</button>';
+        '<button type="button" id="gz-rules-btn" class="gz-top-btn" aria-label="قواعد اللعبة">❓<span class="gz-menu-lbl">قواعد اللعبة</span></button>';
     }
     if (Array.isArray(opts.extraButtons)) {
       for (var i = 0; i < opts.extraButtons.length; i++) {
@@ -164,34 +164,61 @@
           '</button>';
       }
     }
-    actionsHtml +=
-      '<span id="gz-auth-slot" data-gz-auth-control class="gz-auth-control"></span>' +
-      '<button type="button" id="gz-leave-btn" class="gz-top-btn gz-leave-btn" hidden>خروج</button>';
-
+    /* One visible row: back, title, connection, avatar, exit, options.
+       Everything else (room code, sound, rules, account) lives in the
+       options menu. */
     header.innerHTML =
-      '<div class="gz-top-start">' +
-      '<a href="index.html" id="gz-home-link" class="gz-home-link" title="العودة لكل الألعاب">🏠 <span class="gz-home-txt">الألعاب</span></a>' +
+      '<a href="index.html" id="gz-home-link" class="gz-home-link" title="العودة لكل الألعاب" aria-label="العودة لباقي الألعاب">🏠 <span class="gz-home-txt">الألعاب</span></a>' +
       '<div class="gz-brand">' +
       iconHtml +
       titleHtml +
       '</div>' +
-      '</div>' +
-      '<div class="gz-top-end">' +
-      '<button type="button" id="gz-room-pill" class="gz-room-pill" hidden aria-label="نسخ كود الغرفة ورابط الدعوة" title="اضغط لنسخ رابط الدعوة">' +
-      '<span class="gz-room-lbl">الكود</span>' +
-      '<b id="gz-room-code-val" dir="ltr"></b>' +
-      '<span class="gz-room-copy" id="gz-room-copy-ico">📋</span>' +
-      '</button>' +
       '<span id="gz-conn-pill" class="gz-conn-pill is-connected" aria-live="polite">' +
       '<span class="gz-conn-dot" aria-hidden="true"></span>' +
       '<span id="gz-conn-txt">' +
       Helpers.esc(Engine.CONNECTION_LABELS.connected) +
       '</span>' +
       '</span>' +
-      '<div class="gz-top-actions">' +
+      '<span id="gz-auth-avatar-slot" data-gz-auth-avatar class="gz-auth-avatar-slot"></span>' +
+      '<button type="button" id="gz-leave-btn" class="gz-top-btn gz-leave-btn" hidden>خروج</button>' +
+      '<div class="gz-options-wrap">' +
+      '<button type="button" id="gz-options-btn" class="gz-top-btn gz-options-btn" aria-label="خيارات" aria-haspopup="true" aria-expanded="false" aria-controls="gz-options-menu">⋮</button>' +
+      '<div id="gz-options-menu" class="gz-options-menu" role="menu" hidden>' +
+      '<button type="button" id="gz-room-pill" class="gz-room-pill" hidden aria-label="نسخ كود الغرفة ورابط الدعوة" title="اضغط لنسخ رابط الدعوة">' +
+      '<span class="gz-room-lbl">كود الغرفة</span>' +
+      '<b id="gz-room-code-val" dir="ltr"></b>' +
+      '<span class="gz-room-copy" id="gz-room-copy-ico">📋</span>' +
+      '</button>' +
       actionsHtml +
+      '<span id="gz-auth-slot" data-gz-auth-control class="gz-auth-control"></span>' +
       '</div>' +
       '</div>';
+
+    var optionsBtn = document.getElementById('gz-options-btn');
+    var optionsMenu = document.getElementById('gz-options-menu');
+    function closeOptions() {
+      if (!optionsMenu || optionsMenu.hidden) return;
+      optionsMenu.hidden = true;
+      if (optionsBtn) optionsBtn.setAttribute('aria-expanded', 'false');
+    }
+    if (optionsBtn && optionsMenu) {
+      optionsBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var open = optionsMenu.hidden;
+        optionsMenu.hidden = !open;
+        optionsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      optionsMenu.addEventListener('click', function (ev) {
+        if (ev.target.closest('#gz-mute-btn')) return; // keep open to see state
+        if (ev.target.closest('button')) closeOptions();
+      });
+      document.addEventListener('click', function (ev) {
+        if (!optionsMenu.hidden && !ev.target.closest('.gz-options-wrap')) closeOptions();
+      });
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') closeOptions();
+      });
+    }
 
     var homeLink = document.getElementById('gz-home-link');
     if (homeLink) {
@@ -429,7 +456,7 @@
     setMuted: function (muted) {
       _uiState.isMuted = Boolean(muted);
       var btn = typeof document !== 'undefined' && document.getElementById('gz-mute-btn');
-      if (btn) btn.textContent = _uiState.isMuted ? '🔇' : '🔊';
+      if (btn) btn.innerHTML = (_uiState.isMuted ? '🔇' : '🔊') + '<span class="gz-menu-lbl">الصوت</span>';
     },
     setConnectionState: updateConnectionUI,
     toast: showToast,

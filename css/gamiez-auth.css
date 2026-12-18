@@ -3,7 +3,7 @@
  * Loaded by the hub, leaderboard, and every game. Uses --gz-* theme
  * variables when platform-base.css is present, with hub-matching fallbacks.
  */
-.gz-auth-control, .gz-auth-gate {
+.gz-auth-control, .gz-auth-gate, .gz-auth-avatar-slot {
   --_bg: var(--gz-bg, #070b18);
   --_surface: var(--gz-surface, #11182c);
   --_surface-2: var(--gz-surface-2, #18233f);
@@ -248,3 +248,9 @@
   .gz-topbar .gz-auth-btn { padding: 4px 9px; font-size: 0.75rem; }
   .gz-topbar .gz-auth-guest-badge { padding: 2px 7px; font-size: 0.68rem; }
 }
+
+/* One-row topbar: avatar visible in row, full account in options menu */
+.gz-auth-avatar-slot .gz-auth-avatar { width: 32px; height: 32px; font-size: 0.8rem; }
+.gz-options-menu .gz-auth-name { display: inline !important; max-width: 104px; }
+.gz-options-menu .gz-auth-user { max-width: 100%; }
+.gz-options-menu .gz-auth-btn { min-height: 44px; }

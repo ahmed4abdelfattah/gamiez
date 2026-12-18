@@ -877,6 +877,11 @@
 
   function renderControls() {
     if (typeof document === 'undefined') return;
+    /* Avatar-only slot in the one-row topbar (photo or initials). */
+    document.querySelectorAll('[data-gz-auth-avatar]').forEach(function (el) {
+      el.innerHTML = _user ? avatarHtml(32) : '';
+      el.hidden = !_user;
+    });
     document.querySelectorAll('[data-gz-auth-control]').forEach(function (el) {
       el.innerHTML = controlHtml();
       var inBtn = el.querySelector('[data-gz-signin]');

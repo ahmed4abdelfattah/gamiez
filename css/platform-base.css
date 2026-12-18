@@ -69,7 +69,7 @@ body {
   z-index: 70;
   width: 100%;
   min-height: 52px;
-  padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px;
+  padding: calc(4px + env(safe-area-inset-top, 0px)) 10px 4px;
   background: var(--gz-topbar-bg);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -77,8 +77,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
 
 .gz-top-start,
@@ -117,6 +117,7 @@ body {
 }
 
 .gz-brand {
+  flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -254,57 +255,63 @@ body {
   color: #fecaca;
 }
 
-/* Compact mobile topbar: two short rows instead of 3-4 stacked rows.
-   Row 1: home + title + connection dot + sound/rules + leave.
-   Row 2: room code + account control. Touch targets stay 44px. */
+/* One-row topbar: back + title + connection + avatar + exit + options.
+   Room code / sound / rules / account live in the options menu. */
+.gz-options-wrap { position: relative; flex-shrink: 0; }
+.gz-options-btn { font-size: 20px; line-height: 1; }
+.gz-options-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 230px;
+  max-width: calc(100vw - 16px);
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--gz-border);
+  background: var(--gz-surface, #11182c);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+.gz-options-menu[hidden] { display: none !important; }
+.gz-options-menu .gz-top-btn,
+.gz-options-menu .gz-room-pill {
+  width: 100% !important;
+  min-height: 44px;
+  justify-content: flex-start;
+  padding: 0 12px;
+}
+.gz-options-menu .gz-top-btn { gap: 8px; }
+.gz-options-menu .gz-auth-control {
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--gz-border);
+}
+.gz-auth-avatar-slot { display: inline-flex; flex-shrink: 0; }
+.gz-auth-avatar-slot[hidden] { display: none !important; }
+.gz-topbar .gz-home-link,
+.gz-topbar .gz-top-btn { min-height: 44px; min-width: 44px; justify-content: center; }
 @media (max-width: 640px) {
   .gz-topbar {
     padding: calc(4px + env(safe-area-inset-top, 0px)) 8px 4px;
-    gap: 4px 6px;
+    gap: 4px;
     min-height: 0;
-    justify-content: flex-start;
   }
-  .gz-top-end,
-  .gz-top-actions {
-    display: contents;
-  }
-  .gz-top-start { order: 1; gap: 4px; }
-  .gz-conn-pill { order: 2; margin-inline-start: auto; }
-  .gz-top-btn { order: 3; }
-  .gz-leave-btn { order: 4; }
-  .gz-room-pill { order: 5; }
-  .gz-topbar .gz-auth-control { order: 6; flex: 1 1 auto; min-width: 0; }
-  .gz-home-txt,
-  .gz-room-lbl {
-    display: none;
-  }
-  .gz-home-link {
-    padding: 0 8px;
-    min-height: 44px;
-    min-width: 44px;
-    justify-content: center;
-  }
-  .gz-brand-title {
-    max-width: 96px;
-    font-size: 13px;
-  }
-  .gz-room-pill {
-    padding: 0 8px;
-    min-height: 44px;
-  }
-  .gz-top-btn {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0 7px;
-  }
+  .gz-home-txt { display: none; }
+  .gz-home-link { padding: 0 8px; }
+  .gz-brand { gap: 3px; }
+  .gz-brand-title { font-size: 13px; }
+  .gz-top-btn { padding: 0 7px; }
   .gz-conn-pill {
     padding: 3px 7px;
     font-size: 10.5px;
     min-height: 32px;
-    max-width: 150px;
+    max-width: 128px;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
+  #gz-conn-txt { overflow: hidden; text-overflow: ellipsis; }
   /* Connected = green dot only (text kept for screen readers);
      weak/reconnecting/offline keep their readable label. */
   .gz-conn-pill.is-connected #gz-conn-txt {
@@ -315,9 +322,11 @@ body {
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
-  .gz-conn-pill.is-connected {
-    padding: 3px 6px;
-  }
+  .gz-conn-pill.is-connected { padding: 3px 6px; }
+}
+@media (max-width: 400px) {
+  .gz-brand-ico { display: none; }
+  .gz-conn-pill { max-width: 104px; }
 }
 
 /* ──────────────── Non-blocking Network Banner ──────────────── */
@@ -622,7 +631,7 @@ body {
 
 @media (max-width: 400px) {
   .gz-topbar { gap: 4px; padding-inline: 6px; }
-  .gz-brand-title { max-width: 44px; font-size: 12px; }
+  .gz-brand-title { font-size: 12px; }
   .gz-brand-ico { font-size: 14px; }
   .gz-room-pill { padding: 0 6px; gap: 3px; }
   .gz-room-pill b { font-size: 13px; }
