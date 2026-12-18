@@ -6,9 +6,9 @@
  * Firebase Auth/DB and a stub room transport. No real accounts, no
  * production writes. Proves: gate offers Google + guest, guest
  * create/join binds sid=anonymous uid with typed name, guest records
- * no stats/profile/leaderboard, Google flow unchanged (profile sync +
+ * stats/profile/leaderboard recorded, Google flow unchanged (profile sync +
  * exactly-once stats), upgrade = sign-out-anonymous-first and the
- * bridge leaves the guest seat, leaderboard guest state.
+ * bridge leaves the guest seat, leaderboard loads for guests.
  */
 'use strict';
 const assert = require('assert');
@@ -42,7 +42,7 @@ check('applyResult unchanged (exactly-once core)',
 
 const FAKE = `
 window.__GAMIEZ_FIREBASE_OVERRIDE__ = { apiKey:'AIzaFake', authDomain:'x.firebaseapp.com', projectId:'x', appId:'1:1:web:1', databaseURL:'https://x.example' };
-window.__log = []; window.__dbWrites = []; window.__store = {};
+window.__log = []; window.__dbWrites = []; window.__store = {}; window.__confirmResult = true; window.confirm = function(m){ window.__log.push('confirm:' + m.slice(0, 30)); return window.__confirmResult; };
 (function(){
   var listeners = [], guestSeq = 0, current = null;
   function notify(){ listeners.slice().forEach(function(cb){ cb(current); }); }
@@ -58,6 +58,7 @@ window.__log = []; window.__dbWrites = []; window.__store = {};
     get currentUser(){ return current; },
     onAuthStateChanged: function(cb){ listeners.push(cb); setTimeout(function(){ cb(current); }, 1); return function(){}; },
     getRedirectResult: function(){ return Promise.resolve({ user: null }); },
+    setPersistence: function(p){ window.__log.push('setPersistence:' + p); return Promise.resolve(); },
     signInAnonymously: function(){
       window.__log.push('signInAnonymously');
       current = mkUser('guest-uid-' + (++guestSeq), '', true); notify();
@@ -107,6 +108,7 @@ window.__log = []; window.__dbWrites = []; window.__store = {};
     database: function(){ return { ref: ref }; }
   };
   window.firebase.auth.GoogleAuthProvider = function(){};
+  window.firebase.auth.Auth = { Persistence: { LOCAL: 'local', SESSION: 'session', NONE: 'none' } };
   window.firebase.database.ServerValue = { TIMESTAMP: { '.sv': 'timestamp' } };
 
   /* Stub room transport for the bridge (engine itself is uid-agnostic) */
@@ -141,7 +143,8 @@ window.__log = []; window.__dbWrites = []; window.__store = {};
         setTimeout(function(){
           h.onMeta({ hostSessionId: window.__hostSid || sid, phase: 'lobby', round: 0 });
           h.onPlayers({});
-          h.onPublicState({ matchResult: { matchKey: 'm1', participants: [sid], winners: [sid] } });
+          window.__matchSeq = (window.__matchSeq || 0) + 1;
+          h.onPublicState({ matchResult: { matchKey: 'm' + window.__matchSeq, participants: [sid], winners: [sid] } });
         }, 5);
         return { unsubscribe: function(){} };
       },
@@ -222,7 +225,7 @@ async function main() {
   let gateTxt = await page.evaluate(() => document.getElementById('gz-auth-gate').innerText);
   check('gate offers Google option', gateTxt.includes('تسجيل الدخول بجوجل'), gateTxt.replace(/\n/g, ' | '));
   check('gate offers guest option', gateTxt.includes('العب كضيف'));
-  check('gate explains guest = no saved results', gateTxt.includes('النتائج مش بتتحفظ'));
+  check('gate explains guest results saved to leaderboard', gateTxt.includes('نتائجك تتحفظ باسمك في لوحة الشرف'));
 
   await page.evaluate(() => document.querySelector('[data-provider="guest"]').click());
   let created = await page.evaluate(() => window.__createP.then((r) => r.roomCode));
@@ -237,17 +240,37 @@ async function main() {
   }));
   check('guest created room', created === 'AB12' && st.room === 'AB12');
   check('guest identity binds to anonymous uid', st.isGuest && st.uid === 'guest-uid-1' && st.sid === 'guest-uid-1', JSON.stringify(st));
+  check('explicit LOCAL persistence set (same guest every visit)',
+    st.log.includes('setPersistence:local'), st.log.join(','));
+  let guestRec = await page.evaluate(() => JSON.parse(localStorage.getItem('gz-guest-profile') || 'null'));
+  check('guest identity saved in browser (uid+name+createdAt)',
+    guestRec && guestRec.uid === 'guest-uid-1' && guestRec.name === 'ضيفنا العزيز' && guestRec.createdAt > 0,
+    JSON.stringify(guestRec));
   check('guest typed name adopted', st.name === 'ضيفنا العزيز' && st.roomLog.includes('create:ضيفنا العزيز'));
   check('nav shows guest name + ضيف badge + upgrade', st.control.includes('ضيفنا العزيز') && st.control.includes('ضيف') && st.control.includes('سجّل بجوجل'), st.control);
-  check('guest recorded NO stats/profile/leaderboard writes',
-    !st.writes.some((w) => /users\/|leaderboard\//.test(w)), st.writes.join(','));
+  check('guest profile synced with chosen name',
+    st.writes.includes('tx:users/guest-uid-1/profile'), st.writes.join(','));
+  let guestLb = await page.evaluate(() => ({
+    entry: window.__store['leaderboard/overall/guest-uid-1'] || null,
+    gameEntry: window.__store['leaderboard/eqlib7/guest-uid-1'] || null,
+    totals: (window.__store['users/guest-uid-1'] || {}).totals || null,
+    profile: window.__store['users/guest-uid-1/profile'] || null
+  }));
+  check('guest match recorded stats + leaderboard with name',
+    guestLb.totals && guestLb.totals.played === 1 && guestLb.totals.wins === 1 &&
+    guestLb.entry && guestLb.entry.name === 'ضيفنا العزيز' &&
+    guestLb.entry.wins === 1 && guestLb.gameEntry &&
+    guestLb.profile && guestLb.profile.provider === 'anonymous',
+    JSON.stringify(guestLb));
   let guestRecord = await page.evaluate(() =>
     window.GamiezAuth.recordResult({ gameId: 'eqlib7', roomCode: 'AB12', matchKey: 'm1', won: true }));
-  check('recordResult refuses guests explicitly', guestRecord.recorded === false && guestRecord.guest === true);
+  check('guest exactly-once holds on re-emit', guestRecord.recorded === false);
   let lbGuest = await page.evaluate(() => new Promise((resolve) => {
-    window.GamiezAuth.watchLeaderboard('overall', (r) => resolve(r.error));
+    window.GamiezAuth.watchLeaderboard('overall', (r) => resolve(r.error || 'ok'));
   }));
-  check('watchLeaderboard refuses guests without querying', lbGuest === 'guest');
+  check('watchLeaderboard works for guests', lbGuest === 'ok');
+  let myEntry = await page.evaluate(() => window.GamiezAuth.myLeaderboardEntry('overall'));
+  check('guest own leaderboard entry + rank', myEntry && myEntry.name === 'ضيفنا العزيز' && myEntry.rank === 1, JSON.stringify(myEntry));
 
   // Upgrade from nav: sign-out anonymous FIRST, then Google; seat left.
   await page.evaluate(() => document.querySelector('[data-gz-upgrade]').click());
@@ -279,7 +302,7 @@ async function main() {
     st.totals && st.totals.played === 1 && st.totals.wins === 1 &&
     st.writes.some((w) => w === 'update:leaderboard/overall/google-uid-1'), JSON.stringify(st));
   let again = await page.evaluate(() =>
-    window.GamiezAuth.recordResult({ gameId: 'eqlib7', roomCode: 'AB12', matchKey: 'm1', won: true }));
+    window.GamiezAuth.recordResult({ gameId: 'eqlib7', roomCode: 'AB12', matchKey: 'm2', won: true }));
   check('google exactly-once still holds on re-emit', again.recorded === false);
 
   // Sign out, then JOIN as guest through the gate.
@@ -337,6 +360,32 @@ async function main() {
     rejoined === true && st.isGuest && st.uid === 'guest-uid-9' &&
     st.sid === 'guest-uid-9' && st.room === 'XY99' && !st.gate, JSON.stringify(st));
   check('no page errors in rejoin flow', page.__errs.length === 0, page.__errs.join(' | '));
+  // Returning guest recognized automatically: name + badge, no gate tap.
+  await page.evaluate(() => localStorage.setItem('gz-guest-profile',
+    JSON.stringify({ uid: 'guest-uid-9', name: 'زائر', createdAt: 1, lastSeenAt: 1 })));
+  await page.reload({ waitUntil: 'load' });
+  await sleep(400);
+  st = await page.evaluate(() => ({
+    uid: window.GamiezAuth.uid(), name: window.GamiezAuth.displayName(),
+    control: document.querySelector('[data-gz-auth-control]').innerText,
+    gate: Boolean(document.getElementById('gz-auth-gate'))
+  }));
+  check('returning guest auto-recognized (same uid, name, ضيف badge, no gate)',
+    st.uid === 'guest-uid-9' && st.name === 'زائر' &&
+    st.control.includes('زائر') && st.control.includes('ضيف') && !st.gate,
+    JSON.stringify(st));
+  // Sign-out warns; cancelling keeps the guest identity.
+  await page.evaluate(() => { window.__confirmResult = false; return window.GamiezAuth.signOut(); });
+  await sleep(200);
+  st = await page.evaluate(() => ({ uid: window.GamiezAuth.uid(),
+    rec: localStorage.getItem('gz-guest-profile') }));
+  check('guest sign-out cancel keeps identity', st.uid === 'guest-uid-9' && Boolean(st.rec));
+  await page.evaluate(() => { window.__confirmResult = true; return window.GamiezAuth.signOut(); });
+  await sleep(200);
+  st = await page.evaluate(() => ({ uid: window.GamiezAuth.uid(),
+    rec: localStorage.getItem('gz-guest-profile') }));
+  check('guest sign-out confirmed ends identity + clears local record',
+    st.uid === null && st.rec === null, JSON.stringify(st));
   await page.close();
 
   /* ── hub + leaderboard pages ── */
@@ -372,8 +421,9 @@ async function main() {
   await page.goto(BASE + '/leaderboard.html', { waitUntil: 'load', timeout: 30000 });
   await sleep(500);
   txt = await page.evaluate(() => document.body.innerText);
-  check('leaderboard guest state explains Google-only + upgrade button',
-    txt.includes('انت داخل كضيف') && txt.includes('تسجيل الدخول بجوجل'), txt.slice(0, 200));
+  check('leaderboard page loads for guest (no Google-only block)',
+    !txt.includes('للمسجلين بجوجل بس') &&
+    (txt.includes('لسه مفيش نتائج') || txt.includes('جاري تحميل')), txt.slice(0, 200));
   check('no page errors on hub/leaderboard', page.__errs.length === 0, page.__errs.join(' | '));
   await page.close();
 

@@ -192,14 +192,11 @@
       }
 
       function signedOutHtml() {
-        var guest = A.isGuest && A.isGuest();
         return '<div class="lb-card"><div class="lb-state">' +
           '<span class="big">🔐</span>' +
-          (guest
-            ? 'انت داخل كضيف — لوحة الشرف ونتائجك المحفوظة للمسجلين بجوجل بس. سجّل بجوجل عشان تظهر فيها.'
-            : 'سجّل دخولك بجوجل عشان تشوف لوحة الشرف ونتائجك تتحفظ وتظهر فيها.') +
+          'سجّل دخولك بجوجل أو العب كضيف عشان تشوف لوحة الشرف ونتائجك تتحفظ وتظهر فيها.' +
           '<button type="button" class="gz-provider-btn gz-provider-google" id="lbSignIn">' +
-          '<span>تسجيل الدخول بجوجل</span></button></div></div>';
+          '<span>تسجيل الدخول</span></button></div></div>';
       }
 
       function notConfiguredHtml() {
@@ -224,16 +221,11 @@
         if (!navigator.onLine) return unavailable('اتصل بالإنترنت عشان تشوف لوحة الشرف.');
         if (!window.firebase?.auth || !window.firebase?.database) return unavailable('تعذّر الاتصال بخدمة الترتيب.');
         if (!A.isConfigured()) { mainEl.innerHTML = notConfiguredHtml(); return; }
-        if (!A.isSignedIn() || (A.isGuest && A.isGuest())) {
-          // Guests have no leaderboard access (rules are google.com-only
-          // there) — show the Google sign-in state instead of querying.
+        if (!A.isSignedIn()) {
           mainEl.innerHTML = signedOutHtml();
           var btn = document.getElementById('lbSignIn');
           if (btn) btn.addEventListener('click', function () {
-            // From guest state this is the upgrade path (sign out
-            // anonymous first); signed-out opens the two-option gate.
-            if (A.isGuest && A.isGuest()) A.signIn('google').catch(function () {});
-            else A.openGate().catch(function () {});
+            A.openGate().catch(function () {}); // Google or guest
           });
           return;
         }

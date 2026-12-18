@@ -242,16 +242,22 @@ check("guest cannot list all rooms", can(R, TREE, anon, "read", ["rooms"]), Fals
 check("guest player shape validation still applies", can(R, TREE, anon, "write",
       ["rooms", "AB12", "players", GUEST], {"name": "x"}), False)
 
-print("anonymous guest: no stats / leaderboard / admin, even own uid")
-check("guest cannot write own users/{uid}", can(R, TREE, anon, "write",
-      ["users", GUEST], {"totals": {"played": 1, "wins": 1}}), False)
-check("guest cannot write own users profile", can(R, TREE, anon, "write",
-      ["users", GUEST, "profile"], {"name": "ضيف", "updatedAt": NOW}), False)
-check("guest cannot read users/{uid}", can(R, TREE, anon, "read", ["users", HOST_G]), False)
-check("guest cannot write own leaderboard entry", can(R, TREE, anon, "write",
-      ["leaderboard", "overall", GUEST], {"name": "ضيف", "wins": 9, "played": 9}), False)
-check("guest cannot read leaderboard", can(R, TREE, anon, "read",
-      ["leaderboard", "overall"]), False)
+print("anonymous guest: own stats / leaderboard allowed, others + admin denied")
+check("guest writes own users/{uid}", can(R, TREE, anon, "write",
+      ["users", GUEST], {"totals": {"played": 1, "wins": 1}}), True)
+check("guest writes own users profile", can(R, TREE, anon, "write",
+      ["users", GUEST, "profile"], {"name": "ضيف", "provider": "anonymous", "updatedAt": NOW}), True)
+check("guest cannot write another's users/{uid}", can(R, TREE, anon, "write",
+      ["users", HOST_G, "totals"], {"played": 0, "wins": 0}), False)
+check("guest reads users/{uid} (same as google)", can(R, TREE, anon, "read", ["users", HOST_G]), True)
+check("guest writes own leaderboard entry", can(R, TREE, anon, "write",
+      ["leaderboard", "overall", GUEST], {"name": "ضيف", "wins": 1, "played": 1}), True)
+check("guest writes own per-game leaderboard entry", can(R, TREE, anon, "write",
+      ["leaderboard", "eqlib7", GUEST], {"name": "ضيف", "wins": 1, "played": 1}), True)
+check("guest cannot write another's leaderboard entry", can(R, TREE, anon, "write",
+      ["leaderboard", "overall", HOST_G], {"name": "x", "wins": 9, "played": 9}), False)
+check("guest reads leaderboard", can(R, TREE, anon, "read",
+      ["leaderboard", "overall"]), True)
 check("guest cannot write adminLog", can(R, TREE, anon, "write",
       ["adminLog", "e1"], {"action": "x", "target": "y", "at": NOW}), False)
 check("guest cannot read adminLog", can(R, TREE, anon, "read", ["adminLog"]), False)
@@ -312,13 +318,12 @@ if True:
     var_full = json.loads(VARIANT_TEXT)
     pub_full = json.loads(PUBLISHED_TEXT)
     assert "anonymous" not in PUBLISHED_TEXT
-    assert VARIANT_TEXT.count("anonymous") == 18, VARIANT_TEXT.count("anonymous")
+    assert VARIANT_TEXT.count("anonymous") == 22, VARIANT_TEXT.count("anonymous")  # 18 rooms + 4 users/leaderboard
     assert VARIANT_TEXT.count("google.com") == 30
-    for branch in ["users", "leaderboard", "adminLog"]:
-        assert var_full["rules"][branch] == pub_full["rules"][branch], branch
+    assert var_full["rules"]["adminLog"] == pub_full["rules"]["adminLog"]
     assert var_full["rules"]["rooms"][".read"] == pub_full["rules"]["rooms"][".read"]
     assert var_full["rules"]["rooms"][".write"] == pub_full["rules"]["rooms"][".write"]
     passed += 1
-    print("  ✓ users/leaderboard/adminLog + rooms-level admin branch identical to published")
+    print("  ✓ adminLog + rooms-level admin branch identical; widening = 18 rooms + 4 users/leaderboard")
 
 print(f"\nALL {passed} RULES CHECKS PASSED")

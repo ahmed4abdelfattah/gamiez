@@ -95,7 +95,7 @@
 
     // ── Google-or-guest sign-in + stats (js/gamiez-auth.js) ──
     // Online create/join/rejoin require a signed-in user: Google
-    // (stats + leaderboard) or anonymous guest (rooms only, no stats).
+    // (stats + leaderboard) or anonymous guest (also stats + leaderboard, anon uid).
     // Identity binds to auth.uid either way. Single-device modes never
     // touch the bridge, so they stay open without any sign-in.
     async function requireAuth() {
@@ -125,13 +125,12 @@
     // Games expose a uniform publicState.matchResult at match end:
     // { matchKey, participants:[sid], winners:[sid] } (null otherwise).
     // Each Google-signed-in participant records their own result exactly
-    // once; guests are skipped here and again inside recordResult.
+    // once (guests included, keyed by anonymous uid).
     // (server-side marker transaction in GamiezAuth.recordResult).
     var _statsAttempted = {};
     function maybeRecordStats(publicState) {
       var A = global.GamiezAuth;
       if (!A || typeof A.recordResult !== 'function' || !A.isSignedIn()) return;
-      if (typeof A.isGuest === 'function' && A.isGuest()) return; // guests: no stats
       var mr = publicState && publicState.matchResult;
       if (!mr || !mr.matchKey || !Array.isArray(mr.participants)) return;
       if (mr.participants.indexOf(state.sid) === -1) return;
