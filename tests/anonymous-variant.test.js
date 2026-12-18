@@ -256,12 +256,14 @@ async function main() {
     again: window.GamiezAuth.deviceId(),
     stored: localStorage.getItem('gz-device-id'),
     cookie: document.cookie,
-    chip: (document.querySelector('[data-gz-device]') || {}).title || ''
+    chip: document.querySelector('[data-gz-device]'),
+    controlHtml: document.querySelector('[data-gz-auth-control]').innerHTML
   }));
-  check('device UUID: valid, stable, in localStorage+cookie, chip shown',
+  check('device UUID: valid, stable, in localStorage+cookie, chip hidden',
     /^[0-9a-f-]{36}$/.test(dev.id) && dev.id === dev.again &&
     dev.stored === dev.id && dev.cookie.includes('gz-device-id=' + dev.id) &&
-    dev.chip.includes(dev.id) && guestRec.deviceId === dev.id,
+    dev.chip === null && !dev.controlHtml.includes(dev.id) &&
+    !dev.controlHtml.includes(dev.id.slice(0, 8)) && guestRec.deviceId === dev.id,
     JSON.stringify(dev));
   check('guest typed name adopted', st.name === 'ضيفنا العزيز' && st.roomLog.includes('create:ضيفنا العزيز'));
   check('nav shows guest name + ضيف badge + upgrade', st.control.includes('ضيفنا العزيز') && st.control.includes('ضيف') && st.control.includes('سجّل بجوجل'), st.control);

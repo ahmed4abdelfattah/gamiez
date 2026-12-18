@@ -858,28 +858,17 @@
       esc(initials(name)) + '</span>';
   }
 
-  function deviceChipHtml() {
-    var id = deviceId();
-    return '<button type="button" class="gz-auth-device" data-gz-device ' +
-      'title="معرّف الجهاز: ' + esc(id) + ' — اضغط للنسخ" ' +
-      'aria-label="معرّف الجهاز ' + esc(id) + '، اضغط للنسخ">' +
-      '<span aria-hidden="true">📱</span>' +
-      '<span class="gz-auth-device-id" dir="ltr">' + esc(id.slice(0, 8)) + '…</span></button>';
-  }
-
   function controlHtml() {
     if (_user && isGuestUser(_user)) {
       return '<span class="gz-auth-user">' + avatarHtml(28) +
         '<span class="gz-auth-name">' + esc(displayName() || 'ضيف') + '</span>' +
         '<span class="gz-auth-guest-badge">ضيف</span></span>' +
-        deviceChipHtml() +
         '<button type="button" class="gz-auth-btn gz-auth-upgrade" data-gz-upgrade>سجّل بجوجل</button>' +
         '<button type="button" class="gz-auth-btn gz-auth-signout" data-gz-signout>خروج</button>';
     }
     if (_user) {
       return '<span class="gz-auth-user">' + avatarHtml(28) +
         '<span class="gz-auth-name">' + esc(displayName() || 'لاعب') + '</span></span>' +
-        deviceChipHtml() +
         '<button type="button" class="gz-auth-btn gz-auth-signout" data-gz-signout>خروج</button>';
     }
     return '<button type="button" class="gz-auth-btn gz-auth-signin" data-gz-signin>' +
@@ -896,23 +885,6 @@
       });
       var outBtn = el.querySelector('[data-gz-signout]');
       if (outBtn) outBtn.addEventListener('click', function () { signOut(); });
-      var devBtn = el.querySelector('[data-gz-device]');
-      if (devBtn) devBtn.addEventListener('click', function () {
-        var id = deviceId();
-        var done = function () {
-          var label = devBtn.querySelector('.gz-auth-device-id');
-          if (label) {
-            label.textContent = 'تم النسخ ✓';
-            setTimeout(function () { renderControls(); }, 1500);
-          }
-        };
-        if (global.navigator && global.navigator.clipboard &&
-            global.navigator.clipboard.writeText) {
-          global.navigator.clipboard.writeText(id).then(done).catch(done);
-        } else if (typeof global.prompt === 'function') {
-          global.prompt('معرّف الجهاز (انسخه):', id);
-        }
-      });
       var upBtn = el.querySelector('[data-gz-upgrade]');
       if (upBtn) upBtn.addEventListener('click', function () {
         // Upgrade = sign out anonymous, then Google (seat not carried).

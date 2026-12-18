@@ -223,23 +223,6 @@
   color: var(--_text);
   border-color: var(--_border);
 }
-.gz-auth-device {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 44px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--_border);
-  background: var(--_surface-2);
-  color: var(--_muted);
-  font-family: inherit;
-  font-size: 0.72rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.gz-auth-device:hover { color: var(--_text); }
-.gz-auth-device-id { font-family: ui-monospace, monospace; letter-spacing: 0.02em; }
 .gz-auth-option-note {
   margin: -4px 0 2px;
   color: var(--_muted);
