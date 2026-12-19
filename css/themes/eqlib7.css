@@ -372,3 +372,32 @@ summary { cursor: pointer; font-weight: 800; }
 @media (prefers-reduced-motion: reduce) { .pick-panel { animation: none; } }
 .card.m[data-c="m10"] b { font-size: 1.7rem; }
 .card.mini[data-c="m10"] b { font-size: .9rem; }
+
+/* Lobby settings stay inside the table's existing mobile column. */
+.customizer {
+  width:100%; min-width:0; box-sizing:border-box; text-align:start;
+  background:#0b0f19; color:#f8fafc; border:1px solid #f59e0b88;
+  border-radius:20px; padding:10px 14px; box-shadow:0 8px 24px #0003;
+}
+.customizer > summary, .customizer > b { color:#fbbf24; }
+.customizer summary { padding:10px 0; min-height:44px; box-sizing:border-box; }
+.customizer details { border-top:1px solid #ffffff24; padding-bottom:4px; }
+.customizer .sub { color:#cbd5e1; font-size:.83rem; margin:6px 0 12px; }
+.choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:6px 0; }
+.choices.targets { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.customizer .btn { background:#202839; border:1px solid #ffffff30; border-radius:12px; padding:4px; box-shadow:none; font-size:.9rem; }
+.customizer .chip[aria-pressed=true] { color:#2a1803; background:linear-gradient(#fbbf24,#f59e0b); }
+.customizer .reset { width:100%; margin-top:8px; color:#fbbf24; }
+.deck-total { display:flex; flex-wrap:wrap; gap:0 6px; align-items:center; color:#fbbf24; padding:8px 0; font-size:.9rem; }
+.customizer[open] .deck-total { position:sticky; top:var(--gz-topbar-height,64px); background:#0b0f19; z-index:1; }
+.rule-row { display:grid; grid-template-columns:1fr minmax(130px,52%); align-items:center; gap:6px; margin-bottom:6px; font-size:.88rem; min-height:44px; }
+#app .rule-row :is(select,input) { background:#1b2334; font-size:1rem; padding:4px; border-radius:12px; min-width:0; }
+#app .rule-row input[type=checkbox] { justify-self:end; width:26px; min-height:26px; accent-color:#fbbf24; }
+#app .rule-row :disabled { opacity:.45; }
+.rule-strip { display:flex; max-width:100%; overflow:auto; gap:6px; padding:6px 0; }
+.rule-strip span { white-space:nowrap; border-radius:10px; background:#ffffff15; padding:5px 9px; font-size:.83rem; }
+.rule-strip .changed { background:#f59e0b22; color:#fbbf24; border:1px solid #f59e0b77; }
+#choice-clock { font-variant-numeric:tabular-nums; }
+@media(max-height:450px) { .customizer[open] .deck-total { position:static; } }
+.rs[data-count^="-"]::before { content:none; }
+.got.loss { color:#ff8795; }

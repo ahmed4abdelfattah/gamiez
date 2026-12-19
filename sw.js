@@ -2,7 +2,7 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '20';
+const version = prefix + '21';
 const assets = [
   'phase20.html','js/phase20-engine.js','js/phase20-expansion.js','js/phase20-sfx.js','js/phase20-ui.js','css/themes/phase20.css',
   'js/phase10-expansion.js', 'js/phase10-ui.js', 'css/themes/phase10.css',
@@ -12,7 +12,7 @@ const assets = [
   'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'css/pwa.css', 'css/gamiez-auth.css', 'css/platform-base.css',
-  'css/themes/huroof.css',
+  'css/themes/huroof.css', 'css/themes/eqlib7.css',
   'js/pwa.js', 'js/gamiez-auth.js', 'js/game-room-bridge.js',
   'js/firebase-config.js', 'js/firebase-helpers.js', 'js/firebase-core.js',
   'js/firebase-realtime-engine.js'
