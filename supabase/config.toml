@@ -1,0 +1,4 @@
+[functions.gamiez]
+# The function validates the Supabase session AND the Firebase ID token.
+# The retry job has a separate server-only secret.
+verify_jwt = false

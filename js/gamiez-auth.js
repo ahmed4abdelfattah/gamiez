@@ -988,13 +988,16 @@
    * cb({ top: [...10], fetched: [...] }) — entries carry uid.
    * Returns an unsubscribe function.
    */
+  function leaderPath(scope) {
+    return scope === 'verified-gold' ? 'verifiedLeaderboard/gold' : 'leaderboard/' + scope;
+  }
   function watchLeaderboard(scope, cb) {
     init();
     if (!_db) {
       cb({ top: [], fetched: [], error: 'not-configured' });
       return function () {};
     }
-    var query = _db.ref('leaderboard/' + scope)
+    var query = _db.ref(leaderPath(scope))
       .orderByChild('wins').limitToLast(50);
     var handler = function (snap) {
       var entries = [];
@@ -1021,7 +1024,7 @@
     init();
     if (!_user || !_db) return Promise.resolve(null);
     var uid = _user.uid;
-    return _db.ref('leaderboard/' + scope + '/' + uid).once('value')
+    return _db.ref(leaderPath(scope) + '/' + uid).once('value')
       .then(function (snap) {
         var v = snap.val();
         if (!v) return null;
@@ -1030,7 +1033,7 @@
           photo: v.photo || photoURL() || '',
           wins: num(v.wins), played: num(v.played)
         };
-        return _db.ref('leaderboard/' + scope)
+        return _db.ref(leaderPath(scope))
           .orderByChild('wins').startAt(mine.wins + 1)
           .once('value')
           .then(function (above) {

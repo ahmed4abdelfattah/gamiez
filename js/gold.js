@@ -1,5 +1,6 @@
 import {create,step,view,type,values} from './gold-engine.mjs'
 import {goldRoom} from './gold-room.mjs'
+import {pilot,verifiedGold} from './gold-pilot.mjs'
 import {icon,names,tint,scenery} from './gold-art.js'
 
 const $=id=>document.getElementById(id)
@@ -41,6 +42,17 @@ function notify(text){
  notify.id=setTimeout(()=>$('toast').textContent='',4200)
 }
 function header(){
+ $('nav').classList.toggle('verified',!!v&&!local&&verifiedGold)
+ if(v&&!local&&verifiedGold){
+  const photo=window.GamiezAuth.photoURL?.()
+  $('nav').innerHTML=`<a href="index.html" aria-label="العابنا"><img src="icon-192.png" alt=""></a>
+   <b>${title()}</b><span id="gold-link" role="status"></span>
+   ${photo?`<img src="${esc(photo)}" alt="${me()}" referrerpolicy="no-referrer">`:'<span aria-label="لاعب">👤</span>'}
+   ${btn('leave',t('خروج','Exit'))}<button data-do="options" aria-label="${t('الخيارات','Options')}">⋯</button>`
+  connection()
+  return
+ }
+
  $('nav').innerHTML=`<a class="brand" href="index.html">${icon(-1)} <span>${t('العابنا','Games')}</span></a>
  <div>${v?btn('leave',t('خروج','Exit')):''}${btn('help',t('القواعد','Rules'))}
  ${btn('sound',sound?t('صوت ✓','Sound ✓'):t('صامت','Muted'))}${btn('lang',t('EN','عربي'))}</div>`
@@ -63,7 +75,7 @@ function intro(){
    ${btn('create',t('اعمل طاولة أونلاين','Create online room'),'gold wide')}
    <form id="join"><input id="code" maxlength="6" pattern="[1-9][0-9]{5}" required inputmode="numeric" dir="ltr" aria-label="${t('كود الطاولة','Room code')}" placeholder="${t('كود الطاولة','Room code')}" value="${codePattern.test(code)?code:''}"><button class="teal">${t('انضم','Join')}</button></form>
    ${codePattern.test(resume)?btn('resume',t('ارجع لطاولتك','Rejoin')+' · '+resume,'wide'):''}
-   <small>${t('اللعب أونلاين بحساب Google','Online play uses Google sign-in')}</small>
+   <small>${t('العب أونلاين بجوجل أو كضيف','Play online with Google or as a guest')}</small>
    <div class="divider">${t('أو','OR')}</div>
    ${btn('practice',t('تدريب مع الكمبيوتر','Practice with bots'),'wide')}
    ${localStorage.goldPractice?btn('continue',t('كمّل التدريب','Resume practice'),'teal wide'):''}
@@ -77,9 +89,12 @@ function lobby(){
  ${local?'':`<div class="room"><strong dir="ltr">${v.code}</strong>${btn('invite',t('دعوة','Invite'),'teal')}</div>`}
  <div class="modes">${['Basic','Pro'].map((name,i)=>btn('mode',t(i?'محترف':'أساسي',name),v.pro===!!i?'gold':'',!host||v.pro===!!i)).join('')}</div>
  <p>${v.pro?t('٦ كروت · حركتين · تطوير ودهب مضاعف','6 cards · Two actions · Upgrades and double Gold'):t('٥ كروت · حركة واحدة في الدور','5 cards · One action per turn')}</p>
- <div class="seats">${Array.from({length:6},(_,i)=>v.players[i]?`<div class="seat"><b>${i+1}</b> ${who(i)} ${v.players[i].online===false?'○ '+t('غير متصل','Offline'):''} ${i===v.me?' · '+me():''} <small>${!i?t('الموزّع','Dealer'):v.players[i].bot?t('كمبيوتر','Bot'):''}</small></div>`:`<div class="seat empty">${t('متاح','Open')}</div>`).join('')}</div>
+ ${local||!verifiedGold?'':'<p>'+ (bots?t('تدريب مع بوتات · بدون ترتيب','Training · unranked'):t('🏅 ترتيب موثّق · لاعبين حقيقيين بس','Verified · humans only'))+'</p>'}
+ <div class="seats">${Array.from({length:6},(_,i)=>v.players[i]?`<div class="seat"><b>${i+1}</b> ${who(i)} ${v.ready?.[i]&&!v.players[i].bot?'✓':''} ${v.players[i].online===false?'○ '+t('غير متصل','Offline'):''} ${i===v.me?' · '+me():''} <small>${!i?t('الموزّع','Dealer'):v.players[i].bot?t('كمبيوتر','Bot'):''}</small></div>`:`<div class="seat empty">${t('متاح','Open')}</div>`).join('')}</div>
+ ${v.ready?'<p>'+t('تأكيد كل لاعب صالح ٣ دقايق. لو التشكيل أو الوضع اتغيّر، أكّد تاني.','Each confirmation lasts 3 minutes. Confirm again after roster or mode changes.')+'</p>':''}
+ ${v.ready&&!host?btn('ready',v.ready[v.me]?t('✓ جدّد التأكيد','Renew confirmation'):t('أنا جاهز','Ready'),'wide gold'):''}
  ${host?`<div class="row">${btn('bot',t('+ لاعب آلي','+ Add bot'),'teal',v.players.length>=6)}${btn('remove',t('− إزالة','− Remove bot'),'',!bots)}</div>
- ${btn('start',t('وزّع الكروت','Deal cards'),'wide gold',v.players.length<2)}`:`<p>${t('مستنيين الموزّع يبدأ…','Waiting for the dealer…')}</p>`}
+ ${btn('start',t('وزّع الكروت','Deal cards'),'wide gold',v.players.length<2||v.ready?.includes(false))}`:`<p>${t('مستنيين الموزّع يبدأ…','Waiting for the dealer…')}</p>`}
  <div class="status" id="status" role="status"></div></section>`
 }
 function stack(p,i){
@@ -299,9 +314,9 @@ function motion(old,before){
 }
 
 function update(next){
- if(v && next.rev<v.rev)return
- if(v && next.rev===v.rev){
-  if(next.host===v.host && v.players.every((p,i)=>p.online===next.players[i].online))return
+ if(v && next.instance===v.instance && next.rev<v.rev)return
+ if(v && next.instance===v.instance && next.rev===v.rev){
+  if(JSON.stringify(v.ready)===JSON.stringify(next.ready)&&next.host===v.host && v.players.every((p,i)=>p.online===next.players[i].online))return
   v=next
   render()
   return
@@ -323,10 +338,22 @@ function update(next){
  }
  render()
  if(historyOpen&&$('history'))$('history').open=true
- if(old&&v.rev===old.rev+1)motion(old,before)
+ if(old&&old.instance===v.instance&&v.rev===old.rev+1)motion(old,before)
  if(old?.phase!==v.phase)window.scrollTo(0,0)
 }
+function connection(){
+ const el=$('gold-link')
+ if(!el)return
+ const ok=window.GamiezFirebase.isConnected()
+ if(el.dataset.online===String(ok))return
+ el.dataset.online=String(ok)
+ el.textContent=ok?'●':'○'
+ el.title=ok?t('متصل','Online'):t('الاتصال بالقعدة اتقطع','Room disconnected')
+ el.setAttribute('aria-label',el.title)
+ el.style.color=ok?'#53e8c0':'#ff765c'
+}
 function tick(){
+ connection()
  if(!$('timer'))return
  const secs=Math.max(0,Math.ceil((v.deadline-Date.now()-offset)/1000))
  $('timer').textContent=secs+'s'
@@ -336,7 +363,11 @@ function tick(){
 setInterval(tick,250)
 function message(code){
  const translations={
-  signin:t('سجّل دخولك بجوجل للعب أونلاين','Sign in with Google to play online'),
+  signin:t('ادخل بجوجل أو كضيف للعب أونلاين','Use Google or guest sign-in'),
+  network:t('الاتصال اتقطع. مكانك محفوظ، جرّب تاني.','Offline. Your seat is saved. Retry.'),
+  legacy:t('القعدة دي من نسخة قديمة. اعمل قعدة جديدة.','Older room version. Create another table.'),
+  changed:t('القعدة اتغيّرت أو فيه لاعب مش متصل. راجعوا التشكيل وأكّدوا تاني.','Lobby changed or a player is offline. Confirm again.'),
+  service:t('اتأكد إن كل اللاعبين متصلين وجدّدوا تأكيدهم، أو جرّب تاني لو الخدمة مش متاحة.','Game service unavailable or a player is connecting. Retry.'),
   missing:t('الطاولة مش موجودة أو انتهت','Room unavailable or expired'),
   started:t('اللعبة بدأت بالفعل','Game already started'),
   full:t('الطاولة كاملة','Room full'),
@@ -357,35 +388,40 @@ async function loadOnline(){
  for(const file of ['firebase-config','firebase-helpers','firebase-realtime-engine','firebase-core','gamiez-auth','game-room-bridge']){
   scripts.push('js/'+file+'.js')
  }
+ if(verifiedGold)scripts.push('js/marsad-config.js','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js')
  for(const src of scripts){
+  if([...document.scripts].some(s=>s.getAttribute('src')===src&&s.dataset.ready))continue
   const script=document.createElement('script')
   script.src=src
   await new Promise((resolve,reject)=>{
-   script.onload=resolve
-   script.onerror=reject
+   const timer=setTimeout(()=>reject(Error('service')),15000)
+   script.onload=()=>{clearTimeout(timer);script.dataset.ready='1';resolve()}
+   script.onerror=()=>{clearTimeout(timer);reject(Error('service'))}
    document.head.append(script)
   })
  }
  await window.GamiezAuth.whenReady()
- return window.GamiezRoomBridge.create(goldRoom({
+ const handlers={notice:status,
   update,
   exit:()=>home(v?.phase==='play'),
   error:async reason=>{
    if(bridge.getRoomCode())await bridge.leaveRoom()
    status(message(reason))
   }
- }))
+ }
+ return verifiedGold?pilot(handlers):window.GamiezRoomBridge.create(goldRoom(handlers))
 }
 
 async function connect(kind,name,code){
  if(!navigator.onLine)throw Error('network')
- $('gameLoading').hidden=false
+ const loading=setTimeout(()=>{$('gameLoading').hidden=false},700)
  try{
   onlineLoading??=loadOnline().catch(err=>{onlineLoading=null;throw err})
   bridge=await onlineLoading
   await bridge.init()
   if(kind==='auto'){
-   if(window.GamiezAuth.isSignedIn())await bridge.tryAutoRejoin()
+   if(window.GamiezAuth.isSignedIn())await bridge.joinRoom({roomCode:localStorage.goldRoom,
+    playerName:window.GamiezAuth.displayName()||'لاعب',reconnectOnly:true})
    return
   }
   const playerName=name||window.GamiezAuth.displayName()||t('لاعب','Player')
@@ -395,6 +431,7 @@ async function connect(kind,name,code){
    await bridge.joinRoom({roomCode:code,playerName,reconnectOnly:kind==='resume'})
   }
  }finally{
+  clearTimeout(loading)
   $('gameLoading').hidden=true
  }
 }
@@ -407,6 +444,14 @@ function home(keepRoom=false){
 }
 async function run(kind){
  if(busy)return
+ if(kind==='options'){
+  guide.innerHTML=`<div class="gold-menu">${btn('help',t('القواعد','Rules'))}
+   ${btn('sound',sound?t('صوت ✓','Sound ✓'):t('صامت','Muted'))}
+   ${btn('lang',t('EN','عربي'))}<a href="leaderboard.html">🏅 ${t('لوحة الشرف','Leaderboard')}</a>
+   ${btn('close',t('رجوع','Back'))}</div>`
+  return guide.showModal()
+ }
+ if(guide.open&&['help','sound','lang'].includes(kind))guide.close()
  if(kind==='help')return rules()
  if(kind==='close')return guide.close()
  if(kind==='sound'){

@@ -194,3 +194,10 @@ dialog h3{margin-top:16px;color:var(--gold)}
 #gz-net-banner,.gz-toast,#gz-rejoin-toast{text-align:center;color:var(--gold);background:var(--ink);padding:8px}
 #gz-rejoin-toast{position:fixed;z-index:15;inset:auto 0 20px}
 .rival b small{display:block;color:var(--gold);font-size:.7rem}
+
+#nav.verified {flex-wrap:nowrap;gap:4px}
+#nav.verified img {width:32px;height:32px;border-radius:50%;object-fit:cover}
+#nav.verified b {font-size:clamp(.8rem,3.6vw,1.1rem);white-space:nowrap}
+#nav.verified :is(a,button),.gold-menu :is(a,button) {min-width:44px;min-height:44px;display:grid;place-items:center}
+.gold-menu {display:grid;gap:10px;min-width:min(230px,66vw)}
+.gold-menu a {color:var(--gold)}

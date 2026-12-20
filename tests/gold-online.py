@@ -35,6 +35,9 @@ try:
             ctx.add_init_script(f'window.__GAMIEZ_TEST_SID__={json.dumps(uid)};\n'+inject)
             def route(r):
                 url=r.request.url
+                # Exercise the unranked rollback build independently of the SQL pilot.
+                if url==base+'js/gold-pilot.mjs':
+                    return r.fulfill(content_type='application/javascript',body=(root/'js/gold-pilot.mjs').read_text().replace('verifiedGold=true','verifiedGold=false'))
                 if url==base+'js/gamiez-auth.js':
                     return r.fulfill(content_type='application/javascript',body="""
                       const user={uid:window.__GAMIEZ_TEST_SID__};

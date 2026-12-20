@@ -129,7 +129,7 @@
     </main>
 
     <p class="lb-note">
-      النتائج بتتسجل تلقائياً بعد كل قعدة أونلاين للاعبين المسجلين بجوجل.
+      الترتيب متاح لضيوف القعدة ولاعبي جوجل. ترتيب دار الدهب الموثّق منفصل، ومباريات البوتات تدريب بس.
       عند تساوي مرات الفوز، الأعلى في نسبة الفوز يتقدم.
     </p>
   </div>
@@ -145,7 +145,7 @@
       var A = window.GamiezAuth;
       var esc = A._pure.esc;
       var initials = A._pure.initials;
-      var scopes = [{ id: 'overall', title: '🌟 كل الألعاب' }].concat(
+      var scopes = [{ id: 'overall', title: '🌟 كل الألعاب' }, { id: 'verified-gold', title: '🏅 موثّق · دار الدهب' }].concat(
         A.GAME_IDS.map(function (id) { return { id: id, title: A.GAME_TITLES[id] }; })
       );
       var current = 'overall';
