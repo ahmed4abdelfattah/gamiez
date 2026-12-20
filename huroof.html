@@ -178,6 +178,8 @@
   <script src="js/firebase-core.js"></script>
   <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
+  <script src="js/marsad-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 
   <script>
     'use strict';
@@ -587,7 +589,7 @@
       g.timer = ctx.buildTimer({ phaseId: g.finished ? 'over' : 'roundEnd', durationMs: 0, status: 'ended' });
     }
 
-    const bridge = window.GamiezRoomBridge.create({
+    const lobbyAdapter = {
       gameType: 'huroof',
       gameTitle: 'حروف وثواني',
       gameIcon: '⏱️',
@@ -728,7 +730,7 @@
           alive: Array.isArray(rawG.alive) ? rawG.alive : [],
           pts: Array.isArray(rawG.pts) ? rawG.pts : []
         } : null;
-        OV = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { rounds: 3, secs: 7, cats: CATS }, members, g: normG };
+        OV = { ready:pub.ready, isHost: snap.isHost, sid: snap.sid, set: pub.set || { rounds: 3, secs: 7, cats: CATS }, members, g: normG };
         const key = JSON.stringify(OV);
         if (key === olLastKey) return;
         olLastKey = key;
@@ -748,7 +750,8 @@
         setModeTab('online');
         show('sSetup');
       }
-    });
+    };
+    let bridge = window.GamiezRoomBridge.create(lobbyAdapter);
 
     function olUpdTimer() {
       if (!OV || !OV.g) return;
@@ -782,7 +785,8 @@
         $('olSecs').innerHTML = [5, 7, 10, 15].map(v => `<button type="button" class="chip ${OV.set.secs === v ? 'sel' : ''}" ${OV.isHost ? '' : 'disabled'} onclick="bridge.send({type:'set',secs:${v}},{dedupeScope:'unique'})">${v}</button>`).join('');
         $('olCatsSummary').textContent = `🗂️ ${(OV.set.cats || []).length} فئة مفعّلة` + (OV.isHost ? ' (يمكنك التعديل من زر الفئات فوق)' : '');
         $('olStartBtn').style.display = OV.isHost ? 'block' : 'none';
-        $('olStartBtn').disabled = OV.members.length < 2;
+        $('olStartBtn').disabled = OV.members.length < 2 || OV.ready?.includes(false);
+        $('olWaitHost').innerHTML='<button type="button" class="btn" onclick="bridge.send({type:&quot;ready&quot;})">أنا جاهز</button>';
         $('olWaitHost').style.display = OV.isHost ? 'none' : 'block';
         show('sLobby');
         return;
@@ -890,9 +894,11 @@
       renderSetup();
       checkResume();
       try {
+        const {verifiedTable} = await import('./js/verified-lobby.mjs');
+        bridge = verifiedTable(lobbyAdapter, s=>[s.rounds,s.secs,s.cats], ['press','undo','reject','next']);
         await bridge.init();
       } catch (error) {
-        GamiezRoomBridge.showUnavailable(true);
+        window.GamiezRoomBridge.showUnavailable?.(true);
         return;
       } finally {
         document.getElementById('gameLoading').hidden = true;

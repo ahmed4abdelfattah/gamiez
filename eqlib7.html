@@ -35,6 +35,8 @@
   <script src="js/firebase-core.js"></script>
   <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
+  <script src="js/marsad-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 
   <script>
     'use strict';
@@ -458,7 +460,7 @@
       return true;
     }
 
-    const bridge = window.GamiezRoomBridge.create({
+    const lobbyAdapter = {
       gameType: 'eqlib7',
       gameTitle: 'اقلب ٧',
       gameIcon: '🃏',
@@ -510,6 +512,11 @@
         if (!m) return false;
         const g = S.g;
         if (!g) {
+          if (host && a.type === 'kick' && S.order.includes(a.uid) && a.uid !== ctx.hostSid) {
+            S.order = S.order.filter(uid => uid !== a.uid);
+            delete S.m[a.uid];
+            return true;
+          }
           if (host && a.type === 'set') {
             if (typeof a.preset === 'string' && Object.hasOwn(presets,a.preset)) {
               S.set = clampSet({...presets[a.preset], preset:a.preset});
@@ -614,6 +621,7 @@
         const members = (pub.members || []).map(m => ({
           ...m,
           me: m.u === snap.sid,
+          confirmed: pub.ready?.[pub.seats?.indexOf(m.u)],
           on: rPlayers[m.u] ? rPlayers[m.u].isConnected !== false : true
         }));
         let gView = null;
@@ -627,11 +635,11 @@
             players: pgPlayers.map(p => ({
               ...p,
               line: Array.isArray(p.line) ? p.line : [],
-              on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true
+              on: p.removed ? false : rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true
             }))
           };
         }
-        const v = { isHost: snap.isHost, sid: snap.sid, set: clampSet(pub.set), members, g: gView };
+        const v = { isHost: snap.isHost, sid: snap.sid, set: clampSet(pub.options||pub.set), members, g: gView };
         const j = JSON.stringify(v);
         if (j === lastKey) return;
         lastKey = j;
@@ -646,7 +654,7 @@
         if (g.phase === 'play') { clearTimeout(sheetT); sheetT = 0; sheetReady = false; }
         else if (!sheetReady && !sheetT) {
           if (first) sheetReady = true;
-          else sheetT = setTimeout(() => { sheetT = 0; sheetReady = true; render(); countUp(); if (V && V.g && V.g.phase === 'over') { Sound.play('flip7'); confetti(150); } }, 1900);
+          else sheetT = setTimeout(() => { sheetT = 0; sheetReady = true; render(); countUp(); if (V && V.g && V.g.phase === 'over' && !V.g.aborted) { Sound.play('flip7'); confetti(150); } }, 1900);
         }
         setErr('');
         render(); countUp();
@@ -671,7 +679,8 @@
 
       onLeft() { V = null; lastKey = ''; lastEv = null; counts = {}; clearTimeout(sheetT); sheetT = 0; sheetReady = false; home(); },
       onRoomClosed(msg) { V = null; lastKey = ''; setErr(msg); home(); }
-    });
+    };
+    let bridge = window.GamiezRoomBridge.create(lobbyAdapter);
 
     const send = (a, opts) => bridge.send({ ...a, step: V && V.g ? V.g.step : 0 }, opts || { dedupeScope: 'step', step: V && V.g ? V.g.step : 0 });
 
@@ -695,6 +704,7 @@
       const d = el('details', { class: 'panel' }, el('summary', {}, '📖 القواعد'),
         summaryStrip(cfg),
         P('أول واحد يوصل لـ '+cfg.target+' نقطة ويتصدر يكسب. لو اتعادلتوا في الصدارة بنحسبها '+terms[cfg.tieBreak]+'.'),
+        P('أكد جاهزيتك بعد أي تغيير في الإعدادات. لو صاحب القعدة لعب مكان حد أو أنهى الماتش بدري، النتيجة مش هتتحسب في الترتيب الموثّق. انتهاء المؤقت العادي مش بيخرجك من الترتيب.'),
         P('اسحب أو قف وأمّن نقطك. الرقم المكرر يحرقك ويضيّع نقط الجولة.'+(cfg.bustPenalty ? ' وكمان بنخصم '+(-cfg.bustPenalty)+' من رصيدك لحد صفر.' : '')),
         P('جمّع '+cfg.flipCount+' أرقام مختلفة عشان تنهي الجولة وتاخد '+cfg.flipBonus+' بونص.'),
         P('كل رقم من ١ لـ'+cfg.maxNum+' عدد نسخه بقيمته.'+(cfg.includeZero?' وفيه صفر واحد في كل رزمة.':'')+' بنخلط المرمي لما السحب يخلص.'),
@@ -778,25 +788,27 @@
     function bar(total, target) { const b = el('div', { class: 'prog' }, el('i')); b.firstChild.style.width = Math.min(100, total / target * 100) + '%'; return b; }
     function seat(i, mine) {
       const g = V.g, p = g.players[i], w = g.wait, pick = w && w.k === 'target' && w.p === g.seat && w.targets.includes(i);
-      const lead = p.total > 0 && p.total === Math.max(...g.players.map(x => x.total));
+      const lead = !p.removed && p.total > 0 && p.total === Math.max(...g.players.filter(x=>!x.removed).map(x => x.total));
       const n = el('div', { class: `seat ${p.status}${w && w.p === i ? ' turn' : ''}${mine ? ' me' : ''}${pick ? ' pick' : ''}${p.on ? '' : ' gz-player-offline'}`, 'data-i': i },
         el('div', { class: 'who' }, avatar(p.name), el('div', { class: 'meta' }, T('b', [FB.UI.presenceDotEl(p.on), (lead ? '👑 ' : '') + p.name + (mine ? ' (انت)' : ''), FB.UI.offlineBadgeEl(p.on, true)]), T('small', p.flip7 ? '🎉 قلب ' + V.set.flipCount : STATUS[p.status] || (i === g.dealer ? '🎴 الموزّع' : 'بيلعب'))),
           el('div', { class: 'nums' }, num(p.total, 't' + i, 'tot'), num(g.phase === 'play' ? p.score : p.got, 'r' + i, 'rs' + (p.status === 'bust' ? ' zero' : '')))),
         bar(p.total, g.target), hand(p, i, mine ? '' : 'mini'), mine && dots(p));
+      if (p.removed) n.querySelector('.meta small').textContent='مطرود';
       if (pick) { n.onclick = () => send({ type: 'target', i }); n.setAttribute('role', 'button'); }
       return n;
     }
 
     function sheet() {
       const g = V.g, H_ = V.isHost, over = g.phase === 'over';
-      const order = g.players.map((p, i) => i).sort((a, b) => g.players[b].total - g.players[a].total);
+      const order = g.players.map((p, i) => i).filter(i=>!g.players[i].removed).sort((a, b) => g.players[b].total - g.players[a].total);
       return el('div', { class: 'veil' }, el('div', { class: 'sheet' },
-        over ? [T('div', '🏆', 'trophy'), T('h2', '🏆 الفوز لـ ' + g.winner)] : T('h2', g.players.some(p => p.flip7) ? '🎉 قلب ' + V.set.flipCount + ' خلّص الجولة' : 'خلصت الجولة ' + g.round),
+        g.aborted ? T('h2','انتهت القعدة بدون نتيجة') : over ? [T('div', '🏆', 'trophy'), T('h2', '🏆 الفوز لـ ' + g.winner)] : T('h2', g.players.some(p => p.flip7) ? '🎉 قلب ' + V.set.flipCount + ' خلّص الجولة' : 'خلصت الجولة ' + g.round),
         order.map((i, rank) => {
           const p = g.players[i], place = order.findIndex(j => g.players[j].total === p.total), r = el('div', { class: 'rank' + (place === 0 ? ' first' : '') + (p.on ? '' : ' gz-player-offline') }, T('span', ['🥇', '🥈', '🥉'][place] || place + 1, 'pos'), avatar(p.name),
             el('div', { class: 'meta' }, T('b', [FB.UI.presenceDotEl(p.on), p.name, FB.UI.offlineBadgeEl(p.on, true)]), bar(p.total, g.target)), T('span', p.got ? (p.got > 0 ? '+' : '') + p.got : (p.status === 'bust' ? '💥' : '+0'), p.got < 0 ? 'got loss' : 'got'), T('span', p.total, 'tot'));
           r.style.animationDelay = rank * 70 + 'ms'; return r;
         }),
+        H_ && !over && bridge.kickPanel(g),
         over ? (H_ ? B('🔄 ماتش جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'gold big') : P('مستنيين صاحب القعدة…'))
           : ((H_ || g.seat === g.dealer) ? B('الجولة اللي بعدها ⬅', () => send({ type: 'next' }), 'gold big') : P(`مستنيين ${g.players[g.dealer].name} أو صاحب القعدة…`)),
         B('👀 شوف الترابيزة', () => { sheetReady = 'hidden'; render(); }, 'ghost sm')));
@@ -944,18 +956,19 @@
           T('h3', `على الترابيزة (${n})`), copiesFor(n,v.set) === 2 && deckBadge(),
           el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline') }, avatar(m.n),
             T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
-            T('small', m.host ? '👑 صاحب القعدة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل')))),
+            H_ && !m.me ? [T('small',!m.on?'غير متصل':m.confirmed?'جاهز ✓':'مستنيين التأكيد'),bridge.kickButton(m.n,m.u)]
+              : T('small', m.host ? '👑 صاحب القعدة' : m.me ? 'انت' : !m.on ? 'غير متصل' : m.confirmed ? 'جاهز ✓' : 'مستنيين التأكيد')))),
           customizer(v.set,n,H_),
           H_ ? [
-            B('🎬 يلا نبدأ', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold big', n < 2 || short),
-            P(short ? 'الرزمة محتاجة كارتين على الأقل لكل لاعب' : n < 2 ? 'لازم لاعبين على الأقل' : 'اللعبة أحلى من 3 لاعيبة وطالع')] : P(`الفوز عند ${v.set.target} · مستنيين صاحب القعدة…`),
+            B('🎬 يلا نبدأ', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold big', n < 2 || short || v.members.some(m=>m.confirmed===false) || n !== v.members.length),
+            P(short ? 'الرزمة محتاجة كارتين على الأقل لكل لاعب' : n < 2 ? 'لازم لاعبين على الأقل' : v.members.some(m=>m.confirmed===false) ? 'مستنيين تأكيد اللاعبين على الإعدادات' : 'اللعبة أحلى من 3 لاعيبة وطالع')] : B(v.members.find(m=>m.me)?.confirmed ? 'جاهز ✓ · جدّد التأكيد' : 'أنا جاهز',()=>send({type:'ready'}),'gold big'),
           rules());
       }
 
       const w = g.wait, mine = w && w.p === g.seat, my = g.seat >= 0 ? g.players[g.seat] : null, e = g.ev, playing = g.phase === 'play';
       const picking = playing && mine && (w.k === 'steal' || w.k === 'swap');
       const timer = w?.endsAt && el('span',{id:'choice-clock',class:'pill',role:'timer'});
-      const top = el('div', { class: 'top' }, !picking && timer, T('span', `الجولة ${g.round}`, 'pill'), T('span', `🎯 ${g.target}`, 'pill'), g.copies === 2 && deckBadge());
+      const top = el('div', { class: 'top' }, g.unranked && T('span','خارج الترتيب','pill'), !picking && timer, T('span', `الجولة ${g.round}`, 'pill'), T('span', `🎯 ${g.target}`, 'pill'), g.copies === 2 && deckBadge());
       const table = el('div', { class: 'table' }, el('div', { class: 'deck' }, back(), back(), back(), T('span', g.deck, 'count')), el('div', { class: 'spot' }, e.card ? card(e.card) : null), T('div', e.text, 'bubble ev-' + e.type));
       if (flying) { const c = table.querySelector('.spot .card'); if (c) c.classList.add('incoming'); }
       const others = el('div', { class: 'seats n' + Math.min(g.players.length, 5) }, g.players.map((p, i) => i === g.seat ? null : seat(i)));
@@ -969,10 +982,10 @@
       } else act = (sheetReady === 'hidden') && B('📊 النتيجة', () => { sheetReady = true; render(); }, 'gold big');
 
       const dock = el('div', { class: 'dock' + (mine ? ' mine gz-cue-turn' : '') }, my ? seat(g.seat, true) : P('هتدخل من الجولة الجاية'), act);
-      const hostRow = H_ && el('div', { class: 'row gz-host-dock' }, playing && w && !mine && B('⏭️ العب مكانه', () => send({ type: 'force' }), 'ghost sm'),
-        B('إنهاء والرجوع للأوضة', b => { if (b.dataset.s) send({ type: 'lobby' }, { dedupeScope: 'unique' }); else { b.dataset.s = 1; b.textContent = 'دوس تاني للتأكيد'; } }, 'ghost sm'));
+      const hostRow = H_ && el('div', { class: 'row gz-host-dock' }, playing && w && !mine && B('⏭️ العب مكانه (خارج الترتيب)', () => send({ type: 'force' }), 'ghost sm'),
+        B(g.phase==='over'?'الرجوع للأوضة':'إنهاء بدون نتيجة', b => { if (b.dataset.s) send({ type: g.phase==='over'?'lobby':'abort' }, { dedupeScope: 'unique' }); else { b.dataset.s = 1; b.textContent = 'دوس تاني للتأكيد'; } }, 'ghost sm'));
       const y = scrollY;
-      screen(top, table, others, el('div', { class: 'row foot' }, hostRow), rules(), dock, picking && specialPicker(g, w), !playing && sheetReady === true && sheet());
+      screen(top, table, others, el('div', { class: 'row foot' }, hostRow), H_ && playing && bridge.kickPanel(g), rules(), dock, picking && specialPicker(g, w), !playing && sheetReady === true && sheet());
       if (picking && timer) document.querySelector('.pick-panel').prepend(timer);
       clock();
       if (picking) {
@@ -984,9 +997,12 @@
 
     (async function boot() {
       try {
+        const {verifiedTable} = await import('./js/verified-lobby.mjs');
+        bridge = verifiedTable(lobbyAdapter, s=>s, ['hit', 'stay', 'keep', 'target', 'steal', 'swap', 'force', 'next', 'abort']);
         await bridge.init();
       } catch (error) {
-        GamiezRoomBridge.showUnavailable(false);
+        window.GamiezRoomBridge.showUnavailable?.(false);
+        setErr('تعذّر الاتصال بمحرك اللعبة. حاول مرة تانية.');
         return;
       } finally {
         document.getElementById('gameLoading').hidden = true;

@@ -640,3 +640,10 @@ body {
   .gz-conn-pill { max-width: 82px; min-width: 0; flex-shrink: 1; }
   #gz-conn-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* Room moderation actions remain reachable in compact seat lists. */
+button.btn.gz-kick { min-width: 48px; min-height: 44px; padding: 4px 9px; color: #ffb5b5; background: #401c26; border: 1px solid #994453; border-radius: 12px; }
+button.btn.gz-kick:focus-visible { outline: 2px solid #fbbf24; }
+.gz-kick-panel { margin: 8px auto; width: min(100%, 480px); text-align: start; }
+.gz-kick-panel summary { padding: 10px; min-height: 44px; cursor: pointer; color: #fbbf24; }
+.gz-kick-panel > div { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px; gap: 8px; overflow-wrap: anywhere; }

@@ -34,6 +34,8 @@
   <script src="js/firebase-core.js"></script>
   <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
+  <script src="js/marsad-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 
   <script>
     'use strict';
@@ -155,7 +157,7 @@
       S.timer = ctx.buildTimer({ phaseId: 'result_' + S.roundSeq, durationMs: 0, status: 'idle' });
     }
 
-    const bridge = window.GamiezRoomBridge.create({
+    const lobbyAdapter = {
       gameType: 'atrash',
       gameTitle: 'الأطرش في الزفة',
       gameIcon: '🥁',
@@ -373,7 +375,7 @@
         }));
 
         const nextV = {
-          you: snap.sid,
+          you: snap.sid, ready: pub.ready, unranked: pub.unranked,
           host: meta.hostSessionId || snap.sid,
           isHost: snap.isHost,
           phase: pub.phase || 'lobby',
@@ -418,7 +420,8 @@
         setErr(msg);
         home();
       }
-    });
+    };
+    let bridge = window.GamiezRoomBridge.create(lobbyAdapter);
 
     function send(a, opts) {
       return bridge.send(a, opts);
@@ -529,8 +532,8 @@
         el(
           'div',
           { class: 'gz-host-dock', style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center' },
-          B('تخطّي الدور', () => send({ type: 'skip' }, { dedupeScope: 'step', step: ++localStep }), 'alt'),
-          B('رجوع للقعدة', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'alt')
+          !['result','end'].includes(v.phase) && B('تخطّي الدور وإلغاء الترتيب', () => send({ type: 'skip' }, { dedupeScope: 'step', step: ++localStep }), 'alt'),
+          v.unranked && P('القعدة دي خارج الترتيب')
         );
 
       if (v.phase === 'lobby') {
@@ -539,7 +542,7 @@
         sel.value = v.rounds;
         sel.onchange = () => send({ type: 'rounds', rounds: +sel.value }, { dedupeScope: 'unique' });
         const n = v.players.filter((p) => p.on).length;
-        const start = B('يلا نلعب', () => send({ type: 'start', rounds: +sel.value }, { dedupeScope: 'phase' }), '', n < 3);
+        const start = B('يلا نلعب', () => send({ type: 'start', rounds: +sel.value }, { dedupeScope: 'phase' }), '', n < 3 || v.ready?.includes(false));
         return show(
           el('h1', {}, 'الأطرش في الزفة'),
           el(
@@ -569,7 +572,7 @@
               )
             )
           ),
-          isH ? [sel, start, n < 3 && P('محتاجين ٣ لاعيبة على الأقل')] : P('مستنيين صاحب القعدة يبدأ'),
+          isH ? [sel, start, n < 3 && P('محتاجين ٣ لاعيبة على الأقل')] : [B('أنا جاهز',()=>send({type:'ready'})),P('جدّد التأكيد بعد ٣ دقايق أو تغيير الإعدادات')],
           how()
         );
       }
@@ -642,7 +645,7 @@
               return b;
             })
         );
-        const canFinish = v.players.filter((p) => p.on && (v.answers || []).some((x) => x.id === p.id)).every((p) => p.done);
+        const canFinish = v.players.filter((p) => (v.answers || []).some((x) => x.id === p.id)).every((p) => p.done);
         const done = B('اكشفوا الأطرش', () => send({ type: 'result' }, { dedupeScope: 'phase' }), '', !canFinish);
         return show(
           H2('التصويت'),
@@ -678,9 +681,12 @@
 
     (async function boot() {
       try {
+        const {verifiedTable} = await import('./js/verified-lobby.mjs');
+        bridge = verifiedTable(lobbyAdapter, s=>s.rounds, ['answer','vote','skip','tovote','result','next']);
         await bridge.init();
       } catch (error) {
-        GamiezRoomBridge.showUnavailable(false);
+        window.GamiezRoomBridge.showUnavailable?.(false);
+        setErr('تعذّر الاتصال بمحرك اللعبة. حاول مرة تانية.');
         return;
       } finally {
         document.getElementById('gameLoading').hidden = true;

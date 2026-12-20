@@ -9,10 +9,10 @@
         "meta": {
           ".read": "(auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous'))",
           ".write": "(auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')) && (!data.exists() || data.child('hostSessionId').val() === auth.uid)",
-          ".validate": "newData.hasChildren(['roomCode', 'gameType', 'phase', 'round', 'hostSessionId', 'createdAt', 'updatedAt']) && newData.child('roomCode').isString() && newData.child('roomCode').val() === $roomCode && newData.child('roomCode').val().length >= 4 && newData.child('roomCode').val().length <= 6 && newData.child('gameType').isString() && (newData.child('gameType').val() === 'village' || newData.child('gameType').val() === 'muamara' || newData.child('gameType').val() === 'huroof' || newData.child('gameType').val() === 'shefra' || newData.child('gameType').val() === 'domino' || newData.child('gameType').val() === 'phase10' || newData.child('gameType').val() === 'phase20' || newData.child('gameType').val() === 'eqlib7' || newData.child('gameType').val() === 'liarsbar' || newData.child('gameType').val() === 'aila' || newData.child('gameType').val() === 'atrash' || newData.child('gameType').val() === 'dmaghna-wahda' || newData.child('gameType').val() === 'kelma' || newData.child('gameType').val() === 'khalia' || newData.child('gameType').val() === 'gold' || newData.child('gameType').val() === 'moon') && newData.child('phase').isString() && newData.child('phase').val().length >= 1 && newData.child('phase').val().length <= 32 && newData.child('round').isNumber() && newData.child('round').val() >= 0 && newData.child('hostSessionId').isString() && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
+          ".validate": "newData.hasChildren(['roomCode', 'gameType', 'phase', 'round', 'hostSessionId', 'createdAt', 'updatedAt']) && newData.child('roomCode').isString() && newData.child('roomCode').val() === $roomCode && newData.child('roomCode').val().length >= 4 && newData.child('roomCode').val().length <= 6 && newData.child('gameType').isString() && (newData.child('gameType').val() === 'marsad' || newData.child('gameType').val() === 'village' || newData.child('gameType').val() === 'muamara' || newData.child('gameType').val() === 'huroof' || newData.child('gameType').val() === 'shefra' || newData.child('gameType').val() === 'domino' || newData.child('gameType').val() === 'phase10' || newData.child('gameType').val() === 'phase20' || newData.child('gameType').val() === 'eqlib7' || newData.child('gameType').val() === 'liarsbar' || newData.child('gameType').val() === 'aila' || newData.child('gameType').val() === 'atrash' || newData.child('gameType').val() === 'dmaghna-wahda' || newData.child('gameType').val() === 'kelma' || newData.child('gameType').val() === 'khalia' || newData.child('gameType').val() === 'gold' || newData.child('gameType').val() === 'moon') && newData.child('phase').isString() && newData.child('phase').val().length >= 1 && newData.child('phase').val().length <= 32 && newData.child('round').isNumber() && newData.child('round').val() >= 0 && newData.child('hostSessionId').isString() && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
           "createdAt": {
             ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
-            ".validate": "!data.exists() || data.parent().child('gameType').val() !== 'gold' || newData.val() === data.val()"
+            ".validate": "!data.exists() || (data.parent().child('gameType').val() !== 'gold' && data.parent().child('gameType').val() !== 'moon' && data.parent().child('gameType').val() !== 'liarsbar' && data.parent().child('gameType').val() !== 'atrash' && data.parent().child('gameType').val() !== 'kelma' && data.parent().child('gameType').val() !== 'khalia' && data.parent().child('gameType').val() !== 'aila' && data.parent().child('gameType').val() !== 'huroof' && data.parent().child('gameType').val() !== 'domino' && data.parent().child('gameType').val() !== 'muamara' && data.parent().child('gameType').val() !== 'eqlib7' && data.parent().child('gameType').val() !== 'village' && data.parent().child('gameType').val() !== 'marsad' && data.parent().child('gameType').val() !== 'phase10' && data.parent().child('gameType').val() !== 'phase20' && data.parent().child('gameType').val() !== 'dmaghna-wahda') || newData.val() === data.val()"
           },
           "hostSessionId": {
             ".write": "(auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')) && data.exists() && newData.val() === auth.uid && data.parent().parent().child('players').child(auth.uid).exists() && (!data.parent().parent().child('players').child(data.val()).exists() || data.parent().parent().child('players').child(data.val()).child('isConnected').val() === false || (now - data.parent().parent().child('players').child(data.val()).child('lastSeen').val()) > 27000)",
@@ -107,6 +107,141 @@
     },
     "verifiedLeaderboard": {
       "gold": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "moon": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "liarsbar": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "atrash": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "kelma": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "khalia": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "aila": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "huroof": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "dmaghna-wahda": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "phase20": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "phase10": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "marsad": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "village": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "eqlib7": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "muamara": {
+        ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
+        ".indexOn": ["wins"],
+        "$uid": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val()",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'custom' && auth.uid === root.child('verifiedWriter').val() && newData.exists()",
+          ".validate": "newData.hasChildren(['name','played','wins']) && newData.child('name').isString() && newData.child('name').val().length <= 18 && newData.child('played').isNumber() && newData.child('wins').isNumber() && newData.child('wins').val() >= 0 && newData.child('played').val() >= newData.child('wins').val() && (!data.exists() || (newData.child('played').val() > data.child('played').val() && newData.child('wins').val() >= data.child('wins').val()))"
+        }
+      },
+      "domino": {
         ".read": "auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')",
         ".indexOn": ["wins"],
         "$uid": {

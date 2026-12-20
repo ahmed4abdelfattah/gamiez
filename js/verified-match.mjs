@@ -1,3 +1,21 @@
+const phaseFields=['c', 'src', 'k', 'ph', 'gid', 'end', 'groups', 'mask', 'cards', 'plain', 't', 'number', 'give', 'group', 'wild', 'pick', 'pass', 'other', 'value', 'color']
+const moveFields={
+ marsad:['word', 'number', 'index'],
+ village:['target', 'text'],
+ phase10:phaseFields,phase20:phaseFields,
+ eqlib7:['i', 'slot', 'own'],
+ muamara:['i', 'v'],
+ domino:['c', 'end', 'num', 't'],
+ 'dmaghna-wahda':['text','value'],huroof:['l'],aila:['i','text','play'],khalia:['i','k','t'],
+ kelma:['card','at','side','letter'],atrash:['v','to'],liarsbar:['i'],moon:['index','n','target']
+}
+function encodeMove(cmd){
+ const fields=moveFields[cmd.type]
+ if(!fields)return {kind:cmd.kind,cards:cmd.cards??[],target:cmd.target??null}
+ const move={kind:cmd.kind}
+ for(const key of fields)if(cmd[key]!==undefined)move[key]=cmd[key]
+ return move
+}
 // One channel per active match. Realtime carries only a revision. Secrets are
 // fetched by an authenticated owner-only RPC and kept in memory.
 export function verifiedMatch({render,notice}) {
@@ -39,7 +57,7 @@ export function verifiedMatch({render,notice}) {
   render(data)
   if(data.deadline){
    // A second seat takes over if the first did not advance the deadline.
-   const delay=Math.max(0,data.deadline-data.now)+100+350*data.me
+   const delay=Math.max(0,(data.botsDue||data.deadline)-data.now)+100+350*data.me
    x.timeout=setTimeout(()=>{
     if(current(x)&&data.rev===x.state.rev)move({kind:'expire'}).catch(()=>{})
    },delay)
@@ -92,10 +110,10 @@ export function verifiedMatch({render,notice}) {
   const x=active
   if(!x?.state||!current(x))throw Error('session')
   try{
-   if(['ready','start','again'].includes(cmd.kind)){
+   if(['ready','start','again','moderate','kick'].includes(cmd.kind)){
     await edge(x,cmd.kind,consent)
     await rpc(x,'state')
-   }else await rpc(x,'move',{expected:cmd.rev??x.state.rev,cmd:{kind:cmd.kind,cards:cmd.cards??[],target:cmd.target??null}})
+   }else await rpc(x,'move',{expected:cmd.rev??x.state.rev,cmd:encodeMove(cmd)})
   }catch(err){
    if(!current(x))return
    await rpc(x,'state').catch(()=>recover(x))

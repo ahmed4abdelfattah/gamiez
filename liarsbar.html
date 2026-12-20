@@ -37,6 +37,8 @@
   <script src="js/firebase-core.js"></script>
   <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
+  <script src="js/marsad-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 
   <script>
     'use strict';
@@ -236,7 +238,7 @@
       }
     }
 
-    const bridge = window.GamiezRoomBridge.create({
+    const lobbyAdapter = {
       gameType: 'liarsbar',
       gameTitle: 'بار الكذّابين',
       gameIcon: '🥃',
@@ -389,7 +391,7 @@
             players: pgPlayers.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
           };
         }
-        const v = { isHost: snap.isHost, sid: snap.sid, set: pub.set || { ...DEFSET }, members, g: gView };
+        const v = { isHost: snap.isHost, sid: snap.sid, ready: pub.ready, set: pub.set || { ...DEFSET }, members, g: gView };
         const key = JSON.stringify(v);
         if (key === lastKey) return;
         lastKey = key;
@@ -418,7 +420,8 @@
 
       onLeft() { V = null; lastKey = ''; lastEv = -1; sel = []; anim = null; home(); },
       onRoomClosed(msg) { V = null; lastKey = ''; setErr(msg); home(); }
-    });
+    };
+    let bridge = window.GamiezRoomBridge.create(lobbyAdapter);
 
     const send = (a, opts) => bridge.send(a, opts || { dedupeScope: 'step', step: Date.now() + ':' + Math.random().toString(36).slice(2, 6) });
 
@@ -522,7 +525,7 @@
           return [el('div', { class: 'sets' }, rows.map(([k, l, f]) => el('div', { class: 'srow2' }, T('span', l), H_ ? el('div', { class: 'step' }, B('−', () => upd(k, -LIMS[k][2]), 'sm'), T('b', f(set[k])), B('+', () => upd(k, LIMS[k][2]), 'sm')) : T('b', f(set[k]))))),
             set.devil > 0 && P_('😈 الشيطان: لو لاعب نزّل ورقة الشيطان واتكشف، كل اللاعبين التانيين يسحبوا الزناد بدله!')];
         })()),
-        H_ ? [B('🎬 ابدأ اللعبة', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold big', n < 2), P_(n < 2 ? 'محتاج لاعبين على الأقل' : 'يلا نبدأ!')] : P_('مستنيين صاحب الترابيزة يبدأ…'), rules());
+        H_ ? [B('🎬 ابدأ اللعبة', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold big', n < 2 || v.ready?.includes(false)), P_(v.ready?.includes(false)?'مستنيين تأكيد كل اللاعبين':n < 2 ? 'محتاج لاعبين على الأقل' : 'يلا نبدأ!')] : [B('أنا جاهز', () => send({type:'ready'}), 'gold big'), P_('التأكيد صالح ٣ دقايق. أكّد تاني لو الإعدادات أو اللاعبين اتغيّروا.')], rules());
     }
 
     const fxl = (cls, child, ms) => { const d = el('div', { class: cls }, child); $('fx').append(d); setTimeout(() => d.remove(), ms); return d; };
@@ -761,9 +764,12 @@
 
     (async function boot() {
       try {
+        const {verifiedTable} = await import('./js/verified-lobby.mjs');
+        bridge = verifiedTable(lobbyAdapter, s => [s.devil,s.turn,s.chambers,s.hand], ['play','liar']);
         await bridge.init();
       } catch (error) {
-        GamiezRoomBridge.showUnavailable(false);
+        window.GamiezRoomBridge.showUnavailable?.(false);
+        setErr('تعذّر الاتصال بمحرك اللعبة. حاول مرة تانية.');
         return;
       } finally {
         document.getElementById('gameLoading').hidden = true;

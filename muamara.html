@@ -112,6 +112,8 @@
   <script src="js/firebase-core.js"></script>
   <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
+  <script src="js/marsad-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 
   <script>
     'use strict';
@@ -433,7 +435,7 @@
       pushLog(S.g, '🎮 بدأت اللعبة!', 'gold');
     }
 
-    const bridge = window.GamiezRoomBridge.create({
+    const lobbyAdapter = {
       gameType: 'muamara',
       gameTitle: 'المؤامرة',
       gameIcon: '🕵️',
@@ -730,7 +732,7 @@
         }
 
         const nextV = {
-          you: snap.sid,
+          you: snap.sid, ready:pub.ready,
           isHost: snap.isHost,
           settings: pub.settings || DEFAULTS,
           members,
@@ -775,7 +777,8 @@
         setErr(msg);
         home();
       }
-    });
+    };
+    let bridge = window.GamiezRoomBridge.create(lobbyAdapter);
 
     function send(a, opts) {
       if (V && V.g && a.step === undefined) a.step = V.g.step;
@@ -918,7 +921,7 @@
             )
           ),
           preview,
-          host ? [settingsPanel(), B('🚀 ابدأ!', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'btn-primary btn-lg btn-block', n < 5), n < 5 && P('يلزم 5 لاعبين على الأقل')] : P('في انتظار صاحب الغرفة…'),
+          host ? [settingsPanel(), B('🚀 ابدأ!', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'btn-primary btn-lg btn-block', n < 5 || v.ready?.includes(false)), n < 5 && P('يلزم 5 لاعبين على الأقل')] : B('أنا جاهز',()=>send({type:'ready'}),'btn-primary btn-lg'),
           rules()
         );
       }
@@ -999,8 +1002,8 @@
         el(
           'div',
           { class: 'gz-host-dock row' },
-          ph === 'vote' && B('احسب الأصوات دلوقتي', () => send({ type: 'force' }), 'btn-ghost btn-sm'),
-          ['nominate', 'vote', 'presCards', 'chanCards', 'power'].includes(ph) && B('⏭️ تخطي الحكومة', () => send({ type: 'cancel' }), 'btn-ghost btn-sm'),
+          ph === 'vote' && B('احسب الأصوات دلوقتي (خارج الترتيب)', () => send({ type: 'force' }), 'btn-ghost btn-sm'),
+          ['nominate', 'vote', 'presCards', 'chanCards', 'power'].includes(ph) && B('⏭️ تخطي الحكومة (خارج الترتيب)', () => send({ type: 'cancel' }), 'btn-ghost btn-sm'),
           B(
             'إنهاء والعودة للغرفة',
             (b) => {
@@ -1030,7 +1033,7 @@
         return screen(
           T('h3', me_.name + '، دورك السري'),
           roleCard(),
-          me_.voted ? P('في انتظار الباقين…') : B('فهمت ✓', () => send({ type: 'ready' }, { dedupeScope: 'phase' }), 'btn-primary btn-lg'),
+          me_.voted ? P('في انتظار الباقين…') : B('فهمت ✓', () => send({ type: 'seen' }, { dedupeScope: 'phase' }), 'btn-primary btn-lg'),
           P(`جاهزون: ${g.players.filter((p) => p.voted).length}/${g.players.length}`),
           host && B('ابدأ دون انتظار', () => send({ type: 'force' }), 'btn-ghost btn-sm'),
           hostBox
@@ -1131,9 +1134,12 @@
 
     (async function boot() {
       try {
+        const {verifiedTable} = await import('./js/verified-lobby.mjs');
+        bridge = verifiedTable(lobbyAdapter, s=>Object.keys(DEFAULTS).map(k=>s.settings[k]), ['seen', 'force', 'next', 'cancel', 'target', 'nominate', 'vote', 'discard', 'play']);
         await bridge.init();
       } catch (error) {
-        GamiezRoomBridge.showUnavailable(false);
+        window.GamiezRoomBridge.showUnavailable?.(false);
+        setErr('تعذّر الاتصال بمحرك اللعبة. حاول مرة تانية.');
         return;
       } finally {
         document.getElementById('gameLoading').hidden = true;

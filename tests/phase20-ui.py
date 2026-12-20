@@ -1,12 +1,16 @@
-"""Eight isolated Phase 20 seats. No production connections or writes."""
+"""Eight isolated Phase seats. No production connections or writes."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.request import urlopen
 from shutil import which
 from threading import Thread
 from playwright.sync_api import sync_playwright
 import json, os, re, socket, subprocess
 
+title=globals().get('title','phase20')
+ten=title=='phase10'
+groups=2 if ten else 3
 root = Path(__file__).resolve().parents[1]
 with socket.socket() as sock:
     sock.bind(('127.0.0.1',0))
@@ -22,8 +26,9 @@ class Quiet(SimpleHTTPRequestHandler):
     # Keep the original game scripts, timers and bridge. Replace only external
     # SDK tags, identity and remote font loading in this local test response.
     def do_GET(self):
-        if self.path == '/phase20.html':
-            html=(root/'phase20.html').read_text()
+        if self.path == '/'+title+'.html':
+            html=(root/(title+'.html')).read_text()
+            html=re.sub(r'<script src="https://cdn.jsdelivr.net/[^"]+"></script>', '', html)
             html=re.sub(r'<script src="https://www.gstatic.com/[^"]+"></script>', '', html)
             html=re.sub(r'<link href="https://fonts.googleapis.com/[^>]+>',
                         '<style>@font-face{font-family:Cairo;src:url(fonts/cairo.woff2);font-weight:200 1000}</style>',html)
@@ -50,21 +55,46 @@ class Quiet(SimpleHTTPRequestHandler):
 
 proc = subprocess.Popen(['node',str(root/'tests/mock-rtdb-server.mjs')],
                         env={**os.environ,'MOCK_RTDB_PORT':str(port)})
+sql=subprocess.Popen(['node','tests/gold-browser-db.mjs',title],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 try:
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(root))) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
         base=f'http://127.0.0.1:{server.server_port}/'
         browser=pw.chromium.launch(executable_path=which('chromium'))
         errors=[]
+        sessions=[]
+        revisions={}
+        def request(uid,op,args):
+            sql.stdin.write(json.dumps([sessions.index(uid),op,{**args,'user':uid}])+'\n')
+            sql.stdin.flush()
+            response=json.loads(sql.stdout.readline())
+            if 'error' in response:
+                if response['error']['message']!='stale': print('SQL',op,response['error'],flush=True)
+            elif op in ('state','move'):
+                revisions[args['r']]=response['data']['rev']
+            return response
         def client(uid):
+            sessions.append(uid)
             ctx=browser.new_context(reduced_motion='reduce' if uid.startswith('user') else 'no-preference',service_workers='block',viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
             ctx.add_init_script(f'window.__GAMIEZ_TEST_SID__={json.dumps(uid)};\n'+inject)
+            ctx.add_init_script('''window.firebase={auth:()=>({currentUser:{uid:window.__GAMIEZ_TEST_SID__,getIdToken:async()=>''}})}
+              window.supabase={createClient:()=>({
+               auth:{getSession:async()=>({data:{session:null}}),signInAnonymously:async()=>({})},
+               functions:{invoke:(_,o)=>requestSQL(o.body.op,o.body)},
+               rpc:(k,args)=>({abortSignal:()=>requestSQL(k.slice(7),args)}),
+               channel:name=>({on(_,filter,fn){this.fn=fn;return this},subscribe(fn){
+                 fn('SUBSCRIBED')
+                 this.timer=setInterval(async()=>this.fn({new:{rev:await latestRevision(name.slice(6))}}),180)
+               }}),removeChannel(channel){clearInterval(channel.timer)}
+              })}''')
             p=ctx.new_page()
+            p.expose_function('requestSQL',lambda op,args:request(uid,op,args))
+            p.expose_function('latestRevision',lambda room:revisions.get(room,0))
             p.on('pageerror',lambda e:errors.append(str(e)))
             p.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
             p.on('dialog',lambda dialog:dialog.accept())
             p.set_default_timeout(30000)
-            p.goto(base+'phase20.html')
+            p.goto(base+title+'.html')
             p.fill('input[placeholder=اسمك]',uid)
             return p
 
@@ -106,18 +136,24 @@ try:
             code=host.locator('.code').text_content().strip()
             players=[host]+[join('p'+str(n)+'x'+str(i)) for i in range(1,n)]
             host.wait_for_function('V.members.length==='+str(n))
-            tap(host,'^مخصصة$')
-            host.wait_for_selector('.phase-list')
-            players[1].wait_for_selector('.phase-list')
-            assert not players[1].locator('.phase-list button:enabled').count()
+            if ten:
+                tap(host,'^الفردية$')
+                players[1].wait_for_function('V.set.range==="odd"')
+                assert players[1].get_by_role('button',name='الفردية').is_disabled()
+            else:
+                tap(host,'^مخصصة$')
+                host.wait_for_selector('.phase-list')
+                players[1].wait_for_selector('.phase-list')
+                assert not players[1].locator('.phase-list button:enabled').count()
             if n>2:
                 tap(host,'^فريقين$')
                 host.wait_for_function("V.set.teams===true")
-            # Ordered standard deck gives the starter two copies of ranks 1 to 5.
-            host.evaluate('shuffle=d=>d')
+            for player in players[1:]:
+                player.wait_for_function('n=>V.members.length===n && (V.set.range==="odd" || V.set.pack==="custom") && V.set.teams===(n>2)',arg=n)
+                tap(player,'أنا جاهز')
             tap(host,'ابدأ اللعبة')
             host.wait_for_selector('.hand .pc')
-            assert host.evaluate('V.g.cfg.phases')==[11]
+            assert host.evaluate('V.g.cfg.phases')==([1,3,5,7,9] if ten else [11])
             if n==2:
                 host.wait_for_timeout(1650)
                 if os.getenv('P20_SCREENSHOT'): host.screenshot(path=os.environ['P20_SCREENSHOT'])
@@ -128,25 +164,46 @@ try:
                 }"""),flush=True)
             tap(host,'اسحب من الكومة')
             tap(host,'نزّل المرحلة')
-            assert host.locator('.slot').count()==3
+            assert host.locator('.slot').count()==groups
             if n==2:
-                check(host,'three-group builder')
+                check(host,'phase builder')
             tap(host,'تلقائي')
-            assert host.locator('.slot.valid').count()==3
+            assert host.locator('.slot.valid').count()==groups
             tap(host,'^✅ نزّل$')
-            players[1].wait_for_function('V.g.tab.length===3')
+            players[1].wait_for_function('V.g.tab.length==='+str(groups))
             assert players[1].evaluate('V.g.teams')==(n>2)
+            assert not players[1].locator('.gz-kick').count()
+            if n==4:
+                touch(host.locator('.gz-kick-panel summary'))
+                touch(host.locator('.gz-kick').first)
+                host.wait_for_function('V.g.unranked && V.g.players[1].removed')
+                players[1].wait_for_function('V===null')
             if n==2:
                 before=players[1].evaluate('[V.g.hand,V.g.stock,V.g.cfg.phases]')
-                host.context.close()
-                players[1].wait_for_function('V?.isHost',timeout=32000)
+                players[1].reload()
+                players[1].wait_for_function('V?.g?.tab.length==='+str(groups))
                 assert before==players[1].evaluate('[V.g.hand,V.g.stock,V.g.cfg.phases]')
+                host.context.close()
+                players[1].wait_for_function('V?.isHost && V.g.manager',timeout=32000)
+                assert before==players[1].evaluate('[V.g.hand,V.g.stock,V.g.cfg.phases]')
+                promoted=players[1]
+                touch(promoted.locator('.gz-kick-panel summary'))
+                touch(promoted.locator('.gz-kick').first)
+                promoted.wait_for_function('V.g.aborted && V.g.unranked')
+                tap(promoted,'رجوع للأوضة')
+                promoted.wait_for_function('!V.g && V.members.length===1')
                 players=players[1:]
             for player in players: player.context.close()
-            print(n,'seat custom pack and three groups OK',flush=True)
+            print(n,'seat selection and laydown OK',flush=True)
         a=client('alice')
         tap(a,'اعمل طاولة')
         code=a.locator('.code').text_content().strip()
+        removed=join('removeMe')
+        assert not removed.locator('.gz-kick').count()
+        touch(a.locator('.gz-kick'))
+        removed.wait_for_function('V===null')
+        a.wait_for_function('V.members.length===1')
+        removed.context.close()
         b=join('bob')
         tap(a,'^الفوضى$')
         b.wait_for_function("V.set.mode==='chaos'")
@@ -160,21 +217,9 @@ try:
         pages=[a,b]+[join('user'+str(i)) for i in range(2,8)]
         a.wait_for_function('V.members.length===8')
         assert '×2' in a.inner_text('.x-totals')
-        # Arrange a reproducible first deal, keeping the full, unique physical deck.
-        a.evaluate("""()=>{
-          const original=shuffle;
-          shuffle=d=>{
-            if(d.length>216){
-              const first=['X:steal:1','X:genie:1','X:swap:1','X:disguise:1'];
-              first.forEach((id,i)=>d.unshift(...d.splice(d.indexOf(id),1)));
-              for(const [slot,card] of [[10,'X:shield:1'],[20,'X:steal:2'],[30,'X:shield:2'],[40,'X:chaos:1']]){
-                d.splice(slot,0,...d.splice(d.indexOf(card),1));
-              }
-              shuffle=original;
-            }
-            return d;
-          }
-        }""")
+        for player in pages[1:]:
+            player.wait_for_function('V.members.length===8')
+            tap(player,'أنا جاهز')
         tap(a,'ابدأ اللعبة')
         for p in pages:
             p.wait_for_selector('.hand .pc')
@@ -184,7 +229,12 @@ try:
         tap(a,'استخدم المارد')
         tap(a,'تأكيد')
         a.wait_for_selector('.x-sheet .x-card,.x-sheet .pc')
+        b.wait_for_function("V.g.pending?.stage==='genie'")
         assert b.evaluate('V.g.preview.length')==0
+        saved=json.load(urlopen(mock+'/audit'))['db']['rooms'][code]
+        assert json.loads(saved['hostState']['snapshot']).get('g') is None
+        assert not saved['publicState'].get('g')
+        assert all(not seat.get('hand') and not seat.get('preview') for seat in saved['privateState'].values())
         a.locator('.x-sheet .pc').first.tap()
         a.wait_for_function("V.g.step==='act'")
         touch(a.locator('.hand [data-c="X:steal:1"]'))
@@ -233,5 +283,6 @@ try:
         server.shutdown()
 finally:
     print('browser errors',errors[:4],flush=True)
+    sql.terminate()
     proc.terminate()
     proc.wait(timeout=5)

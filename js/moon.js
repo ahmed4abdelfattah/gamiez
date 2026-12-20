@@ -1,3 +1,5 @@
+import {verifiedLobby} from './verified-lobby.mjs'
+const verifiedMoon=true
 import {moonRoom,command} from './moon-room.mjs'
 import {create,move,project,due} from './moon-engine.mjs'
 import {disc,marks,colors,fresco,skullPop} from './moon-art.js'
@@ -7,7 +9,7 @@ const $=id=>document.getElementById(id)
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const labels={moon:'الهلال',flower:'الوردة',skull:'الجمجمة'}
 const phases={open:'البداية الإجبارية',build:'الإضافة أو المزايدة',auction:'المزايدة',reveal:'لحظة الحقيقة',loss:'كسر القرص',pause:'حصاد الجولة',over:'نهاية المباراة'}
-const errors={missing:'الغرفة مش موجودة أو انتهت',started:'المباراة بدأت بالفعل',full:'الغرفة كاملة',stale:'الدور اتغيّر، جرّب تاني',illegal:'الحركة دي مش متاحة',signin:'سجّل دخولك بجوجل',network:'تعذّر الاتصال بخادم اللعبة. جرّب التدريب أو أعد المحاولة.'}
+const errors={missing:'الغرفة مش موجودة أو انتهت',started:'المباراة بدأت بالفعل',full:'الغرفة كاملة',stale:'الدور اتغيّر، جرّب تاني',illegal:'الحركة دي مش متاحة',signin:'سجّل دخولك بجوجل أو كضيف',network:'تعذّر الاتصال بخادم اللعبة. جرّب التدريب أو أعد المحاولة.'}
 let v,game,bridge,modules,roomError,timer,offset=0,busy=false,lastSecond,toast,locked=0
 const btn=(kind,text,cls='',disabled=false)=>`<button data-action="${kind}" class="${cls}" ${disabled?'disabled':''}>${text}</button>`
 function notice(msg){
@@ -28,7 +30,7 @@ function lobby(){
  ${btn('create','إنشاء غرفة','primary')}
  <div class="join"><input id="code" dir="ltr" aria-label="رمز الغرفة" inputmode="numeric" maxlength="6" placeholder="رمز الغرفة" value="${/^\d{6}$/.test(invite)?invite:''}">${btn('join','انضمام لغرفة','secondary')}</div>
  ${btn('practice','تدريب مع البوتات','practice')}
- <small id="status">اللعب أونلاين يتطلب تسجيل الدخول بجوجل</small>
+ <small id="status">العب بجوجل أو كضيف</small>
  </div></section>`
 }
 function badge(i){
@@ -41,9 +43,10 @@ function waiting(){
  <h2>${game?'طاولة التدريب':'غرفة '+v.code}</h2>
  ${game?'':btn('invite','نسخ رابط الدعوة','secondary')}
  <p>${v.players.length} من 6 لاعبين · ${v.seconds} ثانية لكل دور</p>
- ${v.players.map((p,i)=>`<div class="row">${badge(i)} ${name(i)} ${i===v.me?'(أنت)':''}<small>${p.online===false?'غير متصل':!i?'المضيف':p.bot?'بوت':'جاهز'}</small></div>`).join('')}
+ ${v.players.map((p,i)=>`<div class="row">${badge(i)} ${name(i)} ${i===v.me?'(أنت)':''}<small>${p.online===false?'غير متصل':!i?'المضيف':p.bot?'بوت':v.ready&&!v.ready[i]?'بانتظار التأكيد':'جاهز'}</small></div>`).join('')}
+ ${v.ready?'<p>تأكيد كل لاعب صالح ٣ دقايق. اللعب مع البوتات تدريب من غير ترتيب.</p>':''}
  ${host?`<div class="join">${btn('bot','+ إضافة بوت','secondary',v.players.length===6)}${v.players.some(p=>p.bot)?btn('remove','حذف بوت'):''}</div>
- ${btn('start',v.players.length<3?'مطلوب ٣ لاعبين على الأقل':'ابدأ اللعب','primary',v.players.length<3)}`:'<p>في انتظار المضيف…</p>'}
+ ${btn('start',v.players.length<3?'مطلوب ٣ لاعبين على الأقل':'ابدأ اللعب','primary',v.players.length<3||v.ready?.includes(false))}`:v.ready?btn('ready',v.ready[v.me]?'✓ جدّد التأكيد':'أنا جاهز','primary'):'<p>في انتظار المضيف…</p>'}
  </section>`
 }
 const canPlace=()=>v.phase==='open'?!v.players[v.me].count:v.phase==='build'&&v.turn===v.me
@@ -147,8 +150,8 @@ function animate(old,origin){
  if(v.phase==='over')setTimeout(()=>{sound('win');burst($('win'),'win')},1200)
 }
 function draw(next,origin){
- if(v && next.rev<v.rev)return
- const same=v && next.rev===v.rev
+ if(v && v.instance===next.instance && next.rev<v.rev)return
+ const same=v && v.instance===next.instance && next.rev===v.rev && JSON.stringify(v.ready)===JSON.stringify(next.ready)
  if(same && v.host===next.host && v.players.every((p,i)=>p.online===next.players[i].online))return
  const old=v;v=next
  offset=v.now?v.now-Date.now():0
@@ -185,6 +188,7 @@ async function loadOnline(){
  for(const file of ['firebase-config','firebase-helpers','firebase-realtime-engine','firebase-core','gamiez-auth','game-room-bridge']){
   scripts.push('js/'+file+'.js')
  }
+ if(verifiedMoon)scripts.push('js/marsad-config.js','https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js')
  for(const src of scripts){
   const script=document.createElement('script')
   script.src=src
@@ -195,7 +199,7 @@ async function loadOnline(){
   })
  }
  await window.GamiezAuth.whenReady()
- return window.GamiezRoomBridge.create(moonRoom({
+ const handlers={notice,
   send,update(next){
    if(!v){
     history.replaceState(null,'','#'+next.code)
@@ -217,7 +221,8 @@ async function loadOnline(){
    $('app').innerHTML='<section class="waiting" role="alert"><h2>'+message+'</h2><a href="moon.html">رجوع</a></section>'
    if(bridge.getRoomCode())bridge.leaveRoom().catch(()=>{})
   }
- }))
+ }
+ return verifiedMoon?verifiedLobby(handlers,moonRoom,pub=>pub.seconds):window.GamiezRoomBridge.create(moonRoom(handlers))
 }
 function send(action){
  return bridge.send(action,{dedupeScope:'unique'})
@@ -275,9 +280,9 @@ async function run(action,origin){
   if(kind==='flip')c.target=Number(key)
   if(['place','destroy'].includes(kind))c.index=Number(key)
   if(game)local(c,origin)
-  else await send(command(v,c))
+  else await send(verifiedMoon?{...c,type:'moon',phase:v.phase}:command(v,c))
  }catch(err){
-  if($('status'))$('status').textContent='اللعب أونلاين يتطلب تسجيل الدخول بجوجل'
+  if($('status'))$('status').textContent='العب بجوجل أو كضيف'
   notice(err.code?.startsWith('auth/')?errors.signin:errors[err.message]||errors.network)
  }finally{busy=false}
 }

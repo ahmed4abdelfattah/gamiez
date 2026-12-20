@@ -30,6 +30,7 @@ const sign = (provider: string, uid = "alice", aud = project) =>
     )
     .setAudience(aud).setSubject(uid).setIssuedAt().setExpirationTime("1h")
     .sign(privateKey);
+let gameType = "gold", written = "";
 let version = 1, shifted = false, missing = false, closed = false;
 let audit = false, unavailable = false;
 let bound: Record<string, unknown> = {}, acked = false, ready = false;
@@ -44,7 +45,7 @@ globalThis.fetch = async (input, opts) => {
     return Response.json({
       hostSessionId: "alice",
       createdAt: 100,
-      gameType: "gold",
+      gameType,
       settings: { engine: "postgres-v1" },
     });
   }
@@ -57,6 +58,7 @@ globalThis.fetch = async (input, opts) => {
         rev: shifted ? version++ : version,
         players: [{ bot: false }, { bot: false }],
         seats: ["alice", "bob"],
+        options: { target: 150 },
       }),
     });
   }
@@ -75,12 +77,13 @@ globalThis.fetch = async (input, opts) => {
     return Response.json(null);
   }
   if (url.includes("gamiez_pending")) {
-    return Response.json([{ uid: "alice", played: 3, wins: 1, name: "Ali" }]);
+    return Response.json([{ title: gameType, uid: "alice", played: 3, wins: 1, name: "Ali" }]);
   }
   if (url.includes("securetoken.googleapis.com/v1/token")) {
     return Response.json({ user_id: "test", id_token: "signed" });
   }
   if (url.includes("/verifiedLeaderboard/")) {
+    written = new URL(url).pathname;
     return Response.json({}, { status: ready ? 200 : 503 });
   }
   if (url.includes("gamiez_ack")) {
@@ -89,7 +92,7 @@ globalThis.fetch = async (input, opts) => {
   }
   throw Error("unexpected service");
 };
-const call = (token: string, op = "join") =>
+const call = (token: string, op = "join", settings:unknown=false) =>
   handle(
     new Request("https://example.org", {
       method: "POST",
@@ -102,7 +105,7 @@ const call = (token: string, op = "join") =>
         roster: [],
         version: 1,
         instance: 100,
-        selection: [["alice", "bob"], false],
+        selection: op==="kick" ? settings : [["alice", "bob"], settings],
       }),
     }),
   );
@@ -186,4 +189,41 @@ Deno.test("a player cannot submit or deliver official results", async () => {
       }),
     )).status === 403,
   );
+});
+
+for (const title of ["eqlib7","village","marsad","phase10","phase20"]) Deno.test(title+" checks lobby options, guest readiness, promotion and isolated delivery", async () => {
+  gameType = title;
+  audit = false;
+  ready = true;
+  acked = false;
+  try {
+    const guest = await sign("anonymous", "bob");
+    const host = await sign("google.com");
+    assert((await call(guest,"ready",{target:150})).ok);
+    assert((await call(host,"start",{target:200})).status === 409);
+    assert((await call(host,"start",{target:150})).ok);
+    assert(bound.title_key === gameType && JSON.stringify(bound.options)==='{"target":150}');
+    assert((await call(guest,"moderate")).status === 403);
+    assert((await call(host,"moderate")).ok);
+    const response=await handle(new Request("https://example.org",{
+      method:"POST",headers:{"x-retry":"test"}
+    }));
+    assert(response.ok && acked && written==="/verifiedLeaderboard/"+title+"/alice.json");
+  } finally {
+    gameType="gold";
+  }
+});
+Deno.test('kick checks the live Firebase host, game and signed identity',async()=>{
+  const host=await sign("google.com"), guest=await sign("anonymous","bob");
+  try {
+    for(const title of ["eqlib7","phase10","phase20"]){
+      gameType=title;
+      assert((await call(guest,"kick",{target:"alice"})).status===403);
+      assert((await call(host,"kick",{target:"alice"})).status===403);
+      assert((await call(host,"kick",{target:"bob"})).ok);
+      assert(bound.operation==="kick" && bound.firebase_uid==="alice" && JSON.stringify(bound.options)==='{"target":"bob"}');
+    }
+    gameType="gold";
+    assert((await call(host,"kick",{target:"bob"})).status===403);
+  } finally { gameType="gold"; }
 });

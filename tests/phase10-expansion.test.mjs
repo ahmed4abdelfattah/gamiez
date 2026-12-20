@@ -26,7 +26,14 @@ function room(count=3,mode='chaos',cards={}) {
     view(){return copy(adapter.buildBundle(this.S,ctx));},
     migrate(i){ctx.sid=ctx.hostSid='p'+i;this.S=adapter.restoreState(copy(this.S),ctx);},
     tick(ms){now+=ms;return adapter.onTick(this.S,ctx);},
-    hands(...hands){this.g.step='act';hands.forEach((h,i)=>this.g.players[i].hand=h);},
+    hands(...hands){
+      this.g.step='act';
+      hands.forEach((h,i)=>this.g.players[i].hand=h);
+      // A forced private card cannot also be the randomly dealt public discard.
+      const held=new Set(this.g.players.flatMap(p=>p.hand));
+      this.g.discard=this.g.discard.filter(c=>!held.has(c));
+      this.g.stock=this.g.stock.filter(c=>!held.has(c));
+    },
     use(k,data={}){return this.act(this.g.turn,'use',{c:x(k),...data});}
   };
   for(let i=1;i<count;i++) r.act(i,'hello',{name:'P'+i});

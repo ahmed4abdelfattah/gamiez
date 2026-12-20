@@ -241,7 +241,7 @@ const buzz = p => { if (navigator.vibrate && !Sound.muted && Sound.level>0) try 
 const REDUCE = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let V = null, lastKey = '', lastEv = -1;
 let sel = [], bm = null, hitq = null, skipq = false, digOpen = false, digK = -1, flash = { ids: [], t: 0 }, rulesOpen = false, logOpen = false, toast = '', sortMode = store.get('p20-sort') || 'n';
-const bridge = window.GamiezRoomBridge.create({
+const lobbyAdapter = {
   gameType: 'phase20',
   gameTitle: 'المراحل العشرين',
   gameIcon: '👑',
@@ -427,7 +427,7 @@ const bridge = window.GamiezRoomBridge.create({
     const pub = snap.publicState || {};
     if (pub.rev != null && priv.rev !== pub.rev) return;
     const rPlayers = snap.players || {};
-    const members = (pub.members || []).map(m => ({ ...m, me: m.u === snap.sid, on: rPlayers[m.u] ? rPlayers[m.u].isConnected !== false : true }));
+    const members = (pub.members || []).map(m => ({ ...m, me: m.u === snap.sid, confirmed:pub.ready?.[pub.seats?.indexOf(m.u)], on: rPlayers[m.u] ? rPlayers[m.u].isConnected !== false : true }));
     let gView = null;
     if (pub.g) {
       const pg = pub.g;
@@ -441,10 +441,10 @@ const bridge = window.GamiezRoomBridge.create({
         units: Array.isArray(pg.units) ? pg.units : [],
         seat,
         hand: Array.isArray(priv.hand) ? priv.hand : [],
-        players: pgPlayers.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
+        players: pgPlayers.map(p => ({ ...p, on: p.removed ? false : rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
       };
     }
-    const v = { rev:pub.rev || 0,isHost: snap.isHost, sid: snap.sid, set: clampSet(pub.set||DEFSET), members, g: gView };
+    const v = { rev:pub.rev || 0,isHost: snap.isHost, sid: snap.sid, set: clampSet(pub.options||pub.set||DEFSET), members, g: gView };
     const key = JSON.stringify(v);
     if (key === lastKey) return;
     lastKey = key;
@@ -479,7 +479,21 @@ const bridge = window.GamiezRoomBridge.create({
 
   onLeft() { clearChoice(); V = null; lastKey = ''; lastEv = -1; sel = []; bm = null; home(); },
   onRoomClosed(msg) { V = null; lastKey = ''; setErr(msg); home(); }
-});
+};
+let bridge = window.GamiezRoomBridge.create(lobbyAdapter);
+
+// Never write a player's private SQL view into the Firebase room.
+function renderVerified(v,snap) {
+  const {hand,preview,receipt,me,...table}=v;
+  const seats=snap.publicState.seats;
+  const players=table.players.map((p,i)=>({...p,u:seats[i]}));
+  const tab=table.tab.map(gr=>({...gr,cards:gr.cards.map(item=>
+    Number.isInteger(item.owner)?{...item,owner:seats[item.owner]}:item)}));
+  const message=[receipt?.gain && 'خدت '+cardName(receipt.gain),
+    receipt?.lost && 'خرج من إيدك '+cardName(receipt.lost)].filter(Boolean).join(' · ');
+  lobbyAdapter.onSnapshot({...snap,publicState:{rev:v.rev,set:v.cfg,g:{...table,players,tab}},
+    privateState:{rev:v.rev,seat:me,hand,preview,receipt:message}});
+}
 
 const send = (a, opts) => bridge.send({ ...a, phase:V.g?.phase||'lobby',round:V.g?.round||0,rev:V.rev, match:V.g?.gid || 'lobby' }, opts || { dedupeScope: 'step', step: Date.now() + ':' + Math.random().toString(36).slice(2, 6) });
 const screen = (...k) => $('view').replaceChildren(...k.flat(9).filter(Boolean));
@@ -548,8 +562,8 @@ function lobby(v) {
     el('div', { class: 'panel' }, T('h3', `اللاعبين (${n}/${MAXP})`),
       el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline'), style: `border-color:${PC[i % PC.length]}99` },
         T('div', AV[i % AV.length], 'av2'), T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
-        T('small', m.host ? '👑 صاحب الطاولة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل'),
-        H_ && !m.me && B('طرد ❌', () => send({ type: 'kick', t: m.u }, { dedupeScope: 'unique' }), 'sm x'))))),
+        T('small', m.host ? '👑 صاحب الطاولة' : m.me ? 'انت' : !m.on ? 'غير متصل' : m.confirmed ? 'جاهز ✓' : 'مستنيين التأكيد'),
+        H_ && !m.me && bridge.kickButton(m.n,m.u))))),
     el('div', { class: 'panel' }, T('h3', '⚡ الوضع السريع والإعدادات'),
       row('📋 ترتيب المراحل', opt([['seq', 'بالترتيب'], ['any', 'اختيار حر']], s.order, x => upd({ order: x }))),
       row('🎴 باقة المراحل',opt(Object.entries(packs),s.pack,pack=>upd({pack}))),
@@ -564,7 +578,12 @@ row('🤝 فريقين', opt([[false, 'فردي'], [true, 'فريقين']], s.te
 row('⏱️ وقت الدور', H_ ? el('div', { class: 'step' }, B('−', () => upd({ turn: s.turn - 15 }), 'sm'), T('b', s.turn + ' ث'), B('+', () => upd({ turn: s.turn + 15 }), 'sm')) : T('b', s.turn + ' ث')),
       P_(({master:'١٠ مراحل جديدة من ١١ لـ٢٠',classic:'المراحل من ١ لـ١٠',all20:'كل المراحل من ١ لـ٢٠',custom:s.customPhases.length+' مرحلة مختارة'})[s.pack]||'اختيار عشوائي من غير تكرار، من الأسهل للأصعب')),
     settingsPanel(v,n),
-    H_ ? [B('🎬 ابدأ اللعبة', () => commit({type:'start'}), 'gold big', n < 2), P_(n < 2 ? 'محتاج لاعبين على الأقل' : 'يلا نبدأ!')] : P_('مستنيين صاحب الطاولة يبدأ…'), rules());
+    H_ ? [B('🎬 ابدأ اللعبة', () => commit({type:'start'}), 'gold big',
+      n < 2 || n!==v.members.length || v.members.some(m=>m.confirmed===false)),
+      P_(n < 2 ? 'محتاج لاعبين على الأقل' : n!==v.members.length ? 'استنى اللي فصل أو شيل كرسيه قبل البداية' :
+        v.members.some(m=>m.confirmed===false) ? 'مستنيين تأكيد اللاعبين على الإعدادات' : 'يلا نبدأ!')]
+    : B(v.members.find(m=>m.me)?.confirmed?'جاهز ✓ · جدّد التأكيد':'أنا جاهز',
+      ()=>send({type:'ready'},{dedupeScope:'unique'}),'gold big'), rules());
 }
 
 // Capture only visible geometry. Never turn an opponent's hidden card face up.
@@ -755,7 +774,7 @@ function render() {
   const myTab = myU ? tabOf(g, myUk) : [], filled = new Set(myTab.map(x => x.slot));
 
   const top = el('div', { class: 'top' },
-    g.cfg.multiplier===2 && T('span','📦 رزمة مضاعفة ×2','pill gold'),
+    g.unranked && T('span','خارج الترتيب','pill'), g.cfg.multiplier===2 && T('span','📦 رزمة مضاعفة ×2','pill gold'),
     T('span',modes[g.cfg.mode]+(g.dir===1?' ↻':' ↺')+(g.extra?' · دور إضافي':''),'pill direction'), el('span', { class: 'pill' }, `جولة ${g.round}`), myU && el('span', { class: 'pill gold' }, `م ${myU.cur} · ${g.cfg.phases.length-(myU.rem?.length||0)}/${g.cfg.phases.length}`),
     B(sortMode==='c'?'🎨':'🔢',()=>{sortMode=sortMode==='c'?'n':'c';store.set('p20-sort',sortMode);render();},'ghost sm sort-hand'));
   top.querySelector('.sort-hand').setAttribute('aria-label','رتّب إيدك حسب '+(sortMode==='c'?'الرقم':'اللون'));
@@ -763,7 +782,7 @@ function render() {
     const u = g.units.find(x => x.k === p.uk);
     return el('div', { class: 'pl' + (play && g.turn === i ? ' turn' : '') + (i === seat ? ' me' : '') + (p.on ? '' : ' off gz-player-offline'), style: `--c:${g.teams ? PC[p.uk === 'T0' ? 0 : 1] : PC[i % PC.length]}` },
       T('div', AV[i % AV.length], 'av'), T('b', [FB.UI.presenceDotEl(p.on), p.name + (i === seat ? ' (أنت)' : ''), FB.UI.offlineBadgeEl(p.on, true)]), el('div', { class: 'meta' }, T('span', '🂠 ' + p.n), T('span', 'م' + u.cur+(g.teams?' · '+u.name:'')), u.done && T('span', '✅')),
-      T('small', u.score + ' نقطة'), p.protected && T('small','🛡 محمي'), p.skipped && T('em', '⛔ هيتمنع'));
+      T('small', p.removed?'مطرود':u.score + ' نقطة'), p.protected && T('small','🛡 محمي'), p.skipped && T('em', '⛔ هيتمنع'));
   }));
 
   const grEl = gr => {
@@ -864,13 +883,18 @@ function render() {
       el('div', { class: 'pilegrid' }, g.discard.map((c, k) => ({ c, k })).reverse().map(x => pcard(x.c, (digK === x.k ? 'sel ' : '') + (g.discard.slice(x.k).some(isS) ? 'no' : ''), () => { if (g.discard.slice(x.k).some(isS)) return; digK = x.k; render(); }))),
       el('div', { class: 'ctl' }, B(digK >= 0 ? `خد ${n - digK} كروت` : 'اختار كارت', () => { send({ type: 'draw', src: 'dig', k: digK }); digOpen = false; render(); }, 'gold big', digK < 0), B('إلغاء', () => { digOpen = false; render(); }, 'ghost big'))));
   }
-  if (g.phase === 'roundEnd' || g.phase === 'over') {
-    const r = g.res, over = g.phase === 'over', sorted = g.units.slice().sort((a, b) => a.score - b.score);
+  if (g.aborted) {
+      sheet=el('div',{class:'veil'},el('div',{class:'sheet'},T('h2','الماتش انتهى من غير نتيجة'),
+        P_('مفيش منافس بعد الطرد. الماتش مش هيتحسب في الترتيب.'),
+        H_ ? B('رجوع للأوضة',()=>send({type:'lobby'}),'gold big') : P_('مستنيين مدير الغرفة')));
+    } else if (g.phase === 'roundEnd' || g.phase === 'over') {
+    const r = g.res, over = g.phase === 'over', sorted = g.units.filter(u=>g.players.some(p=>!p.removed && p.uk===u.k)).sort((a, b) => a.score - b.score);
     const canNext = H_ || (g.players[g.starter] && g.players[g.starter].u === v.sid), nmU = k => g.units.find(u => u.k === k).name;
     sheet = el('div', { class: 'veil' }, el('div', { class: 'sheet' },
       over ? [T('div', '🏆', 'trophy'), T('h2', r.winners.length > 1 ? 'تعادل! ' + r.winners.map(nmU).join(' و ') : nmU(r.winners[0]) + ' كسب المباراة!'), r.fin.length > 1 && P_('أكتر من واحد كمّلوا المرحلة الأخيرة — فاز الأقل نقط')]
         : [T('h2', `🏁 ${g.players[r.w].name} خلّص كروته`), P_('الجولة اللي جاية بتبدأ بـ ' + g.players[g.starter].name)],
       el('div', { class: 'rhands' }, g.players.map((p, i) => {
+        if (p.removed) return null;
         const on = p.on !== false;
         return el('div', { class: 'rh' + (on ? '' : ' gz-player-offline') },
           el('b', {}, window.GamiezFirebase.UI.presenceDotEl(on), p.name + (i === seat ? ' (أنت)' : '') + (i === r.w ? ' 🏁' : ''), window.GamiezFirebase.UI.offlineBadgeEl(on, true)),
@@ -878,14 +902,14 @@ function render() {
           T('small', r.pts[i] + ' نقطة' + (r.done[p.uk] && !g.teams ? ' · نزّل المرحلة ' + r.curs[p.uk] + ' ✅' : '') + (g.teams ? '' : !r.done[p.uk] ? ' · هيعيد المرحلة ' + r.curs[p.uk] : '')));
       })),
       el('table', { class: 'scoret' }, el('tbody', {}, sorted.map(u => el('tr', {}, T('td', u.name), T('td', r.done[u.k] ? '✅ م' + r.curs[u.k] : '🔁 م' + r.curs[u.k]), T('td', '+' + r.gain[u.k]), T('td', u.score, 'tot'))))),
-      over ? (H_ ? B('🔄 ماتش جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'gold big') : P_('مستنيين صاحب الطاولة…'))
+      H_ && !over && bridge.kickPanel(g), over ? (H_ ? B('🔄 ماتش جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'gold big') : P_('مستنيين صاحب الطاولة…'))
         : (canNext ? B('الجولة اللي بعدها ⬅', () => send({ type: 'next' }), 'gold big') : P_(`مستنيين ${g.players[g.starter].name} أو صاحب الطاولة…`))));
   }
 
   const logBox = el('details', { class: 'panel' }, el('summary', {}, '📜 سجل اللعب'), el('div', { class: 'log' }, g.log.map(l => T('div', l, 'lg'))));
   logBox.open = logOpen; logBox.ontoggle = () => (logOpen = logBox.open);
   const y = scrollY, handY = document.querySelector('.hand')?.scrollTop || 0;
-  screen(top, pl, tbl, dock, logBox, rules(), sheet);
+  screen(top, pl, tbl, dock, H_ && play && bridge.kickPanel(g), logBox, rules(), sheet);
   fanHand();
   handEl.scrollTop=handY;
   const active=pl.querySelector('.turn');
@@ -902,11 +926,14 @@ function render() {
 (async function boot() {
   try {
     if(!navigator.onLine)throw new Error('offline');
+    const {verifiedTable}=await import('./verified-lobby.mjs');
+    bridge=verifiedTable(lobbyAdapter,s=>s,
+      ['draw','pick','discard','lay','hit','assign','respond','use','next'],renderVerified);
     await bridge.init();
     const menu=$('gz-options-menu');
     if(menu)menu.append(el('label',{class:'volume'},'مستوى الصوت',el('input',{type:'range',min:0,max:1,step:.05,value:Sound.level,oninput:e=>Sound.volume(+e.target.value)})));
   } catch (error) {
-    screen(title(),P_('محتاج إنترنت عشان تلعب أونلاين'),B('حاول تاني',()=>location.reload(),'gold'),rules());
+    screen(title(),P_(navigator.onLine?'تعذّر الاتصال بمحرك اللعبة. جرّب تاني.':'محتاج إنترنت عشان تلعب أونلاين'),B('حاول تاني',()=>location.reload(),'gold'),rules());
     return;
   } finally {
     document.getElementById('gameLoading').hidden = true;

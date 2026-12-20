@@ -6,28 +6,14 @@ const $ = (id) => document.getElementById(id);
 const cfg = window.MARSAD_CONFIG || {};
 const configured = cfg.SUPABASE_URL && !cfg.SUPABASE_URL.includes("YOUR-PROJECT")
   && cfg.SUPABASE_ANON_KEY && !cfg.SUPABASE_ANON_KEY.includes("YOUR-");
-const sb = configured && window.supabase
-  ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
-
 const TEAM_AR = { red: "الأحمر", blue: "الأزرق" };
 const COLOR_AR = { red: "نجمة حمراء 🔴", blue: "نجمة زرقاء 🔵", neutral: "غبار ☁️", beacon: "منارة ⭐", eclipse: "كسوف 🌑" };
-const ERR_AR = {
-  AUTH: "لازم تسجيل الدخول أولاً.", NAME: "الاسم لازم يكون من حرفين إلى ١٨ حرفاً.",
-  LIMIT: "وصلت لحد إنشاء الغرف، جرّب بعد شوية.", MISSING: "الكود غير موجود، تأكد منه.",
-  STARTED: "اللعبة بدأت بالفعل والمقاعد مقفولة.", FULL: "الغرفة ممتلئة (١٦ لاعباً).",
-  TAKEN: "هذا المقعد أو الاسم مأخوذ، اختر غيره.", SEATS: "كل فريق يحتاج مرشداً ومراقباً على الأقل.",
-  ROLE: "هذا الإجراء ليس من دورك.", MEMBER: "أنت لست عضواً في هذه الغرفة.",
-  STALE: "تغيّرت حالة اللعبة، تم التحديث — جرّب تاني.", CLUE: "تلميح غير صالح: كلمة عربية واحدة لا تشبه كلمات اللوحة، ورقم من -١ إلى ٩.",
-  CARD: "هذه الكلمة مكشوفة بالفعل.", FIRST: "لازم تخمين واحد على الأقل قبل إنهاء الدور.",
-  BANK: "بنك الكلمات غير مكتمل في قاعدة البيانات.",
-};
 let me = null;            // auth user id
 let room = null;          // rooms row
 let players = [];         // room_players rows
 let votes = [];           // room_votes rows (teammates only, via RLS)
 let keycard = null;       // guides only
 let clockOffsetMs = 0;    // server - client
-let channel = null, pollTimer = null, tickTimer = null, expireSentFor = -1;
 let selected = null;      // my suggested card index
 
 function toast(msg) {
@@ -41,83 +27,92 @@ function show(screen) {
 const myPlayer = () => players.find((p) => p.user_id === me) || null;
 const serverNow = () => Date.now() + clockOffsetMs;
 
-/* ---------- auth & connection ---------- */
-async function ensureAuth() {
-  if (!sb) throw new Error("NO_CONFIG");
-  const { data: { session } } = await sb.auth.getSession();
-  if (session?.user) { me = session.user.id; return; }
-  const { data, error } = await sb.auth.signInAnonymously();
-  if (error) throw error;
-  me = data.user.id;
-}
-async function syncClock() {
-  if (!sb) return;
-  const t0 = Date.now();
-  const { data, error } = await sb.rpc("server_clock");
-  if (!error && data) clockOffsetMs = new Date(data).getTime() - (t0 + Date.now()) / 2;
-}
-
-/* ---------- RPC helper ---------- */
-async function rpc(name, args) {
-  const { data, error } = await sb.rpc(name, args);
-  if (error) {
-    const code = Object.keys(ERR_AR).find((k) => (error.message || "").includes(k));
-    toast(code ? ERR_AR[code] : "حدث خطأ: " + (error.message || "غير معروف"));
-    if (code === "STALE" || code === "ROLE" || code === "CARD") await refresh();
-    throw error;
+/* Firebase owns only the lobby roster and presence. The confirmed seat
+   choices are bound to the match before anyone can see the key. */
+let bridge, connection;
+const lobbyPlayer = (name, team) => ({ name, team, role: "operative" });
+const lobby = {
+  gameType: "marsad", gameIcon: "🔭", gameTitle: "المرصد", maxPlayers: 16,
+  createInitialState(uid, name) {
+    return { order: [uid], players: { [uid]: lobbyPlayer(name, "red") } };
+  },
+  handleAction(s, a, ctx) {
+    const player = s.players[a.id];
+    if (a.type === "hello") {
+      if (player) return true;
+      if (s.order.length >= 16) return false;
+      const red = s.order.filter(id => s.players[id].team === "red").length;
+      s.players[a.id] = lobbyPlayer(String(a.name || "لاعب").slice(0,18), red*2 > s.order.length ? "blue" : "red");
+      s.order.push(a.id);
+      return true;
+    }
+    if (!player) return false;
+    if (a.type === "leave" || a.type === "removeOffline") {
+      const id = a.type === "leave" ? a.id : a.uid;
+      if (id === ctx.hostSid || !s.players[id] ||
+          (a.type === "removeOffline" && (a.id !== ctx.hostSid || ctx.isOnline(id)))) return false;
+      s.order = s.order.filter(x => x !== id);
+      delete s.players[id];
+      return true;
+    }
+    if (a.type !== "seat" || !["red","blue"].includes(a.team) || !["operative","spymaster"].includes(a.role)) return false;
+    if (a.role === "spymaster" && Object.values(s.players).some(p => p.team === a.team && p.role === a.role)) return false;
+    Object.assign(player, {team:a.team,role:a.role});
+    return true;
+  },
+  buildBundle(s, ctx) {
+    const playersPatch = Object.fromEntries(s.order.map((id,i) => [id, {
+      name:s.players[id].name, isHost:id===ctx.hostSid, turnOrder:i, status:"ready"
+    }]));
+    return {metaPatch:{round:0},playersPatch,publicState:{players:s.players},privateStates:{},
+      timer:ctx.buildTimer({phaseId:"lobby",durationMs:0,status:"idle"})};
+  },
+  onSnapshot(snap) {
+    const pub=snap.publicState;
+    me=snap.sid;
+    players=pub.seats.map((id,i)=>({...pub.players[id],nickname:pub.players[id].name,user_id:id,
+      is_host:id===snap.meta.hostSessionId,ready:pub.ready[i],online:snap.players[id]?.isConnected!==false}));
+    room={status:"lobby",code:snap.roomCode};
+    keycard=null;votes=[];selected=null;
+    render();
+  },
+  onLeft(){
+    me=room=keycard=selected=null;
+    players=[];votes=[];
+    $("board").replaceChildren();
+    show("home");
   }
-  return data;
-}
-const rev = () => room.revision;
-
-/* ---------- data ---------- */
-async function refresh() {
-  if (!sb || !room) return;
-  const id = room.id;
-  const [r, p, v] = await Promise.all([
-    sb.from("rooms").select("*").eq("id", id).maybeSingle(),
-    sb.from("room_players").select("*").eq("room_id", id).order("joined_at"),
-    sb.from("room_votes").select("*").eq("room_id", id),
-  ]);
-  if (!r.data) { leaveToHome("الغرفة لم تعد موجودة."); return; }
-  room = r.data; players = p.data || []; votes = v.data || [];
-  const mine = myPlayer();
-  if (mine?.role === "spymaster" && room.status !== "lobby") {
-    const { data } = await sb.from("room_secrets").select("keycard").eq("room_id", id).maybeSingle();
-    keycard = data?.keycard || null;
-  } else keycard = null;
+};
+function showMatch(v,snap,ids) {
+  me=snap.sid;
+  if(room?.now!==v.now)clockOffsetMs=v.now-Date.now();
+  players=v.players.map((p,i)=>({...p,nickname:p.name,user_id:ids[i],is_host:ids[i]===snap.meta.hostSessionId}));
+  votes=v.votes.map(p=>({...p,user_id:ids[p.seat]}));
+  keycard=v.keycard||null;
+  room={...v,code:snap.roomCode,phase:v.stage,status:v.phase==="over"?"finished":"playing",
+    turn_ends_at:v.deadline,winner:v.won};
+  selected=null;
   render();
 }
-function subscribe() {
-  unsubscribe();
-  if (!sb || !room) return;
-  const id = room.id;
-  channel = sb.channel("marsad-" + id)
-    .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter: "id=eq." + id }, () => refresh())
-    .on("postgres_changes", { event: "*", schema: "public", table: "room_players", filter: "room_id=eq." + id }, () => refresh())
-    .on("postgres_changes", { event: "*", schema: "public", table: "room_votes", filter: "room_id=eq." + id }, () => refresh())
-    .subscribe((status) => {
-      const el = $("connState"); el.hidden = false;
-      el.textContent = status === "SUBSCRIBED" ? "🟢 متصل" : "🟡 إعادة اتصال…";
-    });
-  pollTimer = setInterval(() => { if (!document.hidden) refresh(); }, 4000); // polling fallback
+function connect(){
+  if(!connection)connection=openBridge().catch(error=>{
+    bridge=connection=null;
+    throw error;
+  });
+  return connection;
 }
-function unsubscribe() {
-  if (channel) { sb?.removeChannel(channel); channel = null; }
-  clearInterval(pollTimer); pollTimer = null;
+async function openBridge(){
+  if (!configured || !window.supabase || !navigator.onLine) throw Error("offline");
+  const {verifiedSeats}=await import("./verified-lobby.mjs");
+  bridge=verifiedSeats(lobby,{
+    options:(s,ids)=>ids.map(id=>[s.players[id].team,s.players[id].role]),
+    commands:["clue","vote","guess","pass","challenge","withdraw","uphold"],
+    lobbyActions:["hello","seat","leave","removeOffline"],render:showMatch,notice:toast
+  });
+  await bridge.init();
+  document.querySelector("header.topbar").hidden=true;
+  await bridge.tryAutoRejoin();
 }
-async function enterRoom(id) {
-  room = { id };
-  localStorage.setItem("marsad_room_id", id);
-  await syncClock(); await refresh(); subscribe();
-}
-function leaveToHome(msg) {
-  unsubscribe(); room = null; players = []; votes = []; keycard = null; selected = null;
-  localStorage.removeItem("marsad_room_id");
-  show("home"); if (msg) toast(msg);
-}
-
-/* ---------- render ---------- */
 function render() {
   if (!room) return;
   if (room.status === "lobby") { show("lobby"); renderLobby(); }
@@ -127,7 +122,13 @@ function playerRow(p) {
   const div = document.createElement("div");
   div.className = "player" + (p.user_id === me ? " me" : "");
   div.innerHTML = `<span></span><span class="role">${p.is_host ? "👑 مضيف · " : ""}${p.role === "spymaster" ? "🔭 مرشد" : "👀 مراقب"}</span>`;
-  div.firstChild.textContent = p.nickname;
+  div.firstChild.textContent = p.nickname+(p.online?(p.ready?" ✓":""):" · غير متصل");
+  if(!p.online && myPlayer()?.is_host && !p.is_host){
+    const remove=document.createElement("button");
+    remove.className="btn small";remove.textContent="شيل الكرسي";
+    remove.onclick=()=>send("removeOffline",{uid:p.user_id});
+    div.append(remove);
+  }
   return div;
 }
 function renderLobby() {
@@ -142,7 +143,13 @@ function renderLobby() {
     players.some((p) => p.team === t && p.role === "spymaster") &&
     players.some((p) => p.team === t && p.role === "operative"));
   $("btnStart").hidden = !mine?.is_host;
-  $("btnStart").disabled = !seatsOk;
+  $("btnReady").hidden=!!mine?.is_host;
+  $("btnReady").textContent=mine?.ready?"جاهز ✓ · جدّد التأكيد":"أنا جاهز";
+  for(const b of document.querySelectorAll("[data-seat]")){
+    const [team,role]=b.dataset.seat.split(":");
+    b.disabled=role==="spymaster"&&players.some(p=>p.team===team&&p.role===role);
+  }
+  $("btnStart").disabled = !seatsOk || players.some(p=>!p.ready || !p.online);
   $("btnStart").textContent = seatsOk ? "ابدأ اللعبة" : "ابدأ اللعبة (كل فريق يحتاج مرشداً ومراقباً)";
 }
 function clueNumberAr(n) { return n === -1 ? "∞" : String(n); }
@@ -248,72 +255,77 @@ function tick() {
   const remain = Math.ceil((new Date(room.turn_ends_at).getTime() - serverNow()) / 1000);
   el.textContent = remain > 0 ? `${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, "0")}` : "0:00";
   el.classList.toggle("low", remain <= 10);
-  if (remain <= 0 && expireSentFor !== room.revision) {
-    expireSentFor = room.revision;
-    rpc("expire_turn", { p_room_id: room.id, p_revision: rev() })
-      .then(refresh).catch(() => refresh());
-  }
 }
-tickTimer = setInterval(tick, 500);
+setInterval(tick, 500);
 
 /* ---------- actions ---------- */
-async function suggest(index) {
-  selected = index; renderGame();
-  try { await rpc("vote_card", { p_room_id: room.id, p_card_index: index, p_revision: rev() }); await refresh(); }
-  catch { /* toast shown; refresh already attempted on stale */ }
-}
-function nickname() {
-  const n = $("nickname").value.trim();
-  localStorage.setItem("marsad_nickname", n);
-  return n;
+const send=(type,fields={})=>bridge.send({type,...fields},{dedupeScope:"unique"});
+function suggest(index){ return send("vote",{index}); }
+async function enter(join){
+  const playerName=$("nickname").value.trim();
+  const roomCode=$("joinCode").value.trim();
+  if(playerName.length<2)return toast("اكتب اسمك بحرفين على الأقل");
+  if(join&&!/^\d{4}$/.test(roomCode))return toast("كود القعدة ٤ أرقام");
+  try{
+    await connect();
+    if(room)return;
+    localStorage.setItem("marsad_nickname",playerName);
+    if(join)await bridge.joinRoom({playerName,roomCode});
+    else await bridge.createRoom({playerName});
+  }catch{toast("تعذّر فتح القعدة. راجع الاتصال والكود وحاول تاني.");}
 }
 async function copyInvite() {
-  const url = `${location.origin}${location.pathname}?room=${room.code}`;
+  const url = location.origin+location.pathname+"?room="+room.code;
   try { await navigator.clipboard.writeText(url); toast("تم نسخ رابط الدعوة 📋"); }
   catch { toast("رابط الدعوة: " + url); }
 }
-
-$("btnCreate").onclick = async () => {
-  try { await ensureAuth(); const id = await rpc("create_room", { p_nickname: nickname() }); await enterRoom(id); }
-  catch (e) { if (!configured) toast("الأونلاين غير مفعّل بعد — جرّب «استكشف اللوحة»."); }
-};
-$("btnJoin").onclick = async () => {
-  const code = $("joinCode").value.trim().toUpperCase();
-  if (code.length !== 4) return toast("الكود ٤ حروف.");
-  try { await ensureAuth(); const id = await rpc("join_room", { p_code: code, p_nickname: nickname() }); await enterRoom(id); }
-  catch (e) { if (!configured) toast("الأونلاين غير مفعّل بعد — جرّب «استكشف اللوحة»."); }
-};
-document.querySelectorAll("[data-seat]").forEach((b) => {
-  b.onclick = async () => {
-    const [team, role] = b.dataset.seat.split(":");
-    try { await rpc("choose_seat", { p_room_id: room.id, p_team: team, p_role: role }); await refresh(); } catch {}
+$("btnCreate").onclick=()=>enter(false);
+$("btnJoin").onclick=()=>enter(true);
+for(const b of document.querySelectorAll("[data-seat]")){
+  b.onclick=()=>{
+    const [team,role]=b.dataset.seat.split(":");
+    send("seat",{team,role});
   };
-});
-$("btnStart").onclick = async () => { try { await rpc("start_game", { p_room_id: room.id }); await refresh(); } catch {} };
-$("btnLeave").onclick = async () => {
-  try { await rpc("leave_lobby", { p_room_id: room.id }); } catch {}
-  leaveToHome("غادرت الغرفة.");
+}
+$("btnReady").onclick=()=>send("ready");
+$("btnStart").onclick=()=>send("start");
+$("btnLeave").onclick=async()=>{
+  if(!myPlayer()?.is_host)await send("leave");
+  await bridge.leaveRoom();
 };
 $("btnCopyInvite").onclick = copyInvite;
 $("btnCopyInvite2").onclick = copyInvite;
-$("clueForm").onsubmit = async (ev) => {
+// Mirror the SQL normalization for immediate feedback. SQL decides legality.
+function validClue(word) {
+  const fold = w => w.replace(/[ًٌٍَُِّْٰٕٓٔـ]/g,"").replace(/[أإآٱ]/g,"ا")
+    .replace(/ة/g,"ه").replace(/[ىئ]/g,"ي").replace(/ؤ/g,"و");
+  const stem = w => {
+    const x=w.replace(/^(وال|بال|كال|فال|لل|ال)/,"");
+    if(x.length>=3)w=x;
+    const y=w.replace(/(ون|ين|ات|ان|ها|هم|كم|نا|ه|ي)$/,"");
+    return y.length>=3?y:w;
+  };
+  const a=fold(word);
+  return word.length<=40 && /^[ء-غف-ي]{2,24}$/.test(a) && room.board.every(card=>{
+    if(card.revealed)return true;
+    const b=fold(card.word);
+    return !(a.includes(b)||b.includes(a)||stem(a).includes(stem(b))||stem(b).includes(stem(a)));
+  });
+}
+$("clueForm").onsubmit=async ev=>{
   ev.preventDefault();
-  const word = $("clueWord").value.trim();
-  const number = parseInt($("clueNumber").value, 10);
-  try {
-    await rpc("submit_clue", { p_room_id: room.id, p_word: word, p_number: number, p_revision: rev() });
-    $("clueWord").value = ""; selected = null; await refresh();
-  } catch {}
+  const word=$("clueWord").value.trim(),number=Number($("clueNumber").value);
+  if(!validClue(word))return toast("اكتب كلمة عربية واحدة، ما تشبهش أي كلمة لسه مقفولة.");
+  const before=room.current_clue;
+  await send("clue",{word,number});
+  if(room?.current_clue!==before)$("clueWord").value="";
 };
-$("btnConfirmGuess").onclick = async () => {
-  if (selected == null) return;
-  try { await rpc("guess_card", { p_room_id: room.id, p_card_index: selected, p_revision: rev() }); selected = null; await refresh(); } catch {}
-};
-$("btnEndTurn").onclick = async () => { try { await rpc("end_turn", { p_room_id: room.id, p_revision: rev() }); selected = null; await refresh(); } catch {} };
-$("btnChallenge").onclick = async () => { try { await rpc("challenge_clue", { p_room_id: room.id, p_revision: rev() }); await refresh(); } catch {} };
-$("btnWithdraw").onclick = async () => { try { await rpc("resolve_challenge", { p_room_id: room.id, p_accept: true, p_revision: rev() }); await refresh(); } catch {} };
-$("btnUphold").onclick = async () => { try { await rpc("resolve_challenge", { p_room_id: room.id, p_accept: false, p_revision: rev() }); await refresh(); } catch {} };
-$("btnReset").onclick = async () => { try { await rpc("reset_room", { p_room_id: room.id, p_revision: rev() }); selected = null; await refresh(); } catch {} };
+$("btnConfirmGuess").onclick=()=>selected!=null&&send("guess",{index:selected});
+$("btnEndTurn").onclick=()=>send("pass");
+$("btnChallenge").onclick=()=>send("challenge");
+$("btnWithdraw").onclick=()=>send("withdraw");
+$("btnUphold").onclick=()=>send("uphold");
+$("btnReset").onclick=()=>send("again");
 
 /* ---------- preview ---------- */
 const PREVIEW_WORDS = ["قمر","شمس","نجم","كوكب","مذنب","مجرة","فجر","سحاب","مطر","برق","جبل","بحر","نهر","صحراء","جزيرة","غابة","وردة","نخلة","سفينة","صاروخ","قلعة","منارة","خريطة","بوصلة","تلسكوب"];
@@ -342,10 +354,5 @@ $("btnPreviewBack").onclick = () => show("home");
   const codeParam = new URLSearchParams(location.search).get("room");
   if (codeParam) $("joinCode").value = codeParam.toUpperCase().slice(0, 4);
   if (!configured) { $("setupNotice").hidden = false; return; }
-  // restore seat after refresh with the same guest session
-  const savedRoom = localStorage.getItem("marsad_room_id");
-  if (savedRoom) {
-    ensureAuth().then(() => enterRoom(savedRoom)).catch(() => leaveToHome());
-  }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && room) { syncClock(); refresh(); } });
+  if(navigator.onLine)connect().catch(()=>{toast("تعذّر الاتصال بالقعدة. تقدر تستكشف اللوحة وتحاول تاني.");});
 })();

@@ -14,6 +14,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="stylesheet" href="css/pwa.css">
+<link rel="stylesheet" href="css/platform-base.css">
+<link rel="stylesheet" href="css/gamiez-auth.css">
 <link rel="stylesheet" href="css/marsad.css">
 <script defer src="js/pwa.js"></script>
 </head>
@@ -29,14 +31,14 @@
   <section id="screen-home" class="screen">
     <p class="tagline">لعبة كلمات جماعية من ٤ إلى ١٦ لاعباً. المرشد يرى خريطة النجوم، والمراقبون يقترحون الكلمات ويؤكدونها. أول فريق يصل إلى ٧ نقاط يفوز.</p>
     <div id="setupNotice" class="notice" hidden>
-      اللعب الأونلاين غير مفعّل بعد: لم يتم ضبط اتصال Supabase في <code>js/marsad-config.js</code>. يمكنك استكشاف اللوحة الآن.
+      الاتصال باللعبة مش متاح حاليًا. تقدر تستكشف اللوحة وتحاول تاني.
     </div>
     <label class="field">اسمك في اللعبة
       <input id="nickname" maxlength="18" autocomplete="nickname" placeholder="مثال: أحمد">
     </label>
     <button id="btnCreate" class="btn primary big">إنشاء غرفة جديدة</button>
     <div class="join-row">
-      <input id="joinCode" maxlength="4" dir="ltr" placeholder="CODE" aria-label="كود الغرفة">
+      <input id="joinCode" maxlength="4" dir="ltr" placeholder="٤ أرقام" inputmode="numeric" aria-label="كود الغرفة">
       <button id="btnJoin" class="btn big">دخول بالكود</button>
     </div>
     <button id="btnPreview" class="btn ghost big">استكشف اللوحة</button>
@@ -72,6 +74,7 @@
           <button class="btn small" data-seat="blue:operative">أكون مراقباً</button>
         </div></div>
     </div>
+    <button id="btnReady" class="btn primary big" hidden>أنا جاهز</button>
     <button id="btnStart" class="btn primary big" hidden>ابدأ اللعبة</button>
     <button id="btnLeave" class="btn ghost">مغادرة الغرفة</button>
   </section>
@@ -145,7 +148,16 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
-<script src="js/marsad-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/firebase-helpers.js"></script>
+  <script src="js/firebase-realtime-engine.js"></script>
+  <script src="js/firebase-core.js"></script>
+  <script src="js/gamiez-auth.js"></script>
+  <script src="js/game-room-bridge.js"></script>
+  <script src="js/marsad-config.js"></script>
 <script src="js/marsad.js"></script>
 </body>
 </html>

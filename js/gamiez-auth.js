@@ -989,7 +989,7 @@
    * Returns an unsubscribe function.
    */
   function leaderPath(scope) {
-    return scope === 'verified-gold' ? 'verifiedLeaderboard/gold' : 'leaderboard/' + scope;
+    return /^verified-(gold|moon|liarsbar|atrash|kelma|khalia|aila|huroof|domino|muamara|eqlib7|village|marsad|phase10|phase20|dmaghna-wahda)$/.test(scope) ? 'verifiedLeaderboard/' + scope.slice(9) : 'leaderboard/' + scope;
   }
   function watchLeaderboard(scope, cb) {
     init();

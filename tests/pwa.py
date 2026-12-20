@@ -44,7 +44,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=str(root))
     page.evaluate("results({error:true})")
     assert page.locator('#lbRetry').is_visible()
     context.set_offline(True)
-    for path in ['', 'install.html', 'leaderboard.html', 'huroof.html', 'moon.html', 'marsad.html', 'phase20.html', 'village.html']:
+    for path in ['', 'install.html', 'leaderboard.html', 'huroof.html', 'moon.html', 'marsad.html', 'phase20.html', 'phase10.html', 'eqlib7.html', 'village.html']:
         page.goto(base + path, timeout=8000)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), path
         if not path:

@@ -35,6 +35,9 @@ try:
             ctx.add_init_script(f'window.__GAMIEZ_TEST_SID__={json.dumps(uid)};\n'+inject)
             def route(r):
                 url=r.request.url
+                # Retain the previous, unranked engine's proof regression tests.
+                if url==base+'js/moon.js':
+                    return r.fulfill(content_type='application/javascript',body=(root/'js/moon.js').read_text().replace('verifiedMoon=true','verifiedMoon=false'))
                 if url==base+'index.html':
                     return r.fulfill(content_type='text/html',body='<title>العابنا</title>')
                 if url==base+'js/gamiez-auth.js':

@@ -44,3 +44,15 @@ test('writer cannot use ordinary player or admin privileges',async()=>{
  }
  assert.equal((await fetch(url('rooms/123456/meta/createdAt')+'&auth='+token)).status,200)
 })
+
+for(const title of Object.keys(rules.rules.verifiedLeaderboard)){
+ test(title+': only the verified writer can record results',async()=>{
+  const key='verifiedLeaderboard/'+title+'/newPlayer'
+  for(const provider of ['google.com','anonymous']){
+   const token=signed('newPlayer',provider)
+   assert.equal((await write(key,data,token)).status,401)
+   assert.equal((await fetch(url(key)+'&auth='+token)).status,200)
+  }
+  assert.equal((await write(key,data,signed('trusted','custom'))).status,200)
+ })
+}

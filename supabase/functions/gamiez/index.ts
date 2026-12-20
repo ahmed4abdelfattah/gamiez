@@ -6,6 +6,12 @@ const keys = createRemoteJWKSet(
   ),
 );
 const root = "https://village-gamez-default-rtdb.firebaseio.com";
+// One registration per verified game. Keep room limits in step with gamiez_bind.
+const seatLimits = new Map<string,number>([
+  ["gold",6], ["moon",6], ["liarsbar",8], ["atrash",10], ["kelma",8],
+  ["khalia",21], ["aila",20], ["huroof",10], ["domino",4], ["muamara",16],
+  ["village",24], ["marsad",16], ["phase10",8], ["phase20",8], ["eqlib7",18], ["dmaghna-wahda",20],
+]);
 const env = (k: string) => {
   const v = Deno.env.get(k);
   if (!v) throw Error("configuration");
@@ -60,7 +66,7 @@ async function drain() {
   const jobs = [
     ...rooms.map(({ instance }: { instance: string }) => async () => {
       const [code, created] = instance.split("-");
-      if (!/^\d{6}$/.test(code)) throw Error("instance");
+      if (!/^\d{4,6}$/.test(code)) throw Error("instance");
       const url = root + "/rooms/" + code + "/meta/createdAt.json?auth=" +
         encodeURIComponent(auth.id_token);
       // Only successful reads can establish deletion. Treat 401/timeout as unknown.
@@ -72,10 +78,12 @@ async function drain() {
       }
     }),
     ...rows.map(
-      (row: { uid: string; name: string; played: number; wins: number }) =>
+      (row: { title?: string; uid: string; name: string; played: number; wins: number }) =>
       async () => {
         const { uid, name, played, wins } = row;
-        const url = root + "/verifiedLeaderboard/gold/" +
+        const title = row.title ?? "gold";
+        if (!seatLimits.has(title)) throw Error("title");
+        const url = root + "/verifiedLeaderboard/" + title + "/" +
           encodeURIComponent(uid) +
           ".json?auth=" + encodeURIComponent(auth.id_token);
         const res = await fetch(url, {
@@ -87,7 +95,7 @@ async function drain() {
           const saved = await request(url);
           if (!saved || saved.played < played) throw Error("sync");
         }
-        await rpc("ack", { player: uid, version: played });
+        await rpc("ack", { player: uid, version: played, title_key: title });
       },
     ),
   ];
@@ -131,8 +139,8 @@ export async function handle(req: Request) {
     }
     const { op, code, rev, version, instance, selection } = await req.json();
     if (
-      !["join", "leave", "start", "again", "ready", "close"].includes(op) ||
-      typeof code !== "string" || !/^\d{6}$/.test(code)
+      !["join", "leave", "start", "again", "ready", "close", "moderate", "kick"].includes(op) ||
+      typeof code !== "string" || !/^\d{4,6}$/.test(code)
     ) return reply(400, { error: "input" });
     const token = req.headers.get("x-firebase") || "";
     const { payload } = await jwtVerify(token, keys, {
@@ -186,12 +194,21 @@ export async function handle(req: Request) {
       return reply(200, { ok: true });
     }
     if (
-      !player || meta?.gameType !== "gold" ||
+      !player || !seatLimits.has(meta?.gameType) ||
       meta.settings?.engine !== "postgres-v1" ||
       !Number.isSafeInteger(meta.createdAt)
     ) return reply(403, { error: "room" });
     if (instance !== meta.createdAt) return reply(409, { error: "instance" });
-    let roster = null, pro = false;
+    if (op === "moderate" && (["gold","moon","liarsbar"].includes(meta.gameType) || uid !== meta.hostSessionId)) return reply(403, {error:"host"});
+    let roster = null, pro = false, options = null;
+    if (op === "kick") {
+      const target = selection?.target;
+      if (!["eqlib7","phase10","phase20"].includes(meta.gameType) ||
+          uid !== meta.hostSessionId || !Number.isSafeInteger(rev) ||
+          typeof target !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(target) || target === uid)
+        return reply(403, {error:"host"});
+      options = {target};
+    }
     if (op === "start" || op === "again" || op === "ready") {
       if (
         (op !== "ready" && meta.hostSessionId !== uid) ||
@@ -204,7 +221,7 @@ export async function handle(req: Request) {
         const lobby = raw?._gzJson ? JSON.parse(raw._gzJson) : raw;
         if (
           !Array.isArray(lobby?.players) || !Array.isArray(lobby.seats) ||
-          lobby.players.length > 6 ||
+          lobby.players.length > seatLimits.get(meta.gameType)! ||
           lobby.seats.length !== lobby.players.length ||
           !Number.isSafeInteger(lobby.rev)
         ) {
@@ -218,15 +235,19 @@ export async function handle(req: Request) {
           }
           return key;
         });
-        return { seats, pro: lobby.pro === true, version: lobby.rev };
+        const settings = meta.gameType === "moon" ? lobby.seconds :
+          meta.gameType === "gold" ? null : lobby.options;
+        if (meta.gameType === "moon" && ![20,25,30].includes(settings)) throw Error("seconds");
+        return { seats, pro: lobby.pro === true, version: lobby.rev, settings };
       };
       const first = await snapshot();
       roster = first.seats;
       pro = first.pro;
+      options = first.settings;
       if (op !== "again") {
         if (
           first.version !== version ||
-          JSON.stringify(selection) !== JSON.stringify([roster, pro]) ||
+          JSON.stringify(selection) !== JSON.stringify([roster, options ?? pro]) ||
           !roster.includes(uid) || first.seats[0] !== meta.hostSessionId
         ) {
           return reply(409, { error: "changed" });
@@ -241,7 +262,7 @@ export async function handle(req: Request) {
           const [last, latest] = await Promise.all([snapshot(), read("meta")]);
           if (
             JSON.stringify(first) !== JSON.stringify(last) ||
-            latest?.createdAt !== instance || latest.hostSessionId !== uid
+            latest?.gameType !== meta.gameType || latest?.createdAt !== instance || latest.hostSessionId !== uid
           ) {
             return reply(409, { error: "changed" });
           }
@@ -260,6 +281,8 @@ export async function handle(req: Request) {
       pro,
       expected: rev ?? 0,
       lobby_version: version ?? 0,
+      title_key: meta.gameType,
+      options,
     });
     return reply(200, { room });
   } catch {

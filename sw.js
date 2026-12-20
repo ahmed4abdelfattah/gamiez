@@ -2,13 +2,13 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '23';
+const version = prefix + '31';
 const assets = [
   'phase20.html','js/phase20-engine.js','js/phase20-expansion.js','js/phase20-sfx.js','js/phase20-ui.js','css/themes/phase20.css',
   'js/phase10-expansion.js', 'js/phase10-ui.js', 'css/themes/phase10.css',
   'marsad.html', 'css/marsad.css', 'js/marsad.js', 'js/marsad-config.js',
   'moon.html', 'css/moon.css', 'fonts/cairo.woff2', 'js/moon.js', 'js/moon-art.js', 'js/moon-engine.mjs', 'js/moon-room.mjs', 'js/moon-proof.mjs', 'js/moon-fx.js',
-  'gold.html', 'css/gold.css', 'js/gold.js', 'js/gold-art.js', 'js/gold-engine.mjs', 'js/gold-room.mjs', 'js/gold-pilot.mjs', 'js/verified-match.mjs',
+  'gold.html', 'css/gold.css', 'js/gold.js', 'js/gold-art.js', 'js/gold-engine.mjs', 'js/gold-room.mjs', 'js/gold-pilot.mjs', 'js/verified-match.mjs', 'js/verified-lobby.mjs',
   'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'css/pwa.css', 'css/gamiez-auth.css', 'css/platform-base.css',

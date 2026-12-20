@@ -405,6 +405,8 @@
             <div class="vl-actions-row">
               <span id="actionInstruction" style="font-size:0.88rem;font-weight:800;color:#fde68a">بانتظار مدير الغرفة...</span>
               <div class="vl-actions-btns">
+                <button id="confirmSeat" type="button" onclick="bridge.send({type:'ready'})" class="vl-btn vl-btn-gold hidden">أنا جاهز</button>
+                <span id="pendingSeats"></span>
                 <button id="startGameBtn" type="button" onclick="hostStartGame()" class="vl-btn vl-btn-emerald vl-btn-sm hidden">بدء اللعبة ▶</button>
                 <button id="backToLobbyBtn" type="button" onclick="hostBackToLobby()" class="vl-btn vl-btn-gold vl-btn-sm hidden">تجهيز جولة جديدة 🔄</button>
                 <button id="skipNightBtn" type="button" onclick="submitNightAction('skip')" class="vl-btn vl-btn-sm hidden">تخطي القدرة هذه الليلة</button>
@@ -495,6 +497,8 @@
   <script src="js/firebase-core.js"></script>
   <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
+  <script src="js/marsad-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 
   <script>
     'use strict';
@@ -1009,7 +1013,7 @@
     }
 
     /* ──────────────── GamiezRoomBridge Adapter ──────────────── */
-    const bridge = window.GamiezRoomBridge.create({
+    const villageLobby = {
       gameType: 'village',
       gameTitle: 'أهل القرية',
       gameIcon: '🏮',
@@ -1600,6 +1604,13 @@
         document.getElementById('homeScreen').classList.add('hidden');
         document.getElementById('gameScreen').classList.remove('hidden');
         renderRoom(currentView);
+        const ready=document.getElementById('confirmSeat');
+        const inLobby=currentView.phase==='LOBBY';
+        ready.classList.toggle('hidden',!inLobby || snap.isHost);
+        ready.textContent=pub.ready?.[pub.seats?.indexOf(snap.sid)]?'جاهز ✓ · جدّد التأكيد':'أنا جاهز';
+        const waiting=(pub.ready||[]).filter(x=>!x).length;
+        document.getElementById('pendingSeats').textContent=inLobby&&waiting?'مستنيين تأكيد '+waiting+' لاعب':'';
+        document.getElementById('startGameBtn').disabled=!!waiting;
         updateTimerDOM();
       },
 
@@ -1619,7 +1630,21 @@
         document.getElementById('homeScreen').classList.remove('hidden');
         showToast(msg, true, 4000);
       }
-    });
+    };
+    let bridge=window.GamiezRoomBridge.create(villageLobby);
+    function showVerified(v,snap,ids) {
+      const players=Object.fromEntries(v.players.map((p,i)=>[ids[i],{...p,id:ids[i]}]));
+      const byId=(obj,vote=false)=>Object.fromEntries(Object.entries(obj).map(([i,x])=>[ids[i],vote?(x===-1?'skip':ids[x]):x]));
+      const own=v.players[v.me];
+      villageLobby.onSnapshot({...snap,timer:{status:'running',endsAt:v.deadline},
+        publicState:{...v,players,order:ids,phase:v.phase==='over'?'GAME_OVER':v.phase,dayCount:v.day,
+          dayVotes:byId(v.votes,true),skipDiscussVotes:v.phase==='DISCUSSION'?byId(v.confirm):{},
+          finishVoteConfirmations:v.phase==='VOTING'?byId(v.confirm):{},hostVotingBonusMins:v.bonus,
+          voteChangeExtended:v.extended,votingAlert:v.alert},
+        privateState:{role:own.role,team:own.team,ammo:v.ammo,lastMutedId:ids[v.last],
+          hasSubmittedNight:v.submitted,silencerActsAsKiller:v.killer,mafiaChats:v.secret,
+          mafiaPeers:own.team==='mafia'?Object.values(players).filter(p=>p.team==='mafia'):null}});
+    }
 
     function updateTimerDOM() {
       const valEl = document.getElementById('timerValue');
@@ -1711,7 +1736,7 @@
     }
 
     async function leaveRoomAndClearSession() {
-      if (currentView && bridge.getRoomCode()) {
+      if (currentView?.phase==='LOBBY' && bridge.getRoomCode()) {
         try {
           await bridge.send({ type: 'playerLeave' }, { dedupeScope: 'unique' });
         } catch (e) {}
@@ -1760,12 +1785,12 @@
         if (mTotal === 0) return showToast('يجب اختيار فرد عصابة أو ريس واحد على الأقل!', true);
         if (mTotal >= vTotal) return showToast('يجب أن يكون عدد فريق القرية أكبر من عدد العصابة!', true);
       }
-      bridge.send({ type: 'hostStartGame' }, { dedupeScope: 'phase' });
+      bridge.send({ type: 'start' }, { dedupeScope: 'phase' });
     }
 
     function hostBackToLobby() {
       if (!currentView || !currentView.isHost) return;
-      bridge.send({ type: 'hostBackToLobby' }, { dedupeScope: 'unique' });
+      bridge.send({ type: 'again' }, { dedupeScope: 'unique' });
     }
 
     function hostKickPlayer(targetId) {
@@ -2150,10 +2175,8 @@
         }
         let kickBtn = '';
         if (data.isHost && p.id !== myId) {
-          if (data.phase === 'LOBBY' || data.phase === 'GAME_OVER') {
+          if (data.phase === 'LOBBY') {
             kickBtn = '<button type="button" onclick="hostKickPlayer(\'' + pidAttr + '\')" class="vl-btn vl-btn-crimson vl-btn-sm">طرد ❌</button>';
-          } else if (p.isAlive) {
-            kickBtn = '<button type="button" onclick="hostKickPlayer(\'' + pidAttr + '\')" class="vl-btn vl-btn-sm">استبعاد 💀</button>';
           }
         }
 
@@ -2203,9 +2226,16 @@
       } catch (e) {}
 
       try {
+        const {verifiedSeats}=await import('./js/verified-lobby.mjs');
+        bridge=verifiedSeats(villageLobby,{
+          options:s=>({timers:s.timers,roleConfig:s.roleConfig}),
+          commands:['nightAction','dayVote','hostExtendVote','finishVote','skipDiscuss','chat','gesture','revealSeer'],
+          lobbyActions:['hello','hostKick','playerLeave','hostSetTimer','hostAdjustRole','hostSyncVillagers','hostToggleCustomRoles'],
+          render:showVerified,notice:msg=>showToast(msg,true,4000)
+        });
         await bridge.init();
       } catch (error) {
-        GamiezRoomBridge.showUnavailable(false);
+        GamiezRoomBridge.showUnavailable?.(false);showToast('تعذّر الاتصال بمحرك اللعبة. حاول تاني.',true);
         return;
       } finally {
         document.getElementById('gameLoading').hidden = true;

@@ -1,108 +1,89 @@
-"""Local two-seat Flip 7 lobby and timer smoke test."""
-from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+"""Run the Flip 7 UI with isolated players and the real local SQL engine."""
+import json, subprocess, sys
 from pathlib import Path
-from shutil import which
-from threading import Thread
-from playwright.sync_api import sync_playwright
-import json, os, re, socket, subprocess
+from urllib.request import urlopen
 
-root = Path(__file__).resolve().parents[1]
-with socket.socket() as sock:
-    sock.bind(('127.0.0.1',0))
-    port = sock.getsockname()[1]
-mock = f'http://127.0.0.1:{port}'
-inject = (root/'tests/inject-mock-rtdb.js').read_text().replace('http://127.0.0.1:8787',mock)
+if __name__ == '__main__':
+    raise SystemExit(subprocess.call([sys.executable,str(Path(__file__).with_name('gold-pilot.py')),'eqlib7']))
 
-# Coalesce mock SSE invalidations during simultaneous eight-seat heartbeats.
-inject=inject.replace("sse.addEventListener('rev', function () {\n      syncAllPathListeners();",
-    "var queued=false; sse.addEventListener('rev', function () { if(queued)return; queued=true; setTimeout(()=>{queued=false;syncAllPathListeners()},180);")
+sizes=[(320,568),(360,800),(375,812),(390,844),(430,932),(568,320),
+       (844,390),(768,1024),(1024,768),(1366,768),(1920,1080)]
+host=client('host')
+host.get_by_text('اعمل قعدة جديدة',exact=False).click()
+host.locator('#match-options > summary').click()
+code=host.locator('.code').text_content()
+removed=client('third')
+removed.fill('input[placeholder="كود القعدة"]',code)
+removed.get_by_text('خش القعدة',exact=True).click()
+removed.locator('.customizer').wait_for()
+assert not removed.locator('.gz-kick').count()
+host.locator('.gz-kick').click()
+removed.wait_for_function('V===null')
+host.wait_for_function('V.members.length===1')
+removed.context.close()
+guest=client('guest')
+guest.fill('input[placeholder="كود القعدة"]',code)
+guest.get_by_text('خش القعدة',exact=True).click()
+guest.locator('.customizer').wait_for()
+assert not guest.locator('.customizer :is(input,select,button)').count()
+host.get_by_text('سريع',exact=True).click()
+guest.locator('.customizer .changed',has_text='150').wait_for()
+host.locator('#section-target > summary').click()
+host.locator('[name=target]').fill('475')
+host.locator('[name=target]').press('Enter')
+guest.locator('.customizer .changed',has_text='475').wait_for()
+host.locator('#section-deckCopies > summary').click()
+host.select_option('[name=deckCopies]','2')
+guest.locator('.deck-total',has_text='190').wait_for()
+for _ in range(4):
+    host.locator('.customizer details:not([open]) > summary').first.click()
+assert host.locator('.customizer details[open]').count()==6
+for p in (host,guest):
+    for w,h in sizes:
+        p.set_viewport_size(dict(width=w,height=h))
+        assert p.evaluate("""()=>document.documentElement.scrollWidth<=innerWidth &&
+            [...document.querySelectorAll('.customizer :is(button,input,select)')].every(e=>{
+              let r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth
+            })"""), (w,h)
 
-class Quiet(SimpleHTTPRequestHandler):
-    # Keep the original game scripts, timers and bridge. Replace only external
-    # SDK tags, identity and remote font loading in this local test response.
-    def do_GET(self):
-        if self.path == '/eqlib7.html':
-            html=(root/'eqlib7.html').read_text()
-            html=re.sub(r'<script src="https://www.gstatic.com/[^"]+"></script>', '', html)
-            html=re.sub(r'<link href="https://fonts.googleapis.com/[^>]+>',
-                        '<style>@font-face{font-family:Cairo;src:url(fonts/cairo.woff2);font-weight:200 1000}</style>',html)
-            self.send_response(200)
-            self.send_header('Content-Type','text/html; charset=utf-8')
-            self.send_header('Content-Security-Policy',"default-src 'self' 'unsafe-inline' 'unsafe-eval' data:; connect-src 'self' "+mock)
-            self.end_headers()
-            self.wfile.write(html.encode())
-        elif self.path=='/favicon.ico':
-            self.send_response(204)
-            self.end_headers()
-        elif self.path == '/js/gamiez-auth.js':
-            self.send_response(200)
-            self.send_header('Content-Type','application/javascript')
-            self.end_headers()
-            self.wfile.write(b"""const user={uid:window.__GAMIEZ_TEST_SID__};
-                window.GamiezAuth={whenReady:async()=>{},uid:()=>user.uid,displayName:()=>user.uid,
-                  isSignedIn:()=>true,requireSignIn:async()=>user,onChange:()=>{},recordResult:async()=>{}};""")
-        else:
-            super().do_GET()
-
-    def log_message(self,*args):
-        pass
-
-proc = subprocess.Popen(['node',str(root/'tests/mock-rtdb-server.mjs')],
-                        env={**os.environ,'MOCK_RTDB_PORT':str(port)})
-try:
-    with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(root))) as server, sync_playwright() as pw:
-        Thread(target=server.serve_forever,daemon=True).start()
-        base=f'http://127.0.0.1:{server.server_port}/'
-        browser=pw.chromium.launch(executable_path=which('chromium'))
-        errors=[]
-        def client(uid):
-            ctx=browser.new_context(reduced_motion='reduce' if uid.startswith('user') else 'no-preference',service_workers='block',viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
-            ctx.add_init_script(f'window.__GAMIEZ_TEST_SID__={json.dumps(uid)};\n'+inject)
-            p=ctx.new_page()
-            p.on('pageerror',lambda e:errors.append(str(e)))
-            p.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
-            p.on('dialog',lambda dialog:dialog.accept())
-            p.set_default_timeout(30000)
-            p.goto(base+'eqlib7.html')
-            p.fill('input[placeholder=اسمك]',uid)
-            return p
-
-        sizes=[(320,568),(360,800),(375,812),(390,844),(430,932),(568,320),
-               (844,390),(768,1024),(1024,768),(1366,768),(1920,1080)]
-        host=client('host')
-        host.get_by_text('اعمل قعدة جديدة',exact=False).click()
-        host.locator('#match-options > summary').click()
-        code=host.locator('.code').text_content()
-        guest=client('guest')
-        guest.fill('input[placeholder="كود القعدة"]',code)
-        guest.get_by_text('خش القعدة',exact=True).click()
-        guest.locator('.customizer').wait_for()
-        assert not guest.locator('.customizer :is(input,select,button)').count()
-        host.get_by_text('سريع',exact=True).click()
-        guest.locator('.customizer .changed',has_text='150').wait_for()
-        host.locator('#section-target > summary').click()
-        host.locator('[name=target]').fill('475')
-        host.locator('[name=target]').press('Enter')
-        guest.locator('.customizer .changed',has_text='475').wait_for()
-        host.locator('#section-deckCopies > summary').click()
-        host.select_option('[name=deckCopies]','2')
-        guest.locator('.deck-total',has_text='190').wait_for()
-        for _ in range(4):
-            host.locator('.customizer details:not([open]) > summary').first.click()
-        assert host.locator('.customizer details[open]').count()==6
-        for p in (host,guest):
-            for w,h in sizes:
-                p.set_viewport_size(dict(width=w,height=h))
-                assert p.evaluate("""()=>document.documentElement.scrollWidth<=innerWidth &&
-                    [...document.querySelectorAll('.customizer :is(button,input,select)')].every(e=>{
-                      let r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth
-                    })"""), (w,h)
-        host.get_by_text('يلا نبدأ',exact=False).click()
-        guest.locator('#choice-clock').wait_for()
-        assert not errors,errors
-        browser.close()
-        print('Two clients, 11 sizes, settings sync and turn timer passed')
-finally:
-    proc.terminate()
-    proc.wait()
+# Use a number-only deck for deterministic first-turn ownership.
+host.get_by_text('أرقام صافية',exact=True).click()
+host.locator('[name=turnSec]').select_option('20')
+guest.locator('.customizer .changed',has_text='20').first.wait_for()
+guest.get_by_text('أنا جاهز').click()
+host.get_by_text('يلا نبدأ',exact=False).click()
+host.locator('.table').wait_for()
+host.wait_for_function("()=>V.g?.wait?.k==='turn'")
+def sync(src,dst):
+    rev=src.evaluate('V.g.step')
+    dst.evaluate('rev=>change({new:{rev}})',rev)
+    dst.wait_for_function('rev=>V.g?.step>=rev',arg=rev)
+sync(host,guest)
+guest.locator('#choice-clock').wait_for()
+assert guest.evaluate("V.g.seat===1 && V.g.wait.p===1 && V.g.deck===77")
+cards=guest.evaluate('V.g.players[1].line')
+guest.reload()
+guest.locator('#choice-clock').wait_for()
+assert guest.evaluate('V.g.players[1].line')==cards
+guest.get_by_text('✋ قف',exact=False).click()
+guest.wait_for_function("()=>V.g.players[1].status==='stay'")
+sync(guest,host)
+host.get_by_text('🃏 اسحب',exact=False).wait_for()
+room=json.load(urlopen(mock+'/audit'))['db']['rooms'][code]
+saved=json.loads(room['hostState']['snapshot'])
+assert saved.get('g') is None and 'deck' not in saved
+assert room['meta']['phase']=='play'
+# Close the actual host browser. The remaining player takes over management,
+# while SQL keeps both players' exposed cards and the in-flight timer.
+sync(host,guest)
+before=guest.evaluate("V.g.players.map(p=>p.line)")
+host.context.close()
+guest.wait_for_function("()=>V.isHost && V.g.manager", timeout=26000)
+assert guest.evaluate('V.g.players.map(p=>p.line)')==before
+assert guest.evaluate("V.g.seat===1 && !V.g.unranked")
+guest.locator('.gz-kick-panel summary').click()
+guest.locator('.gz-kick').first.click()
+guest.wait_for_function('V.g.aborted && V.g.unranked')
+assert not errors,errors
+browser.close()
+print('Flip 7: two seats, 11 sizes, settings, consent, timed deal, refresh, stay private state and promotion passed')

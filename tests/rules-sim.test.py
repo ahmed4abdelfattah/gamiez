@@ -4,7 +4,7 @@
 Implements the RTDB rules subset used by this file: .read/.write cascade
 (grant if any ancestor grants), .validate (all applicable must pass),
 $wildcards, data/newData/root snapshots, auth.token claims, now.
-Compares the variant against the published rules where relevant.
+Simulates the older Google-only policy separately from verified rankings.
 Run: python3 tests/rules-sim.test.py
 """
 import copy, json, pathlib, re, sys
@@ -12,9 +12,10 @@ import copy, json, pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
 VARIANT_TEXT = (HERE.parent / "database.rules.json").read_text()
 VARIANT = json.loads(VARIANT_TEXT)["rules"]
-# Pre-guest published rules = variant with the widening mechanically reversed
-# (only rooms/$roomCode/** was widened; reversing it must restore google-only).
-PUBLISHED_TEXT = VARIANT_TEXT.replace(
+# Keep the original guest-widening audit scoped to the legacy branches.
+legacy = {key: value for key, value in VARIANT.items() if key != 'verifiedLeaderboard'}
+legacy_text = json.dumps(legacy)
+google_only = legacy_text.replace(
     "(auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous'))",
     "(auth != null && auth.token.firebase.sign_in_provider === 'google.com')")
 
@@ -274,7 +275,7 @@ check("guest cannot read adminLog", can(R, TREE, anon, "read", ["adminLog"]), Fa
 print("guest: gold/moon rooms + host failover takeover")
 check("guest Phase 20 ranking", can(R, TREE, anon, "write",
       ["leaderboard", "phase20", GUEST], {"name": "ضيف", "wins": 1, "played": 1}), True)
-for gt in ["gold", "moon", "phase20"]:
+for gt in ["gold", "moon", "phase10", "phase20", "village", "marsad"]:
     check(f"guest creates {gt} room meta", can(R, TREE, anon, "write",
           ["rooms", "ZZ98", "meta"], dict(META, roomCode="ZZ98", gameType=gt, hostSessionId=GUEST)), True)
 stale = copy.deepcopy(TREE)
@@ -317,23 +318,25 @@ for label, who in [("unauthenticated", None), ("email/password", email_pw)]:
           ["leaderboard", "overall"]), False)
     check(f"{label} cannot read users", can(R, TREE, who, "read", ["users", HOST_G]), False)
 
-if True:
-    print("pre-guest rules reject guests — widening is the change")
-    pub = json.loads(PUBLISHED_TEXT)["rules"]
-    check("published: guest cannot read meta", can(pub, TREE, anon, "read",
-          ["rooms", "AB12", "meta"]), False)
-    check("published: google still reads meta", can(pub, TREE, google, "read",
-          ["rooms", "AB12", "meta"]), True)
-    # Byte-level scope check: outside rooms/$roomCode nothing changed.
-    var_full = json.loads(VARIANT_TEXT)
-    pub_full = json.loads(PUBLISHED_TEXT)
-    assert "anonymous" not in PUBLISHED_TEXT
-    assert VARIANT_TEXT.count("anonymous") == 22, VARIANT_TEXT.count("anonymous")  # 18 rooms + 4 users/leaderboard
-    assert VARIANT_TEXT.count("google.com") == 30
-    assert var_full["rules"]["adminLog"] == pub_full["rules"]["adminLog"]
-    assert var_full["rules"]["rooms"][".read"] == pub_full["rules"]["rooms"][".read"]
-    assert var_full["rules"]["rooms"][".write"] == pub_full["rules"]["rooms"][".write"]
-    passed += 1
-    print("  ✓ adminLog + rooms-level admin branch identical; widening = 18 rooms + 4 users/leaderboard")
+print("Google-only simulation and guest scope")
+pub = json.loads(google_only)
+check("Google-only: guest cannot read meta", can(pub, TREE, anon, "read", ["rooms", "AB12", "meta"]), False)
+check("Google-only: google still reads meta", can(pub, TREE, google, "read", ["rooms", "AB12", "meta"]), True)
+assert "anonymous" not in google_only
+assert legacy_text.count("anonymous") == 22
+assert legacy_text.count("google.com") == 30
+assert legacy["adminLog"] == pub["adminLog"]
+for key in (".read", ".write"):
+    assert legacy["rooms"][key] == pub["rooms"][key]
+passed += 1
+
+print("Verified standings are read-only for players")
+for title in VARIANT["verifiedLeaderboard"]:
+    path = ["verifiedLeaderboard", title]
+    for who, label in [(anon, "guest"), (google, "Google")]:
+        check(f"{label} reads {title}", can(R, TREE, who, "read", path), True)
+        check(f"{label} cannot forge {title}", can(R, TREE, who, "write", path + [who.uid],
+              {"name": "ضيف", "played": 1, "wins": 1}), False)
+    check(f"unauthenticated cannot read {title}", can(R, TREE, None, "read", path), False)
 
 print(f"\nALL {passed} RULES CHECKS PASSED")

@@ -35,6 +35,8 @@
   <script src="js/firebase-core.js"></script>
   <script src="js/gamiez-auth.js"></script>
   <script src="js/game-room-bridge.js"></script>
+  <script src="js/marsad-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
 
   <script>
     'use strict';
@@ -90,8 +92,8 @@
       if (e) e.textContent = t || '';
     };
 
-    const membersOf = (S, t) => S.order.filter(i => S.players[i] && S.players[i].team === t);
-    const readyTeam = (S, t, ctx) => membersOf(S, t).filter(i => ctx.isOnline(S.players[i].id)).length >= 2;
+    const membersOf = (S, t) => S.order.filter(i => S.roster[i] && S.roster[i].team === t);
+    const readyTeam = (S, t, ctx) => membersOf(S, t).filter(i => ctx.isOnline(S.roster[i].id)).length >= 2;
     const guessersOf = S => membersOf(S, S.turn).filter(i => i !== S.leader);
     const pointsFor = d => (d <= 4 ? 4 : d <= 12 ? 3 : d <= 20 ? 2 : 0);
 
@@ -114,7 +116,7 @@
         return;
       }
       S.turn = next;
-      const list = membersOf(S, next).filter(i => ctx.isOnline(S.players[i].id));
+      const list = membersOf(S, next).filter(i => ctx.isOnline(S.roster[i].id));
       S.leader = list[S.lead[next]++ % list.length];
       S.round++;
       S.phase = 'clue';
@@ -135,7 +137,7 @@
       S.phase = 'reveal';
     }
 
-    const bridge = window.GamiezRoomBridge.create({
+    const lobbyAdapter = {
       gameType: 'dmaghna-wahda',
       gameTitle: 'دماغنا واحدة',
       gameIcon: '☕',
@@ -145,7 +147,7 @@
         return {
           gid: rid(),
           phase: 'lobby',
-          players: { [hostSid]: { id: hostSid, name: hostName, team: 0 } },
+          roster: { [hostSid]: { id: hostSid, name: hostName, team: 0 } },
           order: [hostSid],
           fullRejected: {},
           score: [0, 0],
@@ -165,7 +167,7 @@
 
       handleAction(S, a, ctx) {
         const host = a.id === ctx.hostSid;
-        let p = S.players[a.id];
+        let p = S.roster[a.id];
 
         if (a.type === 'hello') {
           const name = String(a.name || '').trim().slice(0, 16) || 'لاعب';
@@ -177,9 +179,9 @@
                 return true;
               }
               S.order = S.order.filter(id => id !== gone);
-              delete S.players[gone];
+              delete S.roster[gone];
             }
-            p = S.players[a.id] = {
+            p = S.roster[a.id] = {
               id: a.id,
               name,
               team: membersOf(S, 0).length <= membersOf(S, 1).length ? 0 : 1
@@ -273,7 +275,7 @@
         const privateStates = {};
         const done = S.phase === 'reveal' || S.phase === 'end';
         const players = S.order.map((id, idx) => {
-          const p = S.players[id];
+          const p = S.roster[id];
           playersPatch[id] = {
             name: p.name,
             isHost: id === ctx.hostSid,
@@ -308,7 +310,7 @@
               matchKey: 'dmaghna-wahda:' + S.gid,
               participants: S.order.slice(),
               winners: S.score[0] === S.score[1] ? []
-                : S.order.filter(id => S.players[id] && S.players[id].team === (S.score[0] > S.score[1] ? 0 : 1))
+                : S.order.filter(id => S.roster[id] && S.roster[id].team === (S.score[0] > S.score[1] ? 0 : 1))
             } : null,
             gid: S.gid,
             phase: S.phase,
@@ -344,7 +346,7 @@
           on: rPlayers[p.id] ? rPlayers[p.id].isConnected !== false : true
         }));
         const v = {
-          gid: pub.gid || '',
+          ready:pub.ready, gid: pub.gid || '',
           phase: pub.phase || 'lobby',
           round: pub.round || 0,
           turn: pub.turn || 0,
@@ -413,7 +415,8 @@
         setErr(msg);
         home();
       }
-    });
+    };
+    let bridge = window.GamiezRoomBridge.create(lobbyAdapter);
 
     function send(a, opts) {
       return bridge.send(a, opts || { dedupeScope: 'unique' });
@@ -580,7 +583,7 @@
           ),
           teams(),
           btn('غيّر فريقي', () => send({ type: 'team' }, { dedupeScope: 'unique' }), 'alt'),
-          isH ? btn('يلا بينا', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold', !v.canStart) : P('مستنيين صاحب القعدة يبدأ'),
+          isH ? btn('يلا بينا', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold', !v.canStart||v.ready?.includes(false)) : btn('أنا جاهز',()=>send({type:'ready'}),'gold'),
           P('كل فريق محتاج لاعبين على الأقل. فريق واحد = لعب تعاوني، وفريقين = الأول لـ ' + WIN + ' نقطة يكسب.')
         );
       }
@@ -722,8 +725,8 @@
       k.push(teams());
       if (isH) {
         k.push(el('div', { className: 'gz-host-dock' },
-          btn('تخطي الجولة', () => send({ type: 'skip' }, { dedupeScope: 'unique' }), 'alt'),
-          btn('رجوع للانتظار', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'alt')
+          v.phase!=='reveal' && btn('تخطي الجولة وإلغاء الترتيب', () => send({ type: 'skip' }, { dedupeScope: 'unique' }), 'alt'),
+          null
         ));
       }
       screen(...k);
@@ -731,9 +734,11 @@
 
     (async function boot() {
       try {
+        const {verifiedTable} = await import('./js/verified-lobby.mjs');
+        bridge = verifiedTable(lobbyAdapter, (s,players)=>players.map(p=>p.t), ['pair','clue','guess','force','next','skip']);
         await bridge.init();
       } catch (error) {
-        GamiezRoomBridge.showUnavailable(false);
+        window.GamiezRoomBridge.showUnavailable?.(false);
         return;
       } finally {
         document.getElementById('gameLoading').hidden = true;

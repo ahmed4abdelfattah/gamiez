@@ -178,7 +178,7 @@ test('Lobby and timed table render for host and guest without a browser or netwo
     nodes.view=element();
     nodes.fx=element();
     const sandbox={
-      window:{GamiezRoomBridge:{create:adapter=>({...adapter,getRoomCode:()=> '1234',serverNow:()=>ctx.time})},
+      window:{GamiezRoomBridge:{create:adapter=>({...adapter,kickButton:element,kickPanel:element,getRoomCode:()=> '1234',serverNow:()=>ctx.time})},
         GamiezFirebase:{UI:{toast(){},presenceDotEl(){},offlineBadgeEl(){}}}},
       document:{body:{},addEventListener(){},getElementById:id=>nodes[id],createElement:element,querySelectorAll:()=>[]},
       location:{protocol:'file:'},navigator:{},scrollY:0,scrollTo(){},setInterval(){},setTimeout(){},clearTimeout(){}
