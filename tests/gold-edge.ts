@@ -31,6 +31,7 @@ const sign = (provider: string, uid = "alice", aud = project) =>
     .setAudience(aud).setSubject(uid).setIssuedAt().setExpirationTime("1h")
     .sign(privateKey);
 let gameType = "gold", written = "";
+let away=false;
 let version = 1, shifted = false, missing = false, closed = false;
 let audit = false, unavailable = false;
 let bound: Record<string, unknown> = {}, acked = false, ready = false;
@@ -50,6 +51,7 @@ globalThis.fetch = async (input, opts) => {
     });
   }
   if (url.includes("/players/")) {
+    if (url.includes("/bob.json") && away) return Response.json({ isConnected:true,lastSeen:Date.now()-16001 });
     return Response.json({ name: "Alice", isConnected: true });
   }
   if (url.includes("publicState")) {
@@ -62,7 +64,7 @@ globalThis.fetch = async (input, opts) => {
       }),
     });
   }
-  if (url.includes("gamiez_bind")) {
+  if (url.includes("gamiez_bind") || url.includes("gamiez_offline")) {
     bound = JSON.parse(String(opts?.body));
     return Response.json("room");
   }
@@ -105,7 +107,7 @@ const call = (token: string, op = "join", settings:unknown=false) =>
         roster: [],
         version: 1,
         instance: 100,
-        selection: op==="kick" ? settings : [["alice", "bob"], settings],
+        selection: ["kick","offline"].includes(op) ? settings : [["alice", "bob"], settings],
       }),
     }),
   );
@@ -226,4 +228,17 @@ Deno.test('kick checks the live Firebase host, game and signed identity',async()
     gameType="gold";
     assert((await call(host,"kick",{target:"bob"})).status===403);
   } finally { gameType="gold"; }
+});
+Deno.test("offline checks Firebase on each leg, ignores client presence and rejects guests posing as host",async()=>{
+ const host=await sign("anonymous"), guest=await sign("google.com","bob");
+ const target={target:"bob",confirm:false,lastSeen:0,isConnected:false};
+ try {
+  assert((await call(guest,"offline",{target:"alice",confirm:true})).status===403);
+  assert((await (await call(host,"offline",target)).json()).status==="online");
+  away=true;
+  assert((await call(host,"offline",target)).ok);
+  assert(bound.target_uid==="bob"&&bound.firebase_uid==="alice"&&bound.confirm_skip===false);
+  away=false;
+  assert((await (await call(host,"offline",{...target,confirm:true})).json()).status==="online");
+ }finally{away=false}
 });

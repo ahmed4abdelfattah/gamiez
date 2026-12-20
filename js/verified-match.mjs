@@ -16,7 +16,32 @@ function encodeMove(cmd){
  for(const key of fields)if(cmd[key]!==undefined)move[key]=cmd[key]
  return move
 }
-// One channel per active match. Realtime carries only a revision. Secrets are
+// Public decisions only. SQL derives the actor independently and never
+// shortens shared voting, private simultaneous actions or moderation reviews.
+export function turnSeat(type,s){
+ const ph=s.phase
+ if(s.review||['lobby','over','cancelled','removed'].includes(ph))return
+ switch(type){
+  case 'eqlib7': if(ph==='play')return s.wait?.p;break
+  case 'phase10':case 'phase20': if(ph==='play'&&!s.pending)return s.turn;break
+  case 'gold': if(ph==='play')return s.active;break
+  case 'moon': if(['build','auction','reveal','loss'].includes(ph))return s.turn;break
+  case 'kelma':case 'domino':case 'liarsbar':case 'huroof': if(ph==='play')return s.turn;break
+  case 'aila': if(['face','play','steal'].includes(ph)&&!s.said?.wait)return s.turn;break
+  case 'khalia': if(ph==='ask')return s.cur?.buzz;break
+  case 'dmaghna-wahda': if(ph==='clue')return s.leader;break
+  case 'muamara':
+   if(['nominate','presCards','power'].includes(ph))return s.pres
+   if(ph==='chanCards')return s.chan
+   break
+  case 'marsad': {
+   const role=s.stage==='giving_clue'?'spymaster':'operative'
+   const seats=s.players.flatMap((p,i)=>p.team===s.current_turn&&p.role===role?[i]:[])
+   if(ph==='playing'&&seats.length===1)return seats[0]
+  }
+ }
+}
+// One channel per active match. Realtime carries only revision numbers. Secrets are
 // fetched by an authenticated owner-only RPC and kept in memory.
 export function verifiedMatch({render,notice}) {
  const {SUPABASE_URL,SUPABASE_ANON_KEY}=window.MARSAD_CONFIG
@@ -28,13 +53,21 @@ export function verifiedMatch({render,notice}) {
   ?'محرك اللعبة مش متاح حاليًا. بنحاول نرجّع الاتصال…'
   :'تعذّر الاتصال بالقعدة. بنحاول نرجّع الاتصال…')
  const current=x=>active===x && x.uid===window.firebase.auth().currentUser?.uid
+ // Reuse the guarded heartbeat; never revive a previous room from a late response.
+ function refreshPresence(x){
+  if(!current(x)||x.leaving)return
+  const engine=window.GamiezFirebase.getEngine()
+  if(engine.roomCode===x.code && engine.sessionId===x.uid)void engine.sendHeartbeatNow()
+ }
  function stop(){
   if(!active)return
   const x=active
   active=null
+  clearTimeout(x.probe?.timer)
   clearTimeout(x.timeout);clearTimeout(x.refresh);clearTimeout(x.retry)
   document.removeEventListener('visibilitychange',x.resume)
   window.removeEventListener('online',x.resume)
+  window.removeEventListener('focus',x.resume)
   if(x.channel)db.removeChannel(x.channel)
  }
  async function edge(x,op,consent={}){
@@ -51,6 +84,7 @@ export function verifiedMatch({render,notice}) {
  async function rpc(x,name,args={}){
   const {data,error}=await db.rpc('gamiez_'+name,{r:x.room,...args}).abortSignal(AbortSignal.timeout(12000))
   if(error)throw Error(['illegal','stale'].includes(error.message)?error.message:'service')
+  if(data.phase!=='removed'&&data.phase!=='cancelled')refreshPresence(x)
   if(!current(x)||data.rev<(x.state?.rev??0))return
   x.state=data
   clearTimeout(x.timeout)
@@ -91,8 +125,16 @@ export function verifiedMatch({render,notice}) {
    x.channel=nextChannel
    nextChannel.on('postgres_changes',{
     event:'*',schema:'public',table:'gamiez_changes',filter:'room=eq.'+room
-   },event=>{
-    if(event.new?.rev>(x.state?.rev??-1))rpc(x,'state').catch(()=>recover(x))
+   },async event=>{
+    if(!current(x)||x.leaving)return
+    if(event.new?.rev>(x.state?.rev??-1))await rpc(x,'state').catch(()=>recover(x))
+    // A same-revision notification asks the current seat to veto a
+    // suspected disconnect. No extra traffic on ordinary revisions.
+    if(current(x)&&!x.leaving&&x.state&&event.new?.rev===x.state.rev&&event.new.ping===event.new.rev&&
+       !document.hidden&&turnSeat(x.type,x.state)===x.state.me){
+     db.rpc('gamiez_here',{r:x.room,expected:x.state.rev}).abortSignal(AbortSignal.timeout(4000))
+       .then(({data})=>{if(data)refreshPresence(x)}).catch(()=>{})
+    }
    }).subscribe(status=>{
     if(!current(x)||x.channel!==nextChannel)return
     if(status==='SUBSCRIBED')rpc(x,'state').catch(()=>recover(x))
@@ -112,6 +154,7 @@ export function verifiedMatch({render,notice}) {
   try{
    if(['ready','start','again','moderate','kick'].includes(cmd.kind)){
     await edge(x,cmd.kind,consent)
+    refreshPresence(x)
     await rpc(x,'state')
    }else await rpc(x,'move',{expected:cmd.rev??x.state.rev,cmd:encodeMove(cmd)})
   }catch(err){
@@ -121,19 +164,56 @@ export function verifiedMatch({render,notice}) {
   }
  }
  return {
-  join(code,uid,instance){
+  join(code,uid,instance,type){
    if(active?.code===code&&active.uid===uid&&active.instance===instance)return
    stop()
-   const x=active={code,uid,instance}
-   x.resume=()=>{
-    if(current(x)&&x.room&&!document.hidden)rpc(x,'state').catch(()=>recover(x))
+   const x=active={code,uid,instance,type}
+   x.resume=event=>{
+    if(!current(x)||x.leaving||(event.type==='visibilitychange'&&document.hidden))return
+    refreshPresence(x)
+    if(event.type!=='focus'&&x.room&&!document.hidden)rpc(x,'state').catch(()=>recover(x))
    }
    document.addEventListener('visibilitychange',x.resume)
    window.addEventListener('online',x.resume)
+   window.addEventListener('focus',x.resume)
    bind(x).catch(()=>recover(x))
+  },
+  watchOffline(target,rev){
+   const x=active
+   if(!x||x.leaving||!current(x))return
+   if(x.probe?.target===target&&x.probe?.rev===rev)return
+   clearTimeout(x.probe?.timer)
+   x.probe=null
+   if(!target||target===x.uid)return
+   const probe=x.probe={target,rev}
+   const valid=()=>current(x)&&!x.leaving&&x.probe===probe&&x.state?.rev===rev
+   async function check(confirm=false){
+    if(!valid())return
+    try{
+     const {status}=await edge(x,'offline',{rev,selection:{target,confirm}})
+     if(!valid())return
+     if(status==='skipped'){
+      notice('📶 اتخطّى الدور بسبب انقطاع الاتصال. المقعد محفوظ.')
+      await rpc(x,'state')
+      return
+     }
+     if(status==='checking'){
+      probe.timer=setTimeout(()=>check(true),5200)
+      return
+     }
+    }catch{if(valid())notice('تعذّر التحقق من الاتصال. هنحاول تاني.')}
+    if(valid())probe.timer=setTimeout(()=>check(),16000)
+   }
+   check()
   },
   move,stop,
   async close(){if(active)await edge(active,'close').catch(fail)},
-  async leave(){if(active)await edge(active,'leave').catch(fail);stop()}
+  async leave(){
+   const x=active
+   if(!x)return
+   x.leaving=true
+   await edge(x,'leave').catch(fail)
+   if(active===x)stop()
+  }
  }
 }

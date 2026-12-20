@@ -1,4 +1,4 @@
-import {verifiedMatch} from './verified-match.mjs'
+import {verifiedMatch,turnSeat} from './verified-match.mjs'
 // Firebase carries the lobby and presence only. Never pass a card command,
 // server view or deck into the Firebase adapter or its host snapshot.
 export function verifiedLobby({update,exit,error,notice},createLobby,settings,hooks={}){
@@ -72,7 +72,7 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
    if(next.privateState?.reason)return error(next.privateState.reason)
    if(!next.publicState?.seats?.includes(next.sid))return
    snap=next;ctx=c
-   game.join(next.roomCode,next.sid,next.meta.createdAt)
+   game.join(next.roomCode,next.sid,next.meta.createdAt,type)
    paint()
   },
   onLeft:clean,async onRoomClosed(){
@@ -110,6 +110,9 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
    game.move({kind:'moderate'}).catch(()=>notice('تعذّر استلام إدارة الجولة')).finally(()=>{claiming=false})
   }
   const players=table.players.map((p,i)=>({...p,online:p.bot||ctx.isOnline(snap.publicState.seats[i])}))
+  const actor=turnSeat(type,table)
+  const away=snap.isHost && table.manager!==false && players[actor]?.online===false && !players[actor].removed
+  game.watchOffline(away?snap.publicState.seats[actor]:null,table.rev)
   update({...table,players,code:snap.roomCode,host:snap.isHost,instance:'verified'},snap)
  }
  return {...room,

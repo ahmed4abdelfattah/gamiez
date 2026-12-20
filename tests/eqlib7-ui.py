@@ -1,5 +1,5 @@
 """Run the Flip 7 UI with isolated players and the real local SQL engine."""
-import json, subprocess, sys
+import json, os, subprocess, sys
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -62,6 +62,22 @@ sync(host,guest)
 guest.locator('#choice-clock').wait_for()
 assert guest.evaluate("V.g.seat===1 && V.g.wait.p===1 && V.g.deck===77")
 cards=guest.evaluate('V.g.players[1].line')
+if os.environ.get('TEST_DISCONNECT'):
+    guest.evaluate('window.__MOCK_RTDB__.setOffline(true)')
+    host.wait_for_function('V.g.wait?.p===0 && V.g.players[1].status==="active"', timeout=14500)
+    guest.evaluate('window.__MOCK_RTDB__.setOffline(false)')
+    guest.reload()
+    guest.wait_for_function('V?.g?.wait?.p===0 && V.g.seat===1')
+    assert guest.evaluate('V.g.players[1].line')==cards
+    host.get_by_text('✋ قف',exact=False).click()
+    host.wait_for_function('V.g.wait?.p===1')
+    sync(host,guest)
+    guest.get_by_text('✋ قف',exact=False).click()
+    guest.wait_for_function("V.g.players[1].status==='stay'")
+    assert not errors,errors
+    browser.close()
+    print('Flip 7 disconnect, pass, resume and legal move passed')
+    raise SystemExit(0)
 guest.reload()
 guest.locator('#choice-clock').wait_for()
 assert guest.evaluate('V.g.players[1].line')==cards

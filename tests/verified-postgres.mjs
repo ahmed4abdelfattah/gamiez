@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {db,admin,login,one,uuid,state,move,engine,bind} from './gold-db.mjs'
 await db.exec(readFileSync(new URL('../supabase/migrations/202701010002_verified.sql',import.meta.url),'utf8'))
+await db.exec(readFileSync(new URL('../supabase/migrations/202701010003_disconnect.sql',import.meta.url),'utf8'))
 const seat=(i,op='join',rev=0,id='moon',roster=['a','b','c'])=>one(
  "select gamiez_bind($1,$2,$2,$3,$3,now()+interval '45 min',$4,$5,false,$6,1,'moon','25')",
  [id,uuid(i),'abc'[i],op,JSON.stringify(roster),rev])
@@ -1183,3 +1184,130 @@ test('Flip 7: a pending Freeze loses a removed target while retaining the action
  assert.deepEqual(s.wait.targets,[0,2])
  assert.deepEqual(s.wait.card,fAct('freeze'))
 })
+
+import {turnSeat} from '../js/verified-match.mjs'
+const skipOffline=(title,s)=>one('select gold.skip_turn($1,$2,$3)',[title,JSON.stringify(s),s.players[0].uid])
+for(const [title,setup] of [['phase10',tenStart],['phase20',pStart]]){
+ test(title+' preserves a disconnected seat, resumes after draw and clears the paused step next round',async()=>{
+  let s=await setup({},2)
+  const i=s.turn
+  s=await pMove(s,i,'draw',{src:'stock'})
+  const cards=s.players[i].hand
+  s=await skipOffline(title,s)
+  assert.equal(s.turn,1-i)
+  assert.deepEqual(s.players[i].hand,cards)
+  const round=await one('select gold.p20_round($1)',[JSON.stringify(s)])
+  assert.equal(round.step,'draw')
+  s=await skipOffline(title,s)
+  assert.equal(s.turn,i)
+  assert.equal(s.step,'act')
+  assert.deepEqual(s.players[i].hand,cards)
+  await assert.rejects(pMove(s,i,'draw',{src:'stock'}),/illegal/)
+  await pMove(s,i,'discard',{c:cards.find(c=>!c.startsWith('S'))})
+ })
+}
+test('Flip 7 offline pass preserves line and active status, including timer off',async()=>{
+ let s=await newFlip(flipCfg('pure'),3)
+ while(!s.wait)s=await tickFlip(s)
+ const old=s.players
+ s=await skipOffline('eqlib7',s)
+ assert.equal(s.wait.p,2)
+ assert.deepEqual(s.players,old)
+ s=await tickFlip(s,{kind:'stay'},2)
+ s=await tickFlip(s)
+ s=await tickFlip(s,{kind:'stay'},0)
+ s=await tickFlip(s)
+ assert.equal(s.wait.p,1)
+ assert.equal(s.players[1].status,'active')
+ s=await skipOffline('eqlib7',s)
+ assert.equal(s.phase,'roundEnd')
+})
+test('offline skip is service only, revision bound, vetoable by owner, repeat safe and rejoinable',async()=>{
+ await admin()
+ const seat=(i,op='join')=>one("select gamiez_bind('presence',$1,$1,$2,$2,now()+interval '45 min',$3,'[\"a\",\"b\"]',false,0,1,'kelma','[30,true]')",[uuid(i),'ab'[i],op])
+ const room=await seat(0)
+ await seat(1);await seat(1,'ready');await seat(0,'start')
+ const s=await engine(room), i=s.turn, h=1-i
+ const check=(confirm=false)=>one("select gamiez_offline('presence','kelma',$1,$1,$2,$3,1,$4)",[uuid(h),'ab'[h],'ab'[i],confirm])
+ const age=()=>one("update gold.rooms set probe=jsonb_set(probe,'{at}',to_jsonb(gold.ms()-6000)) where id=$1 returning 1",[room])
+ const veto=()=>one('select gamiez_here($1,1)',[room])
+ assert.equal(await check(true),'changed')
+ assert.equal(await check(),'checking')
+ assert.equal(await check(true),'changed')
+ await login(h)
+ await assert.rejects(check(),/permission/)
+ assert.equal(await veto(),false)
+ await login(i)
+ assert.equal(await veto(),true)
+ await admin()
+ assert.equal(await check(true),'changed')
+ assert.equal(await check(),'checking')
+ await age()
+ assert.equal(await check(true),'skipped')
+ assert.equal(await check(true),'changed')
+ await seat(i)
+ await login(i)
+ const v=await state(room)
+ assert.equal(v.turn,h)
+ assert.equal(v.me,i)
+ assert.deepEqual(v.hand,s.players[i].hand)
+})
+test('all 16 titles agree on turn ownership, never skip a group, reaction or review',async()=>{
+ await admin()
+ for(const [title,ph,props={},i=1] of [
+  ['gold','play',{active:1,duel:{reply:1}}],['moon','build'],['liarsbar','play'],
+  ['atrash','vote',{},null],['kelma','play'],['khalia','ask',{cur:{buzz:1}}],
+  ['aila','face'],['dmaghna-wahda','clue',{leader:1}],['domino','play'],['huroof','play'],
+  ['muamara','chanCards',{chan:1}],['eqlib7','play',{wait:{p:1}}],['phase10','play'],['phase20','play'],
+  ['marsad','playing',{stage:'giving_clue',current_turn:'red',players:[{}, {role:'spymaster',team:'red'}]}],
+  ['village','NIGHT',{},null],['phase10','play',{pending:{stage:'chaos'}},null],['aila','play',{review:{}},null]
+ ]){
+  const s={phase:ph,turn:1,pending:null,...props}
+  assert.equal(turnSeat(title,s)??null,i,title)
+  assert.equal(await one('select gold.offline_actor($1,$2)',[title,JSON.stringify(s)]),i,title)
+ }
+})
+for(const [title,n,opts] of [
+ ['gold',2,null],['moon',3,25],['liarsbar',3,[0,45,3,5]],['domino',4,[100,'until',true,45]],
+ ['huroof',2,[3,15,['بلد','اسم','حيوان']]],['dmaghna-wahda',4,[0,1,0,1]],['marsad',4,seatsM],
+ ['aila',3,['host',20,[null,0,1],[1,2]]],['khalia',3,[4,1,true,0,0,'test',[null,0,1]]],
+ ['muamara',5,['secret',false,'auto',false,false,false,false,false,'auto']],['village',4,villageOpts],['atrash',3,3]
+]){
+ test(title+' offline handling with authenticated seats',async()=>{
+  await admin()
+  const seat=(i,op)=>one("select gamiez_bind($1,$2,$2,$3,$3,now()+interval '45 min',$4,$5,false,0,1,$6,$7)",
+   ['skip-'+title,uuid(i),'abcdef'[i],op,JSON.stringify([...'abcdef'.slice(0,n)]),title,JSON.stringify(opts)])
+  for(let i=0;i<n;i++){await seat(i,'join');if(i)await seat(i,'ready')}
+  const room=await seat(0,'start')
+  let rev=1
+  async function go(i,kind,data={}){await login(i);return move(room,rev++,{kind,...data})}
+  if(title==='moon')for(let i=0;i<n;i++)await go(i,'place',{index:0})
+  if(title==='muamara')for(let i=0;i<n;i++)await go(i,'seen')
+  if(title==='aila'){await go(0,'open');await go(1,'buzz')}
+  if(title==='khalia'){
+   const v=await go(0,'pick',{i:0})
+   await go(0,'open');await go(1,'buzz',{k:v.cur.k})
+  }
+  await login(0)
+  const view=await state(room)
+  await admin()
+  const s=await engine(room)
+  if(['village','atrash'].includes(title)){
+   await assert.rejects(skipOffline(title,s),/illegal/)
+   assert.ok(s.deadline>0)
+   return
+  }
+  const i=turnSeat(title,view)
+  assert.notEqual(s.players[i]?.bot,true)
+  assert.equal(await seat(i,'join'),room)
+  await login(i)
+  assert.equal((await state(room)).me,i)
+  await admin()
+  assert.ok(Number.isInteger(i))
+  const next=await skipOffline(title,s)
+  assert.equal(next.rev,s.rev+1)
+  assert.equal(next.players[i].uid,s.players[i].uid)
+  assert.deepEqual(next.players[i].hand,s.players[i].hand)
+  assert.notEqual(await one('select gold.offline_actor($1,$2)',[title,JSON.stringify(next)]),i)
+ })
+}

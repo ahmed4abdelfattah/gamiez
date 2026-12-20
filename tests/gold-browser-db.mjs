@@ -2,6 +2,7 @@ import {createInterface} from 'node:readline'
 import {readFileSync} from 'node:fs'
 import {db,login,admin,bind,state,move,one,uuid} from './gold-db.mjs'
 await db.exec(readFileSync('supabase/migrations/202701010002_verified.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202701010003_disconnect.sql','utf8'))
 // SQL-only browser fixtures. Rearrange the existing physical deck after the
 // verified start, never exposing a test seed or override in production RPCs.
 async function arrangePhase20(room){
@@ -24,7 +25,13 @@ for await(const line of createInterface({input:process.stdin})){
  try{
   await admin()
   let data
-  if(op==='state'||op==='move'){
+  if(op==='offline'){
+   data={status:await one("select gamiez_offline($1,$2,$3,$3,$4,$5,$6,$7)",
+    [args.code+'-'+args.instance,process.argv[2],uuid(i),args.user,args.selection.target,args.rev,args.selection.confirm])}
+  }else if(op==='here'){
+   await login(i)
+   data=await one("select gamiez_here($1,$2)",[args.r,args.expected])
+  }else if(op==='state'||op==='move'){
    await login(i)
    data=op==='state'?await state(args.r):await move(args.r,args.expected,args.cmd)
   }else if(['eqlib7','marsad','village','phase20','phase10'].includes(process.argv[2])){

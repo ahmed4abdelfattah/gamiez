@@ -472,3 +472,86 @@ test('FirebaseRealtimeEngine runs sendHeartbeatNow, presenceCheckIntervalMs live
   assert.equal(guestEng._roomPresenceEvaluators.size, 0);
 });
 
+
+test('verified requests and resume restore stale Firebase presence, never a disconnected or departed seat', async t => {
+  const { verifiedMatch } = await import('../js/verified-match.mjs');
+  const mem = createMemoryRtdbAdapter();
+  const eng = new FirebaseRealtimeEngine({
+    gameType: 'eqlib7', storage: createInMemoryStorage(),
+    testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
+  });
+  await eng.init('eqlib7');
+  await eng.createRoom({ gameType: 'eqlib7', hostName: 'Host', roomCode: '8888' });
+  eng._clearPresenceHandles(false);
+  const uid = eng.sessionId;
+  const player = () => mem.getDb().rooms['8888'].players[uid];
+  const online = () => require('../js/firebase-helpers.js').evaluateRoomPresence(
+    { [uid]: player() }, Date.now(), 15000).players[uid].isOnline;
+  const stale = () => { player().lastSeen = Date.now() - 16000; assert.equal(online(), false); };
+  const doc = new EventTarget(), win = new EventTarget();
+  let notify, requests = 0, reply = () => ({ data: { rev: 1, phase: 'play', me: 1, wait: {p: 1} } });
+  const db = {
+    auth: { getSession: async () => ({ data: { session: {} } }) },
+    functions: { invoke: async () => ({ data: { room: 'match' } }) },
+    channel: () => ({ on(_, filter, fn) { notify = fn; return this; }, subscribe() {} }), removeChannel() {},
+    rpc: name => { requests++; return { abortSignal: async () => name==='gamiez_here' ? {data:true} : reply() }; }
+  };
+  Object.assign(win, {
+    GamiezFirebase: { getEngine: () => eng }, MARSAD_CONFIG: {},
+    firebase: { auth: () => ({ currentUser: { uid, getIdToken: async () => 'test' } }) },
+    supabase: { createClient: () => db }
+  });
+  for (const [key, value] of Object.entries({ window: win, document: doc, localStorage: { getItem: () => uid } })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
+  }
+  const match = verifiedMatch({ render() {}, notice: assert.fail });
+  t.after(() => { match.stop(); eng.destroy(); });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  stale();
+  match.join('8888', uid, 1, 'eqlib7');
+  await flush();
+  assert.ok(online(), 'state RPC');
+  stale();
+  const beforePing = requests;
+  await notify({new:{rev:1}});
+  assert.equal(requests, beforePing);
+  await notify({new:{rev:1, ping:1}});
+  await flush();
+  assert.ok(online(), 'an active client rebuts a false report');
+  assert.equal(requests, beforePing+1);
+  stale();
+  await match.move({ kind: 'hit' });
+  assert.ok(online(), 'successful move');
+  stale();
+  doc.hidden = true;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(online(), false);
+  doc.hidden = false;
+  for (const event of ['visibilitychange', 'focus', 'online']) {
+    stale();
+    const before = requests;
+    (event === 'visibilitychange' ? doc : win).dispatchEvent(new Event(event));
+    assert.ok(online(), event+' immediate, before state response');
+    await flush();
+    if (event === 'focus') assert.equal(requests, before);
+  }
+  mem.setConnected(false);
+  stale();
+  await match.move({ kind: 'hit' });
+  win.dispatchEvent(new Event('focus'));
+  assert.equal(online(), false);
+  mem.setConnected(true);
+  await flush();
+  eng._clearPresenceHandles(false);
+  let finish;
+  reply = () => new Promise(resolve => { finish = resolve; });
+  const pending = match.move({ kind: 'hit' });
+  match.stop();
+  stale();
+  finish({ data: { rev: 2 } });
+  await pending;
+  win.dispatchEvent(new Event('focus'));
+  assert.equal(online(), false);
+});

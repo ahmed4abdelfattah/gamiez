@@ -139,7 +139,7 @@ export async function handle(req: Request) {
     }
     const { op, code, rev, version, instance, selection } = await req.json();
     if (
-      !["join", "leave", "start", "again", "ready", "close", "moderate", "kick"].includes(op) ||
+      !["join", "leave", "start", "again", "ready", "close", "moderate", "kick", "offline"].includes(op) ||
       typeof code !== "string" || !/^\d{4,6}$/.test(code)
     ) return reply(400, { error: "input" });
     const token = req.headers.get("x-firebase") || "";
@@ -201,6 +201,24 @@ export async function handle(req: Request) {
     if (instance !== meta.createdAt) return reply(409, { error: "instance" });
     if (op === "moderate" && (["gold","moon","liarsbar"].includes(meta.gameType) || uid !== meta.hostSessionId)) return reply(403, {error:"host"});
     let roster = null, pro = false, options = null;
+    if (op === "offline") {
+      const target = selection?.target;
+      if (uid !== meta.hostSessionId || !Number.isSafeInteger(rev) ||
+          typeof target !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(target) || target === uid ||
+          typeof selection.confirm !== "boolean") return reply(403, {error:"host"});
+      // Re-read presence on both legs. Never trust a client timestamp or seat number.
+      const other = await read("players/" + target);
+      if (other && other.isConnected !== false &&
+          (!Number.isFinite(other.lastSeen) || Date.now() - other.lastSeen <= 15000)) {
+        return reply(200, {status:"online"});
+      }
+      const status = await rpc("offline", {
+        instance_key: code + "-" + instance, title_key: meta.gameType, session_key: claims.session_id,
+        account_key: user.id, firebase_uid: uid, target_uid: target, expected: rev,
+        confirm_skip: selection.confirm,
+      });
+      return reply(200, {status});
+    }
     if (op === "kick") {
       const target = selection?.target;
       if (!["eqlib7","phase10","phase20"].includes(meta.gameType) ||
