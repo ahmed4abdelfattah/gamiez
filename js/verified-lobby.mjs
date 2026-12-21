@@ -7,7 +7,22 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
  const lobby=createLobby({update:next=>update({...next,instance:'lobby'}),exit,error})
  const type=lobby.gameType
  const cardRoom=['eqlib7','phase10','phase20'].includes(type)
- let leaving=false
+ let leaving=false, badgeTimer, rawPlayers
+ // Only smooth the displayed badge. Keep raw presence for host elections.
+ function refreshBadges(force=false){
+  if(!snap)return
+  const now=room.serverNow()
+  let changed=false
+  const players={}
+  for(const [id,p] of Object.entries(rawPlayers)){
+   const online=Number.isFinite(p.lastSeen)?now-p.lastSeen<=15000:p.isOnline===true
+   if(online!==snap.players[id]?.isOnline)changed=true
+   players[id]={...p,isOnline:online,isConnected:online}
+  }
+  if(!changed&&!force)return
+  snap={...snap,players}
+  paint()
+ }
  async function removed(){
   if(leaving)return
   leaving=true
@@ -71,9 +86,12 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
    if(next.meta?.settings?.engine!=='postgres-v1')return error('legacy')
    if(next.privateState?.reason)return error(next.privateState.reason)
    if(!next.publicState?.seats?.includes(next.sid))return
-   snap=next;ctx=c
+   snap=next
+   rawPlayers=next.players||{}
+   ctx={...c,isOnline:id=>snap.players[id]?.isOnline??c.isOnline(id)}
+   if(!badgeTimer)badgeTimer=setInterval(refreshBadges,1000)
    game.join(next.roomCode,next.sid,next.meta.createdAt,type)
-   paint()
+   refreshBadges(true)
   },
   onLeft:clean,async onRoomClosed(){
    const old=snap?.roomCode
@@ -83,6 +101,8 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
  }
  const room=window.GamiezRoomBridge.create(adapter)
  function clean(){
+  clearInterval(badgeTimer)
+  badgeTimer=rawPlayers=null
   game.stop()
   snap=ctx=table=locked=null
   exit()
@@ -112,7 +132,8 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
   const players=table.players.map((p,i)=>({...p,online:p.bot||ctx.isOnline(snap.publicState.seats[i])}))
   const actor=turnSeat(type,table)
   const away=snap.isHost && table.manager!==false && players[actor]?.online===false && !players[actor].removed
-  game.watchOffline(away?snap.publicState.seats[actor]:null,table.rev)
+  const target=away&&window.GamiezFirebase.isConnected()?snap.publicState.seats[actor]:null
+  game.watchOffline(target,table.rev,rawPlayers[target]?.lastSeen)
   update({...table,players,code:snap.roomCode,host:snap.isHost,instance:'verified'},snap)
  }
  return {...room,

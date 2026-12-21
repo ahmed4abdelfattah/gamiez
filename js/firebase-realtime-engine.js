@@ -567,15 +567,22 @@
       ) {
         return false;
       }
-      this._heartbeatInFlight = true;
-      var tStart = Date.now();
+      // RTDB writes cannot be aborted. A late completion must not release a newer beat.
+      var beat = this._heartbeatInFlight = {};
+      var timer, tStart = Date.now();
       try {
-        await this._db
-          .ref('rooms/' + this._activeRoomCode + '/players/' + this._activePlayerSid)
-          .update({
-            isConnected: true,
-            lastSeen: this._ServerValue.TIMESTAMP
-          });
+        var write = this._db.ref('rooms/' + this._activeRoomCode + '/players/' + this._activePlayerSid)
+          .update({ isConnected: true, lastSeen: this._ServerValue.TIMESTAMP });
+        var expired = new Promise(function (resolve) {
+          timer = setTimeout(function () { resolve(beat); }, 4000);
+        });
+        var result = await Promise.race([write, expired]);
+        if (this._heartbeatInFlight !== beat) return false;
+        if (result === beat) {
+          this._heartbeatInFlight = false;
+          void this.sendHeartbeatNow();
+          return false;
+        }
         this._lastWriteRttMs = Date.now() - tStart;
         this._evaluateConnectionHealth();
         if (!this._sessRefreshAt || tStart - this._sessRefreshAt > 3600000) {
@@ -589,7 +596,8 @@
       } catch (e) {
         return false;
       } finally {
-        this._heartbeatInFlight = false;
+        clearTimeout(timer);
+        if (this._heartbeatInFlight === beat) this._heartbeatInFlight = false;
       }
     }
 
@@ -983,7 +991,7 @@
           if (!latestRawPlayers) return;
           var evalRes = self.evaluatePlayersPresence(latestRawPlayers);
           var isSnapshot = reason === 'snapshot';
-          if (!isSnapshot && evalRes.signature === lastPresenceSig) return;
+          if (!isSnapshot && reason !== 'local_connection' && evalRes.signature === lastPresenceSig) return;
           lastPresenceSig = evalRes.signature;
           roomData.rawPlayers = latestRawPlayers;
           roomData.players = evalRes.players;

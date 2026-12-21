@@ -521,6 +521,23 @@ test('verified requests and resume restore stale Firebase presence, never a disc
   await flush();
   assert.ok(online(), 'an active client rebuts a false report');
   assert.equal(requests, beforePing+1);
+  const normal = db.rpc;
+  let attempts = 0;
+  db.rpc = name => {
+    assert.equal(name,'gamiez_here');
+    return {abortSignal: async () => {
+      attempts++;
+      if (attempts === 1) throw Error('lost');
+      if (attempts === 2) return {error:'timeout'};
+      return {data:true};
+    }};
+  };
+  stale();
+  await notify({new:{rev:1, ping:1}});
+  await new Promise(resolve => setTimeout(resolve,1750));
+  assert.equal(attempts,3);
+  assert.ok(online(), 'third reply refreshed presence');
+  db.rpc = normal;
   stale();
   await match.move({ kind: 'hit' });
   assert.ok(online(), 'successful move');
@@ -554,4 +571,41 @@ test('verified requests and resume restore stale Firebase presence, never a disc
   await pending;
   win.dispatchEvent(new Event('focus'));
   assert.equal(online(), false);
+});
+
+test('a hung heartbeat retries at 4s and a late write cannot release its successor', async t => {
+  const mem = createMemoryRtdbAdapter();
+  const eng = new FirebaseRealtimeEngine({
+    gameType: 'eqlib7', storage: createInMemoryStorage(),
+    testAdapter: async () => ({ db: mem.db, ServerValue: { TIMESTAMP: { '.sv': 'timestamp' } } })
+  });
+  await eng.init('eqlib7');
+  t.after(() => eng.destroy());
+  await eng.createRoom({gameType:'eqlib7', roomCode:'8888', hostName:'Host'});
+  await new Promise(resolve => setImmediate(resolve));
+  eng._clearPresenceHandles(false);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const ref = mem.db.ref;
+  const writes = [];
+  mem.db.ref = path => ({
+    update: patch => new Promise(resolve => writes.push(() => resolve(ref(path).update(patch))))
+  });
+  const first = eng.sendHeartbeatNow();
+  t.mock.timers.tick(3999);
+  assert.equal(writes.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(await first, false);
+  assert.equal(writes.length, 2);
+  writes[0]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(await eng.sendHeartbeatNow(), false);
+  assert.equal(writes.length, 2);
+  writes[1]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(eng._heartbeatInFlight, false);
+  const final = eng.sendHeartbeatNow();
+  mem.setConnected(false);
+  t.mock.timers.tick(4000);
+  assert.equal(await final, false);
+  assert.equal(writes.length, 3);
 });

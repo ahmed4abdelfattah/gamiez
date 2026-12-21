@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {db,admin,login,one,uuid,state,move,engine,bind} from './gold-db.mjs'
 await db.exec(readFileSync(new URL('../supabase/migrations/202701010002_verified.sql',import.meta.url),'utf8'))
 await db.exec(readFileSync(new URL('../supabase/migrations/202701010003_disconnect.sql',import.meta.url),'utf8'))
+await db.exec(readFileSync(new URL('../supabase/migrations/202701010004_presence_grace.sql',import.meta.url),'utf8'))
 const seat=(i,op='join',rev=0,id='moon',roster=['a','b','c'])=>one(
  "select gamiez_bind($1,$2,$2,$3,$3,now()+interval '45 min',$4,$5,false,$6,1,'moon','25')",
  [id,uuid(i),'abc'[i],op,JSON.stringify(roster),rev])
@@ -1229,7 +1230,7 @@ test('offline skip is service only, revision bound, vetoable by owner, repeat sa
  await seat(1);await seat(1,'ready');await seat(0,'start')
  const s=await engine(room), i=s.turn, h=1-i
  const check=(confirm=false)=>one("select gamiez_offline('presence','kelma',$1,$1,$2,$3,1,$4)",[uuid(h),'ab'[h],'ab'[i],confirm])
- const age=()=>one("update gold.rooms set probe=jsonb_set(probe,'{at}',to_jsonb(gold.ms()-6000)) where id=$1 returning 1",[room])
+ const age=(ms=15500)=>one("update gold.rooms set probe=jsonb_set(probe,'{at}',to_jsonb(gold.ms()-$2::bigint)) where id=$1 returning 1",[room,ms])
  const veto=()=>one('select gamiez_here($1,1)',[room])
  assert.equal(await check(true),'changed')
  assert.equal(await check(),'checking')
@@ -1242,6 +1243,20 @@ test('offline skip is service only, revision bound, vetoable by owner, repeat sa
  await admin()
  assert.equal(await check(true),'changed')
  assert.equal(await check(),'checking')
+ await age(6000)
+ assert.equal(await check(true),'changed')
+ await login(i)
+ await state(room) // reconnect before confirmation; the Realtime ping was lost
+ await admin()
+ assert.equal(await one('select probe from gold.rooms where id=$1',[room]),null)
+ assert.equal(await check(true),'changed')
+ assert.equal(await check(),'checking')
+ await age(36000)
+ assert.equal(await check(true),'changed')
+ assert.equal(await check(),'checking')
+ await login(h)
+ await state(room) // another player cannot veto
+ await admin()
  await age()
  assert.equal(await check(true),'skipped')
  assert.equal(await check(true),'changed')
@@ -1251,6 +1266,17 @@ test('offline skip is service only, revision bound, vetoable by owner, repeat sa
  assert.equal(v.turn,h)
  assert.equal(v.me,i)
  assert.deepEqual(v.hand,s.players[i].hand)
+ await admin()
+ const probe=()=>one("select gamiez_offline('presence','kelma',$1,$1,$2,$3,2,false)",[uuid(i),'ab'[i],'ab'[h]])
+ assert.equal(await probe(),'checking')
+ await login(h)
+ await assert.rejects(move(room,2,{kind:'illegal'}),/illegal/)
+ await admin()
+ assert.ok(await one('select probe from gold.rooms where id=$1',[room]))
+ await login(h)
+ assert.equal((await move(room,2,{kind:'draw'})).turn,i)
+ await admin()
+ assert.equal(await one('select probe from gold.rooms where id=$1',[room]),null)
 })
 test('all 16 titles agree on turn ownership, never skip a group, reaction or review',async()=>{
  await admin()

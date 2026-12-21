@@ -207,9 +207,12 @@ export async function handle(req: Request) {
           typeof target !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(target) || target === uid ||
           typeof selection.confirm !== "boolean") return reply(403, {error:"host"});
       // Re-read presence on both legs. Never trust a client timestamp or seat number.
+      if (player.isConnected !== true || !Number.isSafeInteger(player.lastSeen) ||
+          Date.now() - player.lastSeen > 15000) return reply(409, {error:"host_offline"});
       const other = await read("players/" + target);
-      if (other && other.isConnected !== false &&
-          (!Number.isFinite(other.lastSeen) || Date.now() - other.lastSeen <= 15000)) {
+      // onDisconnect stamps lastSeen even if the socket only dropped briefly.
+      if (!Number.isSafeInteger(other?.lastSeen) || other.lastSeen <= 0 ||
+          Date.now() - other.lastSeen < (selection.confirm ? 45000 : 30000)) {
         return reply(200, {status:"online"});
       }
       const status = await rpc("offline", {

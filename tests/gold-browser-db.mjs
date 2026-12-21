@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import {db,login,admin,bind,state,move,one,uuid} from './gold-db.mjs'
 await db.exec(readFileSync('supabase/migrations/202701010002_verified.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202701010003_disconnect.sql','utf8'))
+await db.exec(readFileSync('supabase/migrations/202701010004_presence_grace.sql','utf8'))
 // SQL-only browser fixtures. Rearrange the existing physical deck after the
 // verified start, never exposing a test seed or override in production RPCs.
 async function arrangePhase20(room){

@@ -28,6 +28,7 @@ test('two Postgres connections submit one turn at the same revision',async()=>{
   await admin.query(readFileSync(new URL('../supabase/migrations/202701010001_gold.sql',import.meta.url),'utf8'))
   await admin.query(readFileSync(new URL('../supabase/migrations/202701010002_verified.sql',import.meta.url),'utf8'))
   await admin.query(readFileSync(new URL('../supabase/migrations/202701010003_disconnect.sql',import.meta.url),'utf8'))
+  await admin.query(readFileSync(new URL('../supabase/migrations/202701010004_presence_grace.sql',import.meta.url),'utf8'))
   const sid=i=>'00000000-0000-4000-8000-00000000000'+i
   const bind=async(i,op)=>(await admin.query(`select gamiez_bind('race',$1,$1,$2,$2,now()+interval '1 hour',$3,'["a","b"]',false,0) as id`,[sid(i),'ab'[i],op])).rows[0].id
   const room=await bind(0,'join')

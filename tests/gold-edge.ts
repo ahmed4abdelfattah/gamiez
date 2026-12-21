@@ -31,7 +31,7 @@ const sign = (provider: string, uid = "alice", aud = project) =>
     .setAudience(aud).setSubject(uid).setIssuedAt().setExpirationTime("1h")
     .sign(privateKey);
 let gameType = "gold", written = "";
-let away=false;
+let targetAge=0, hostAge=0, hostConnected=true;
 let version = 1, shifted = false, missing = false, closed = false;
 let audit = false, unavailable = false;
 let bound: Record<string, unknown> = {}, acked = false, ready = false;
@@ -51,8 +51,8 @@ globalThis.fetch = async (input, opts) => {
     });
   }
   if (url.includes("/players/")) {
-    if (url.includes("/bob.json") && away) return Response.json({ isConnected:true,lastSeen:Date.now()-16001 });
-    return Response.json({ name: "Alice", isConnected: true });
+    if (url.includes("/bob.json")) return Response.json({name:"Bob",isConnected:targetAge===0,lastSeen:Date.now()-targetAge});
+    return Response.json({ name: "Alice", isConnected: hostConnected, lastSeen:Date.now()-hostAge });
   }
   if (url.includes("publicState")) {
     return Response.json({
@@ -235,10 +235,24 @@ Deno.test("offline checks Firebase on each leg, ignores client presence and reje
  try {
   assert((await call(guest,"offline",{target:"alice",confirm:true})).status===403);
   assert((await (await call(host,"offline",target)).json()).status==="online");
-  away=true;
+  for(const age of [1000,9000,16000,29500]){
+   targetAge=age;
+   assert((await (await call(host,"offline",target)).json()).status==="online");
+  }
+  targetAge=30500;
   assert((await call(host,"offline",target)).ok);
   assert(bound.target_uid==="bob"&&bound.firebase_uid==="alice"&&bound.confirm_skip===false);
-  away=false;
+  targetAge=44000;
   assert((await (await call(host,"offline",{...target,confirm:true})).json()).status==="online");
- }finally{away=false}
+  targetAge=45500;
+  assert((await call(host,"offline",{...target,confirm:true})).ok);
+  assert(bound.confirm_skip===true);
+  hostConnected=false;
+  assert((await call(host,"offline",target)).status===409);
+  hostConnected=true;
+  hostAge=16000;
+  assert((await call(host,"offline",{...target,confirm:true})).status===409);
+  hostAge=targetAge=0;
+  assert((await (await call(host,"offline",{...target,confirm:true})).json()).status==="online");
+ }finally{hostAge=targetAge=0;hostConnected=true}
 });

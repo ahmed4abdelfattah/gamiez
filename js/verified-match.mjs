@@ -63,6 +63,7 @@ export function verifiedMatch({render,notice}) {
   if(!active)return
   const x=active
   active=null
+  clearTimeout(x.replyTimer)
   clearTimeout(x.probe?.timer)
   clearTimeout(x.timeout);clearTimeout(x.refresh);clearTimeout(x.retry)
   document.removeEventListener('visibilitychange',x.resume)
@@ -102,6 +103,17 @@ export function verifiedMatch({render,notice}) {
   fail()
   x.retry=setTimeout(()=>{x.retry=null;bind(x).catch(()=>recover(x))},10000)
  }
+ async function answerProbe(x,rev,attempt=0){
+  if(!current(x)||x.leaving||x.state?.rev!==rev||document.hidden)return
+  try{
+   const {data,error}=await db.rpc('gamiez_here',{r:x.room,expected:rev}).abortSignal(AbortSignal.timeout(4000))
+   if(!error){
+    if(data)refreshPresence(x)
+    return
+   }
+  }catch{}
+  if(attempt<2&&current(x))x.replyTimer=setTimeout(()=>answerProbe(x,rev,attempt+1),750)
+ }
  async function bind(x){
   if(!current(x))return
   const {data:{session}}=await db.auth.getSession()
@@ -132,8 +144,8 @@ export function verifiedMatch({render,notice}) {
     // suspected disconnect. No extra traffic on ordinary revisions.
     if(current(x)&&!x.leaving&&x.state&&event.new?.rev===x.state.rev&&event.new.ping===event.new.rev&&
        !document.hidden&&turnSeat(x.type,x.state)===x.state.me){
-     db.rpc('gamiez_here',{r:x.room,expected:x.state.rev}).abortSignal(AbortSignal.timeout(4000))
-       .then(({data})=>{if(data)refreshPresence(x)}).catch(()=>{})
+     clearTimeout(x.replyTimer)
+     void answerProbe(x,x.state.rev)
     }
    }).subscribe(status=>{
     if(!current(x)||x.channel!==nextChannel)return
@@ -178,14 +190,14 @@ export function verifiedMatch({render,notice}) {
    window.addEventListener('focus',x.resume)
    bind(x).catch(()=>recover(x))
   },
-  watchOffline(target,rev){
+  watchOffline(target,rev,lastSeen){
    const x=active
    if(!x||x.leaving||!current(x))return
-   if(x.probe?.target===target&&x.probe?.rev===rev)return
+   if(x.probe?.target===target&&x.probe?.rev===rev&&x.probe.lastSeen===lastSeen)return
    clearTimeout(x.probe?.timer)
    x.probe=null
-   if(!target||target===x.uid)return
-   const probe=x.probe={target,rev}
+   if(!target||target===x.uid||!Number.isFinite(lastSeen)||lastSeen<=0)return
+   const probe=x.probe={target,rev,lastSeen}
    const valid=()=>current(x)&&!x.leaving&&x.probe===probe&&x.state?.rev===rev
    async function check(confirm=false){
     if(!valid())return
@@ -198,13 +210,14 @@ export function verifiedMatch({render,notice}) {
       return
      }
      if(status==='checking'){
-      probe.timer=setTimeout(()=>check(true),5200)
+      probe.timer=setTimeout(()=>check(true),15200)
       return
      }
     }catch{if(valid())notice('تعذّر التحقق من الاتصال. هنحاول تاني.')}
     if(valid())probe.timer=setTimeout(()=>check(),16000)
    }
-   check()
+   const delay=Math.max(0,lastSeen+30000-window.GamiezFirebase.serverNow())
+   probe.timer=setTimeout(()=>check(),delay)
   },
   move,stop,
   async close(){if(active)await edge(active,'close').catch(fail)},
