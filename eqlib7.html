@@ -618,9 +618,11 @@
         }
         const pub = snap.publicState || {};
         const rPlayers = snap.players || {};
+        const offline = !!snap.localOffline;
         const members = (pub.members || []).map(m => ({
           ...m,
           me: m.u === snap.sid,
+          unknown: offline && m.u !== snap.sid,
           confirmed: pub.ready?.[pub.seats?.indexOf(m.u)],
           on: rPlayers[m.u] ? rPlayers[m.u].isConnected !== false : true
         }));
@@ -635,11 +637,12 @@
             players: pgPlayers.map(p => ({
               ...p,
               line: Array.isArray(p.line) ? p.line : [],
+              unknown: offline && !p.removed && p.u !== snap.sid,
               on: p.removed ? false : rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true
             }))
           };
         }
-        const v = { isHost: snap.isHost, sid: snap.sid, set: clampSet(pub.options||pub.set), members, g: gView };
+        const v = { offline, isHost: snap.isHost, sid: snap.sid, set: clampSet(pub.options||pub.set), members, g: gView };
         const j = JSON.stringify(v);
         if (j === lastKey) return;
         lastKey = j;
@@ -783,14 +786,16 @@
       if (flying && flying.p === i) { const m = els.filter(x => x.dataset.c === flying.c)[flying.n]; if (m) m.classList.add('incoming'); }
       return el('div', { class: 'cards' }, els.length ? els : T('span', 'لسه مفيش كروت', 'empty'));
     }
+    const dot = p => p.unknown ? null : FB.UI.presenceDotEl(p.on);
+    const badge = p => p.unknown ? T('span','الاتصال غير معروف','unknown-seat') : FB.UI.offlineBadgeEl(p.on, true);
     const dots = p => { const n = Math.min(V.set.flipCount, uniqueNumbers(p)); return el('div', { class: 'dots', 'aria-label': n + ' من ' + V.set.flipCount }, Array.from({ length: V.set.flipCount }, (_, k) => el('i', { class: k < n ? 'on' : '' }))); };
     const num = (v, k, cls) => el('span', { class: cls, 'data-count': v, 'data-key': k }, counts[k] ?? v);
     function bar(total, target) { const b = el('div', { class: 'prog' }, el('i')); b.firstChild.style.width = Math.min(100, total / target * 100) + '%'; return b; }
     function seat(i, mine) {
       const g = V.g, p = g.players[i], w = g.wait, pick = w && w.k === 'target' && w.p === g.seat && w.targets.includes(i);
       const lead = !p.removed && p.total > 0 && p.total === Math.max(...g.players.filter(x=>!x.removed).map(x => x.total));
-      const n = el('div', { class: `seat ${p.status}${w && w.p === i ? ' turn' : ''}${mine ? ' me' : ''}${pick ? ' pick' : ''}${p.on ? '' : ' gz-player-offline'}`, 'data-i': i },
-        el('div', { class: 'who' }, avatar(p.name), el('div', { class: 'meta' }, T('b', [FB.UI.presenceDotEl(p.on), (lead ? '👑 ' : '') + p.name + (mine ? ' (انت)' : ''), FB.UI.offlineBadgeEl(p.on, true)]), T('small', p.flip7 ? '🎉 قلب ' + V.set.flipCount : STATUS[p.status] || (i === g.dealer ? '🎴 الموزّع' : 'بيلعب'))),
+      const n = el('div', { class: `seat ${p.status}${w && w.p === i ? ' turn' : ''}${mine ? ' me' : ''}${pick ? ' pick' : ''}${p.unknown || p.on ? '' : ' gz-player-offline'}`, 'data-i': i },
+        el('div', { class: 'who' }, avatar(p.name), el('div', { class: 'meta' }, T('b', [dot(p), (lead ? '👑 ' : '') + p.name + (mine ? ' (انت)' : ''), badge(p)]), T('small', p.flip7 ? '🎉 قلب ' + V.set.flipCount : STATUS[p.status] || (i === g.dealer ? '🎴 الموزّع' : 'بيلعب'))),
           el('div', { class: 'nums' }, num(p.total, 't' + i, 'tot'), num(g.phase === 'play' ? p.score : p.got, 'r' + i, 'rs' + (p.status === 'bust' ? ' zero' : '')))),
         bar(p.total, g.target), hand(p, i, mine ? '' : 'mini'), mine && dots(p));
       if (p.removed) n.querySelector('.meta small').textContent='مطرود';
@@ -798,20 +803,27 @@
       return n;
     }
 
+    function leaveSheet() {
+      return B('خروج من القعدة', b => {
+        if (!confirm('تخرج من القعدة؟ تقدر ترجع بنفس الحساب لو الماتش لسه شغّال.')) return;
+        b.disabled = true;
+        $('gz-leave-btn').click();
+      }, 'ghost sheet-exit');
+    }
     function sheet() {
       const g = V.g, H_ = V.isHost, over = g.phase === 'over';
       const order = g.players.map((p, i) => i).filter(i=>!g.players[i].removed).sort((a, b) => g.players[b].total - g.players[a].total);
       return el('div', { class: 'veil' }, el('div', { class: 'sheet' },
         g.aborted ? T('h2','انتهت القعدة بدون نتيجة') : over ? [T('div', '🏆', 'trophy'), T('h2', '🏆 الفوز لـ ' + g.winner)] : T('h2', g.players.some(p => p.flip7) ? '🎉 قلب ' + V.set.flipCount + ' خلّص الجولة' : 'خلصت الجولة ' + g.round),
         order.map((i, rank) => {
-          const p = g.players[i], place = order.findIndex(j => g.players[j].total === p.total), r = el('div', { class: 'rank' + (place === 0 ? ' first' : '') + (p.on ? '' : ' gz-player-offline') }, T('span', ['🥇', '🥈', '🥉'][place] || place + 1, 'pos'), avatar(p.name),
-            el('div', { class: 'meta' }, T('b', [FB.UI.presenceDotEl(p.on), p.name, FB.UI.offlineBadgeEl(p.on, true)]), bar(p.total, g.target)), T('span', p.got ? (p.got > 0 ? '+' : '') + p.got : (p.status === 'bust' ? '💥' : '+0'), p.got < 0 ? 'got loss' : 'got'), T('span', p.total, 'tot'));
+          const p = g.players[i], place = order.findIndex(j => g.players[j].total === p.total), r = el('div', { class: 'rank' + (place === 0 ? ' first' : '') + (p.unknown || p.on ? '' : ' gz-player-offline') }, T('span', ['🥇', '🥈', '🥉'][place] || place + 1, 'pos'), avatar(p.name),
+            el('div', { class: 'meta' }, T('b', [dot(p), p.name, badge(p)]), bar(p.total, g.target)), T('span', p.got ? (p.got > 0 ? '+' : '') + p.got : (p.status === 'bust' ? '💥' : '+0'), p.got < 0 ? 'got loss' : 'got'), T('span', p.total, 'tot'));
           r.style.animationDelay = rank * 70 + 'ms'; return r;
         }),
         H_ && !over && bridge.kickPanel(g),
         over ? (H_ ? B('🔄 ماتش جديد', () => send({ type: 'lobby' }, { dedupeScope: 'unique' }), 'gold big') : P('مستنيين صاحب القعدة…'))
           : ((H_ || g.seat === g.dealer) ? B('الجولة اللي بعدها ⬅', () => send({ type: 'next' }), 'gold big') : P(`مستنيين ${g.players[g.dealer].name} أو صاحب القعدة…`)),
-        B('👀 شوف الترابيزة', () => { sheetReady = 'hidden'; render(); }, 'ghost sm')));
+        leaveSheet(), B('👀 شوف الترابيزة', () => { sheetReady = 'hidden'; render(); }, 'ghost sm')));
     }
 
     let swapPick = null;
@@ -850,7 +862,7 @@
         row.append(options);
         rows.append(row);
       }
-      panel.append(rows);
+      panel.append(rows, leaveSheet());
       return el('div', { class: 'veil action-veil' }, panel);
     }
 
@@ -953,13 +965,13 @@
         return screen(title(),
           el('div', { class: 'panel' }, P('كود القعدة'), el('div', { class: 'code' }, [...code].map(c => T('span', c))),
             link && B('📨 انسخ لينك الدعوة', b => navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)), 'sm')),
-          T('h3', `على الترابيزة (${n})`), copiesFor(n,v.set) === 2 && deckBadge(),
-          el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline') }, avatar(m.n),
-            T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
+          T('h3', v.offline ? 'جاري استعادة الاتصال بالقعدة…' : `على الترابيزة (${n})`), copiesFor(n,v.set) === 2 && deckBadge(),
+          el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.unknown || m.on ? '' : ' off gz-player-offline') }, avatar(m.n),
+            T('b', [dot(m), m.n, badge(m)]),
             H_ && !m.me ? [T('small',!m.on?'غير متصل':m.confirmed?'جاهز ✓':'مستنيين التأكيد'),bridge.kickButton(m.n,m.u)]
-              : T('small', m.host ? '👑 صاحب القعدة' : m.me ? 'انت' : !m.on ? 'غير متصل' : m.confirmed ? 'جاهز ✓' : 'مستنيين التأكيد')))),
+              : T('small', m.unknown ? '' : m.host ? '👑 صاحب القعدة' : m.me ? 'انت' : !m.on ? 'غير متصل' : m.confirmed ? 'جاهز ✓' : 'مستنيين التأكيد')))),
           customizer(v.set,n,H_),
-          H_ ? [
+          v.offline ? null : H_ ? [
             B('🎬 يلا نبدأ', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'gold big', n < 2 || short || v.members.some(m=>m.confirmed===false) || n !== v.members.length),
             P(short ? 'الرزمة محتاجة كارتين على الأقل لكل لاعب' : n < 2 ? 'لازم لاعبين على الأقل' : v.members.some(m=>m.confirmed===false) ? 'مستنيين تأكيد اللاعبين على الإعدادات' : 'اللعبة أحلى من 3 لاعيبة وطالع')] : B(v.members.find(m=>m.me)?.confirmed ? 'جاهز ✓ · جدّد التأكيد' : 'أنا جاهز',()=>send({type:'ready'}),'gold big'),
           rules());

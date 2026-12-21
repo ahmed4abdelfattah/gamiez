@@ -10,7 +10,7 @@ sizes=[(320,568),(360,800),(375,812),(390,844),(430,932),(568,320),
        (844,390),(768,1024),(1024,768),(1366,768),(1920,1080)]
 host=client('host')
 host.get_by_text('اعمل قعدة جديدة',exact=False).click()
-host.locator('#match-options > summary').click()
+host.locator('#match-options > summary').click(timeout=25000)
 code=host.locator('.code').text_content()
 removed=client('third')
 removed.fill('input[placeholder="كود القعدة"]',code)
@@ -48,9 +48,10 @@ for p in (host,guest):
 
 # Use a number-only deck for deterministic first-turn ownership.
 host.get_by_text('أرقام صافية',exact=True).click()
-if os.environ.get('TEST_DISCONNECT'): guest.wait_for_function("V?.set?.preset==='pure' && V.set.turnSec===0")
-else: host.locator('[name=turnSec]').select_option('20')
-if not os.environ.get('TEST_DISCONNECT'): guest.locator('.customizer .changed',has_text='20').first.wait_for()
+guest.wait_for_function("V?.set?.preset==='pure' && V.set.turnSec===0")
+if not os.environ.get('TEST_DISCONNECT'):
+    host.locator('[name=turnSec]').select_option('20')
+    guest.wait_for_function("V?.set?.turnSec===20 && !V.set.actionsEnabled")
 guest.get_by_text('أنا جاهز').click()
 host.get_by_text('يلا نبدأ',exact=False).click()
 host.locator('.table').wait_for()
@@ -65,9 +66,12 @@ assert guest.evaluate("V.g.seat===1 && V.g.wait.p===1 && V.g.deck===77")
 cards=guest.evaluate('V.g.players[1].line')
 if os.environ.get('TEST_DISCONNECT'):
     guest.evaluate('window.__MOCK_RTDB__.setOffline(true)')
+    guest.locator('.unknown-seat').first.wait_for()
+    assert not guest.locator('.gz-offline-badge').count()
     host.wait_for_timeout(8000)
     assert host.evaluate('V.g.players[1].on && V.g.wait.p===1')
     guest.evaluate('window.__MOCK_RTDB__.setOffline(false)')
+    guest.locator('.unknown-seat').first.wait_for(state='detached')
     host.wait_for_timeout(2000)
     assert host.evaluate('V.g.players[1].on && V.g.wait.p===1')
     guest.evaluate('window.__MOCK_RTDB__.setOffline(true)')
@@ -99,6 +103,19 @@ room=json.load(urlopen(mock+'/audit'))['db']['rooms'][code]
 saved=json.loads(room['hostState']['snapshot'])
 assert saved.get('g') is None and 'deck' not in saved
 assert room['meta']['phase']=='play'
+# Simulate a committed election with the private lobby read interrupted.
+guest.evaluate("""() => {
+ const repo=GamiezFirebase.RoomRepo, attempt=repo.attemptHostFailover;
+ window.interrupted=false;
+ repo.attemptHostFailover=async (...args)=>{
+   const answer=await attempt(...args);
+   if (answer.promoted && !window.interrupted) {
+     window.interrupted=true;
+     throw Error('lost checkpoint response');
+   }
+   return answer;
+ };
+}""")
 # Close the actual host browser. The remaining player takes over management,
 # while SQL keeps both players' exposed cards and the in-flight timer.
 sync(host,guest)
@@ -110,6 +127,29 @@ assert guest.evaluate("V.g.seat===1 && !V.g.unranked")
 guest.locator('.gz-kick-panel summary').click()
 guest.locator('.gz-kick').first.click()
 guest.wait_for_function('V.g.aborted && V.g.unranked')
+# Render both decision overlays with a local UI fixture over the completed match.
+# Intercept the leave click only for these two checks, then use the real results exit.
+guest.locator('.sheet-exit').wait_for()
+for k in ['steal','swap']:
+    guest.evaluate("""k=>{
+      const g=structuredClone(V.g)
+      g.players.forEach(p=>p.line=[{t:'n',v:7},{t:'m',v:2}])
+      // Keep the fixture independent of result-sheet rerenders.
+      document.body.append(specialPicker(g,{k,p:1,targets:[0]}))
+      window.leaveClicked=false
+      document.querySelector('#gz-leave-btn').addEventListener('click',e=>{
+        window.leaveClicked=true;e.stopImmediatePropagation()
+      },{capture:true,once:true})
+    }""",k)
+    for width,height in [(320,568),(568,320),(390,844)]:
+        guest.set_viewport_size(dict(width=width,height=height))
+        guest.locator('.action-veil .pick-card').first.click(trial=True)
+        guest.locator('.action-veil .sheet-exit').click(trial=True)
+    guest.locator('.action-veil .sheet-exit').click()
+    assert guest.evaluate('window.leaveClicked')
+    guest.evaluate("document.querySelector('.action-veil').remove()")
+guest.locator('.sheet-exit').click()
+guest.wait_for_function('V===null')
 assert not errors,errors
 browser.close()
 print('Flip 7: two seats, 11 sizes, settings, consent, timed deal, refresh, stay private state and promotion passed')

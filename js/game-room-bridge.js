@@ -354,8 +354,14 @@
       stopHostLoops();
       stopGuestLoops();
 
-      state.failoverTimer = setInterval(async function () {
-        if (state.isHost || !state.roomCode || state.closing || !FB.isConnected()) return;
+      var checking = false;
+      var timer = state.failoverTimer = setInterval(async function () {
+        if (checking || state.isHost || !state.roomCode || state.closing || !FB.isConnected()) return;
+        checking = true;
+        var code = state.roomCode;
+        function live() {
+          return timer === state.failoverTimer && code === state.roomCode && !state.closing && !state.isHost && FB.isConnected();
+        }
         try {
           var res = await FB.RoomRepo.attemptHostFailover(
             state.roomCode,
@@ -363,27 +369,31 @@
             adapter.failoverGraceMs || 9000
           );
           // An interrupted private checkpoint read can follow a successful election.
-          if (adapter.hydrateState && res && res.alreadyHost && !state.isHost) {
-            res = { promoted: true, hostState: await FB.RoomRepo.readHostState(state.roomCode) };
+          if (!live()) return;
+          if (res && res.alreadyHost && (adapter.hydrateState || adapter.recoverLobbyHost)) {
+            res = { promoted: true, hostState: await FB.RoomRepo.readHostState(code) };
           }
-          if (res && res.promoted) {
+          if (live() && res && res.promoted) {
+            if (adapter.recoverLobbyHost && (!res.hostState || state.roomMeta.hostSessionId !== state.sid)) return;
             if (adapter.hydrateState) {
               await adapter.hydrateState(res.hostState, ctxObj());
-              if (state.closing || !state.roomCode) return;
+              if (!live()) return;
             }
+            var hostCtx = Object.assign(ctxObj(), { isHost: true, hostSid: state.sid });
+            state.S = typeof adapter.restoreState === 'function' ? adapter.restoreState(res.hostState, hostCtx) : res.hostState;
             state.isHost = true;
-            if (typeof adapter.restoreState === 'function') {
-              state.S = adapter.restoreState(res.hostState, ctxObj());
-            } else {
-              state.S = res.hostState;
-            }
             if (state.roomMeta) state.roomMeta.hostSessionId = state.sid;
             FB.UI.toast('تم نقل إدارة الغرفة إليك تلقائياً ✅', 'ok');
             startHostLoops();
+            if (adapter.recoverLobbyHost) FB.saveActiveSession(adapter.gameType, {
+              roomCode: code, isHost: true, playerName: state.playerName
+            });
             await syncHost();
           }
         } catch (err) {
           // Transient contention or network blip; next tick retries safely
+        } finally {
+          checking = false;
         }
       }, 2500);
     }

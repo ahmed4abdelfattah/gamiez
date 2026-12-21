@@ -43,7 +43,7 @@ function waiting(){
  <h2>${game?'طاولة التدريب':'غرفة '+v.code}</h2>
  ${game?'':btn('invite','نسخ رابط الدعوة','secondary')}
  <p>${v.players.length} من 6 لاعبين · ${v.seconds} ثانية لكل دور</p>
- ${v.players.map((p,i)=>`<div class="row">${badge(i)} ${name(i)} ${i===v.me?'(أنت)':''}<small>${p.online===false?'غير متصل':!i?'المضيف':p.bot?'بوت':v.ready&&!v.ready[i]?'بانتظار التأكيد':'جاهز'}</small></div>`).join('')}
+ ${v.players.map((p,i)=>`<div class="row">${badge(i)} ${name(i)} ${i===v.me?'(أنت)':''}<small>${p.online===false&&!v.localOffline?'غير متصل':!i?'المضيف':p.bot?'بوت':v.ready&&!v.ready[i]?'بانتظار التأكيد':'جاهز'}</small></div>`).join('')}
  ${v.ready?'<p>تأكيد كل لاعب صالح ٣ دقايق. اللعب مع البوتات تدريب من غير ترتيب.</p>':''}
  ${host?`<div class="join">${btn('bot','+ إضافة بوت','secondary',v.players.length===6)}${v.players.some(p=>p.bot)?btn('remove','حذف بوت'):''}</div>
  ${btn('start',v.players.length<3?'مطلوب ٣ لاعبين على الأقل':'ابدأ اللعب','primary',v.players.length<3||v.ready?.includes(false))}`:v.ready?btn('ready',v.ready[v.me]?'✓ جدّد التأكيد':'أنا جاهز','primary'):'<p>في انتظار المضيف…</p>'}
@@ -56,7 +56,7 @@ function seat(p,i){
  const mine=i===v.me,active=v.phase==='open'?p.left&&!p.count:v.turn===i
  const available=!v.pending&&v.phase==='reveal'&&v.turn===v.me&&p.count&&(mine||!v.players[v.me].count)
  const last=p.shown.at(-1)
- const status=p.online===false?'○ غير متصل':!p.left?'تم الإقصاء':p.passed?'انسحب':v.phase==='open'&&p.count?'✓ جاهز':i===v.leader?'المتحدي':p.left+' أقراص'
+ const status=p.online===false&&!v.localOffline?'○ غير متصل':!p.left?'تم الإقصاء':p.passed?'انسحب':v.phase==='open'&&p.count?'✓ جاهز':i===v.leader?'المتحدي':p.left+' أقراص'
  return `<div class="seat ${active?'active':''} ${p.passed?'passed':''}" style="--ink:${colors[i]};left:${50-37*Math.sin(a)}%;top:${50+37*Math.cos(a)}%">
  <div class="who">${badge(i)}<b>${mine?'أنت':name(i)}</b> <strong>${'✦'.repeat(p.points)}</strong></div>
  <button class="pile" id="pile${i}" data-action="flip:${i}" ${available?'':'disabled'} aria-label="كشف كومة ${name(i)}">
@@ -152,7 +152,7 @@ function animate(old,origin){
 function draw(next,origin){
  if(v && v.instance===next.instance && next.rev<v.rev)return
  const same=v && v.instance===next.instance && next.rev===v.rev && JSON.stringify(v.ready)===JSON.stringify(next.ready)
- if(same && v.host===next.host && v.players.every((p,i)=>p.online===next.players[i].online))return
+ if(same && v.host===next.host && v.localOffline===next.localOffline && v.players.every((p,i)=>p.online===next.players[i].online))return
  const old=v;v=next
  offset=v.now?v.now-Date.now():0
  $('home').textContent='→  مغادرة'

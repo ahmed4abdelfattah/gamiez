@@ -733,7 +733,7 @@
 
         const nextV = {
           you: snap.sid, ready:pub.ready,
-          isHost: snap.isHost,
+          isHost: snap.isHost, localOffline: snap.localOffline,
           settings: pub.settings || DEFAULTS,
           members,
           g: gView
@@ -916,7 +916,7 @@
                 { class: 'player-card' + (m.on ? '' : ' off gz-player-offline') },
                 T('div', m.n.charAt(0), 'player-avatar'),
                 T('div', [window.GamiezFirebase.UI.presenceDotEl(m.on), m.n + (m.me ? ' (أنت)' : ''), window.GamiezFirebase.UI.offlineBadgeEl(m.on, true)], 'player-name'),
-                T('div', m.host ? 'صاحب الغرفة' : m.on ? 'متصل' : 'غير متصل', 'player-status')
+                T('div', m.host ? 'صاحب الغرفة' : v.localOffline ? 'حالة غير معروفة' : m.on ? 'متصل' : 'غير متصل', 'player-status')
               )
             )
           ),
@@ -965,7 +965,7 @@
               },
               T('div', p.name.charAt(0), 'player-avatar'),
               T('div', [window.GamiezFirebase.UI.presenceDotEl(p.on), p.name + (i === g.seat ? ' (أنت)' : ''), window.GamiezFirebase.UI.offlineBadgeEl(p.on, true)], 'player-name'),
-              T('div', !p.alive ? 'مُقصى' : i === g.pres ? 'الرئيس' : i === g.chan ? 'المستشار' : !p.on ? 'غير متصل' : '', 'player-status'),
+              T('div', !p.alive ? 'مُقصى' : i === g.pres ? 'الرئيس' : i === g.chan ? 'المستشار' : !p.on && !v.localOffline ? 'غير متصل' : '', 'player-status'),
               T('div', '🟢 ' + p.green, 'player-green-counter')
             );
             return c;

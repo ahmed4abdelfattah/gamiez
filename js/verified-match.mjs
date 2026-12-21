@@ -43,12 +43,18 @@ export function turnSeat(type,s){
 }
 // One channel per active match. Realtime carries only revision numbers. Secrets are
 // fetched by an authenticated owner-only RPC and kept in memory.
-export function verifiedMatch({render,notice}) {
+export function verifiedMatch({render,notice,confirming=()=>{}}) {
  const {SUPABASE_URL,SUPABASE_ANON_KEY}=window.MARSAD_CONFIG
  const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{
   auth:{storageKey:'gamiez-verified-v1',detectSessionInUrl:false}
  })
  let active
+ function clearDecision(x){
+  if(!x.pending)return
+  clearTimeout(x.pending.timer)
+  x.pending=null
+  confirming(false)
+ }
  const fail=()=>notice(window.GamiezFirebase.isConnected()
   ?'محرك اللعبة مش متاح حاليًا. بنحاول نرجّع الاتصال…'
   :'تعذّر الاتصال بالقعدة. بنحاول نرجّع الاتصال…')
@@ -62,6 +68,7 @@ export function verifiedMatch({render,notice}) {
  function stop(){
   if(!active)return
   const x=active
+  clearDecision(x)
   active=null
   clearTimeout(x.replyTimer)
   clearTimeout(x.probe?.timer)
@@ -87,12 +94,16 @@ export function verifiedMatch({render,notice}) {
   if(error)throw Error(['illegal','stale'].includes(error.message)?error.message:'service')
   if(data.phase!=='removed'&&data.phase!=='cancelled')refreshPresence(x)
   if(!current(x)||data.rev<(x.state?.rev??0))return
+  if(x.pending && (data.rev>x.pending.rev || (name==='state' && x.pending.rechecking)))clearDecision(x)
   x.state=data
   clearTimeout(x.timeout)
   render(data)
   if(data.deadline){
    // A second seat takes over if the first did not advance the deadline.
-   const delay=Math.max(0,(data.botsDue||data.deadline)-data.now)+100+350*data.me
+   // Allow the first response + Realtime notification to arrive before
+   // another seat attempts the same automatic transition.
+   const backup=data.me>0 ? 850 : 0
+   const delay=Math.max(0,(data.botsDue||data.deadline)-data.now)+100+350*data.me+backup
    x.timeout=setTimeout(()=>{
     if(current(x)&&data.rev===x.state.rev)move({kind:'expire'}).catch(()=>{})
    },delay)
@@ -139,6 +150,7 @@ export function verifiedMatch({render,notice}) {
     event:'*',schema:'public',table:'gamiez_changes',filter:'room=eq.'+room
    },async event=>{
     if(!current(x)||x.leaving)return
+    if(event.new?.rev>x.state?.rev)clearTimeout(x.timeout)
     if(event.new?.rev>(x.state?.rev??-1))await rpc(x,'state').catch(()=>recover(x))
     // A same-revision notification asks the current seat to veto a
     // suspected disconnect. No extra traffic on ordinary revisions.
@@ -162,17 +174,45 @@ export function verifiedMatch({render,notice}) {
  }
  async function move(cmd,consent){
   const x=active
-  if(!x?.state||!current(x))throw Error('session')
+  if(!x?.state||!current(x)||x.leaving)throw Error('session')
+  const edgeCommand=['ready','start','again','moderate','kick'].includes(cmd.kind)
+  // Lobby consent uses the Firebase settings revision, not the SQL turn.
+  const rev=edgeCommand?x.state.rev:cmd.rev??x.state.rev
+  const decision=!edgeCommand&&cmd.kind!=='expire'
+  let pending
+  if(decision){
+   if(x.pending){
+    if(x.pending.kind!==cmd.kind)notice('استنى تأكيد الحركة الأولى.')
+    return
+   }
+   if(rev!==x.state.rev)throw Error('stale')
+   pending=x.pending={rev,kind:cmd.kind}
+   pending.timer=setTimeout(()=>confirming(true),1200)
+  }
   try{
-   if(['ready','start','again','moderate','kick'].includes(cmd.kind)){
+   if(edgeCommand){
     await edge(x,cmd.kind,consent)
     refreshPresence(x)
     await rpc(x,'state')
    }else await rpc(x,'move',{expected:cmd.rev??x.state.rev,cmd:encodeMove(cmd)})
   }catch(err){
    if(!current(x))return
-   await rpc(x,'state').catch(()=>recover(x))
+   // Keep the same decision fenced if both the reply and recovery read
+   // were lost. The next successful resync (or leaving) releases it.
+   if(pending)pending.rechecking=true
+   if(x.state.rev===rev)await rpc(x,'state').catch(()=>recover(x))
+   if(!current(x))return
+   // Local QA only. No room, seat, card, nickname or raw error payload.
+   if(typeof window.CustomEvent==='function'){
+    const automatic=cmd.kind==='expire'
+    const detail={action:decision||automatic?cmd.kind:'room',automatic,expected:rev,current:x.state.rev,
+     reason:['stale','illegal','changed'].includes(err.message)?err.message:'unconfirmed'}
+    window.dispatchEvent(new window.CustomEvent('gamiez:move-error',{detail}))
+   }
+   if(decision&&x.state.rev>rev&&err.message==='service')return
    if(cmd.kind!=='expire')throw err
+  }finally{
+   if(pending&&!pending.rechecking&&pending===x.pending)clearDecision(x)
   }
  }
  return {

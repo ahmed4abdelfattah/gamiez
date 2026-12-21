@@ -391,7 +391,7 @@
             players: pgPlayers.map(p => ({ ...p, on: rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
           };
         }
-        const v = { isHost: snap.isHost, sid: snap.sid, ready: pub.ready, set: pub.set || { ...DEFSET }, members, g: gView };
+        const v = { isHost: snap.isHost, localOffline: snap.localOffline, sid: snap.sid, ready: pub.ready, set: pub.set || { ...DEFSET }, members, g: gView };
         const key = JSON.stringify(v);
         if (key === lastKey) return;
         lastKey = key;
@@ -517,7 +517,7 @@
         el('div', { class: 'panel' }, T('h3', `على الترابيزة (${n}/8)`), el('div', { class: 'lobby' }, v.members.map(m => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline') },
           el('div', { class: 'pcv sm', 'data-s': 'idle' }, charSvg(m.c)),
           T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
-          T('small', m.host ? '👑 صاحب الترابيزة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل'),
+          T('small', m.host ? '👑 صاحب الترابيزة' : m.me ? 'انت' : v.localOffline ? 'حالة غير معروفة' : m.on ? 'جاهز' : 'غير متصل'),
           H_ && !m.me && B('طرد ❌', () => send({ type: 'kick', t: m.u }, { dedupeScope: 'unique' }), 'sm x'))))),
         el('div', { class: 'panel' }, T('h3', '⚙️ إعدادات اللعبة'), (() => {
           const set = v.set || DEFSET, upd = (k, d) => send({ type: 'set', set: { ...set, [k]: set[k] + d } }, { dedupeScope: 'unique' });

@@ -70,3 +70,16 @@ html, body { overflow-x: clip; }
   select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px !important; }
   a.btn, .home-link, .back-link, a.brand, header a { min-height: 44px; display: inline-flex; align-items: center; }
 }
+
+/* Shared verified-match feedback, including the custom Gold and Moon shells. */
+.gz-match-status {
+  position: fixed; z-index: 1000; pointer-events: none;
+  top: calc(62px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 92vw; box-sizing: border-box;
+  padding: 7px 14px; border-radius: 16px; background: #ffe396; color: #062d29;
+  text-align: center; font: bold 14px/1.5 system-ui, sans-serif;
+}
+.gz-unknown-presence :is(.gz-offline-badge,.gz-presence-dot) { display: none !important; }
+.gz-unknown-presence .gz-player-offline { border-color: transparent !important; opacity: 1 !important; }
+.gz-unknown-presence .gz-player-offline > * { opacity: 1 !important; filter: none !important; }
+.gz-sheet-exit { flex: none; min-height: 44px; min-width: 44px; }

@@ -609,3 +609,139 @@ test('a hung heartbeat retries at 4s and a late write cannot release its success
   assert.equal(await final, false);
   assert.equal(writes.length, 3);
 });
+
+// Simulate transport failures for every verified adapter. Game legality is
+// tested separately against the PostgreSQL referee.
+for(const [type,kind] of Object.entries({
+  eqlib7:'hit',gold:'build',moon:'place',phase10:'draw',phase20:'draw',
+  village:'dayVote',marsad:'guess',huroof:'press',atrash:'answer',aila:'buzz',
+  khalia:'pick',domino:'play',muamara:'vote','dmaghna-wahda':'guess',kelma:'draw',liarsbar:'liar'
+})) test(type+' shows slow confirmation, fences taps, and cancels a superseded automatic transition', async t => {
+  const { verifiedMatch } = await import('../js/verified-match.mjs');
+  t.mock.timers.enable({apis:['setTimeout']});
+  t.after(()=>match.stop());
+  const status={hidden:true}, uid='me', calls=[], events=[];
+  const win=new EventTarget(), doc=new EventTarget();
+  let offline=false, notify, finish, projection={rev:1,me:1,phase:'play',wait:{p:1}};
+  const db={
+    auth:{getSession:async()=>({data:{session:{}}})},
+    functions:{invoke:async()=>({data:{room:'test'}})},
+    channel:()=>({on(_,filter,fn){notify=fn;return this},subscribe(){}}),removeChannel(){},
+    rpc(name,args){
+      calls.push([name,args.cmd?.kind]);
+      return {abortSignal:()=>name==='gamiez_state'?(offline?{error:{message:'lost'}}:{data:projection}):new Promise(resolve=>{finish=resolve})};
+    }
+  };
+  Object.assign(win,{
+    CustomEvent, MARSAD_CONFIG:{}, supabase:{createClient:()=>db},
+    firebase:{auth:()=>({currentUser:{uid,getIdToken:async()=>'test'}})},
+    GamiezFirebase:{getEngine:()=>({}),isConnected:()=>true}
+  });
+  win.addEventListener('gamiez:move-error',e=>events.push(e.detail));
+  for(const [key,value] of Object.entries({window:win,document:doc,localStorage:{getItem:()=>uid}})){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key]);
+  }
+  const match=verifiedMatch({render(){},notice(){},confirming:on=>{status.hidden=!on}});
+  match.join('1234',uid,1,type);
+  await new Promise(setImmediate);
+  const first=match.move({type,kind,rev:1});
+  await match.move({type,kind,rev:1});
+  assert.equal(calls.length,2);
+  t.mock.timers.tick(1200);
+  assert.equal(status.hidden,false);
+  finish({data:{rev:2,me:1,phase:'play',deadline:2000,now:1000}});
+  await first;
+  assert.equal(status.hidden,true);
+  t.mock.timers.tick(1500);
+  assert.equal(calls.length,2);
+  projection={...projection,rev:3};
+  await notify({new:{rev:3}});
+  t.mock.timers.tick(3000);
+  await assert.rejects(match.move({type,kind,rev:1}),/stale/);
+  assert.deepEqual(calls.map(x=>x[0]),['gamiez_state','gamiez_move','gamiez_state']);
+  const rejected=match.move({type,kind,slot:2,i:0,rev:3});
+  finish({error:{message:'illegal'}});
+  await assert.rejects(rejected,/illegal/);
+  assert.deepEqual(events,[{action:kind,automatic:false,expected:3,current:3,reason:'illegal'}]);
+  assert.equal(calls.at(-1)[0],'gamiez_state');
+  t.mock.timers.tick(1500);
+  assert.equal(status.hidden,true);
+
+  // Losing both replies must never resend a decision. A fresh state read
+  // after reconnection allows the player to act again.
+  offline=true;
+  const lost=match.move({type,kind,rev:3});
+  finish({error:{message:'lost'}});
+  await assert.rejects(lost,/service/);
+  const afterLoss=calls.length;
+  await match.move({type,kind,rev:3});
+  assert.equal(calls.length,afterLoss);
+  offline=false;
+  projection={...projection,rev:4};
+  await notify({new:{rev:4}});
+  const resumed=match.move({type,kind,rev:4});
+  assert.equal(calls.length,afterLoss+2);
+  finish({data:{...projection,rev:5}});
+  await resumed;
+});
+
+test('verified lobby hides stale host controls locally and waits for confirmed promotion on reconnect', async t => {
+  const {verifiedLobby}=await import('../js/verified-lobby.mjs');
+  let connected=true, adapter, onConnection, view, banner, unknown, promote;
+  const win=new EventTarget(), doc=new EventTarget();
+  doc.body={
+    classList:{toggle(_,flag){unknown=flag},remove(){unknown=false}},
+    append(el){banner=el}
+  };
+  doc.createElement=()=>({setAttribute(){},remove(){banner=null}});
+  let manager=true;
+  const db={
+    auth:{getSession:async()=>({data:{session:{}}})},
+    functions:{invoke:async(_,args)=> {
+      if(args.body.op==='moderate')await new Promise(resolve=>{promote=resolve});
+      return {data:{room:'test'}};
+    }},
+    rpc:()=>({abortSignal:()=>({data:{phase:'play',players:[{},{}],manager,me:0,rev:2}})}),
+    channel:()=>({on(){return this},subscribe(){}}),removeChannel(){}
+  };
+  Object.assign(win,{
+    MARSAD_CONFIG:{},supabase:{createClient:()=>db},
+    firebase:{auth:()=>({currentUser:{uid:'me',getIdToken:async()=>'test'}})},
+    GamiezFirebase:{getEngine:()=>({}),isConnected:()=>connected,onConnectionChange:fn=>{onConnection=fn}},
+    GamiezRoomBridge:{create(a){adapter=a;return {serverNow:()=>20000}}}
+  });
+  t.after(()=>adapter.onLeft());
+  for(const [key,value] of Object.entries({window:win,document:doc,localStorage:{getItem:()=>'me'}})){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key]);
+  }
+  const room=verifiedLobby({update:v=>{view=v},exit(){},notice(){}},()=>({gameType:'domino'}));
+  const snapshot={sid:'me',roomCode:'1234',isHost:true,meta:{settings:{engine:'postgres-v1'},createdAt:1},
+    publicState:{seats:['me','guest'],locked:true},players:{me:{lastSeen:19000},guest:{lastSeen:19000}}};
+  adapter.onSnapshot(snapshot,{});
+  await new Promise(setImmediate);
+  assert.equal(view.host,true);
+  connected=false;
+  onConnection();
+  assert.equal(view.host,false);
+  assert.equal(unknown,true);
+  assert.match(banner.textContent,/غير معروفة/);
+  await assert.rejects(room.send({type:'kick'}),/manager/);
+  manager=false;
+  win.dispatchEvent(new Event('online'));
+  await new Promise(setImmediate);
+  connected=true;
+  onConnection();
+  await new Promise(setImmediate);
+  assert.equal(unknown,false);
+  assert.equal(view.host,false);
+  assert.match(banner.textContent,/استلام الإدارة/);
+  manager=true;
+  promote();
+  await new Promise(setImmediate);
+  assert.equal(view.host,true);
+  assert.equal(banner,null);
+});

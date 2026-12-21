@@ -71,7 +71,7 @@ const lobby = {
     const pub=snap.publicState;
     me=snap.sid;
     players=pub.seats.map((id,i)=>({...pub.players[id],nickname:pub.players[id].name,user_id:id,
-      is_host:id===snap.meta.hostSessionId,ready:pub.ready[i],online:snap.players[id]?.isConnected!==false}));
+      is_host:id===me?snap.isHost:id===snap.meta.hostSessionId,ready:pub.ready[i],online:snap.players[id]?.isConnected!==false}));
     room={status:"lobby",code:snap.roomCode};
     keycard=null;votes=[];selected=null;
     render();
@@ -86,7 +86,7 @@ const lobby = {
 function showMatch(v,snap,ids) {
   me=snap.sid;
   if(room?.now!==v.now)clockOffsetMs=v.now-Date.now();
-  players=v.players.map((p,i)=>({...p,nickname:p.name,user_id:ids[i],is_host:ids[i]===snap.meta.hostSessionId}));
+  players=v.players.map((p,i)=>({...p,nickname:p.name,user_id:ids[i],is_host:ids[i]===me?snap.isHost:ids[i]===snap.meta.hostSessionId}));
   votes=v.votes.map(p=>({...p,user_id:ids[p.seat]}));
   keycard=v.keycard||null;
   room={...v,code:snap.roomCode,phase:v.stage,status:v.phase==="over"?"finished":"playing",
@@ -122,7 +122,7 @@ function playerRow(p) {
   const div = document.createElement("div");
   div.className = "player" + (p.user_id === me ? " me" : "");
   div.innerHTML = `<span></span><span class="role">${p.is_host ? "👑 مضيف · " : ""}${p.role === "spymaster" ? "🔭 مرشد" : "👀 مراقب"}</span>`;
-  div.firstChild.textContent = p.nickname+(p.online?(p.ready?" ✓":""):" · غير متصل");
+  div.firstChild.textContent = p.nickname+(document.body.classList.contains('gz-unknown-presence')?"":p.online?(p.ready?" ✓":""):" · غير متصل");
   if(!p.online && myPlayer()?.is_host && !p.is_host){
     const remove=document.createElement("button");
     remove.className="btn small";remove.textContent="شيل الكرسي";

@@ -492,7 +492,7 @@
           };
         }
 
-        const v = { isHost: snap.isHost, sid: snap.sid, ready:pub.ready, set: pub.set || { ...DEFSET }, members, g: gView };
+        const v = { isHost: snap.isHost, localOffline: snap.localOffline, sid: snap.sid, ready:pub.ready, set: pub.set || { ...DEFSET }, members, g: gView };
         const key = JSON.stringify(v);
         if (key === lastKey) return;
         lastKey = key;
@@ -620,7 +620,7 @@
         el('div', { class: 'panel' }, T('h3', `المحاربين (${n}/4)`),
           el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline'), style: `border-color:${COL[i]}88` },
             T('div', AV[i], 'av2'), T('b', [window.GamiezFirebase.UI.presenceDotEl(m.on), m.n, window.GamiezFirebase.UI.offlineBadgeEl(m.on, true)]),
-            T('small', m.host ? '👑 صاحب الساحة' : m.me ? 'انت' : m.on ? 'جاهز' : 'غير متصل'),
+            T('small', m.host ? '👑 صاحب الساحة' : m.me ? 'انت' : v.localOffline ? 'حالة غير معروفة' : m.on ? 'جاهز' : 'غير متصل'),
             H_ && !m.me && B('طرد ❌', () => send({ type: 'kick', t: m.u }, { dedupeScope: 'unique' }), 'sm x'))))),
         el('div', { class: 'panel' }, T('h3', '⚙️ الإعدادات'),
           row('🎯 النقط لحد', opt([[100, '100'], [150, '150']], s.target, x => upd({ target: x }))),
@@ -806,6 +806,7 @@
       const logBox = el('details', { class: 'panel' }, el('summary', {}, '📜 سجل اللعب'), el('div', { class: 'log' }, g.log.map(l => T('div', l, 'lg'))));
       logBox.open = logOpen; logBox.ontoggle = () => (logOpen = logBox.open);
       const y = scrollY;
+      if (sheet) sheet.querySelector('.sheet').append(bridge.exitButton());
       screen(top, scores, board, dock, logBox, sheet);
       scrollTo(0, y);
       timerTick();

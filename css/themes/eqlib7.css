@@ -362,7 +362,7 @@ summary { cursor: pointer; font-weight: 800; }
 .pick-panel.steal { --edge: #dfbdff; background: linear-gradient(#303052, #131f34); }
 .pick-panel h2 { color: var(--edge); margin: 0; }
 .pick-panel .sub { margin: 0; color: #fff; }
-.pick-panel .choices { width: 100%; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.pick-panel .choices { width: 100%; min-height: 120px; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 .pick-row { margin: 6px 0; background: #0003; padding: 8px; border-radius: 16px; }
 .pick-cards { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 8px 0 4px; }
 .pick-card { cursor: pointer; border: none; background: transparent; padding: 0; border-radius: 12px; display: grid; justify-items: center; gap: 6px; }
@@ -401,3 +401,6 @@ summary { cursor: pointer; font-weight: 800; }
 @media(max-height:450px) { .customizer[open] .deck-total { position:static; } }
 .rs[data-count^="-"]::before { content:none; }
 .got.loss { color:#ff8795; }
+
+.unknown-seat { display: block; font-size: .75rem; color: #ffe396; }
+.sheet .sheet-exit { min-height: 44px; color: #ffd4cf; }

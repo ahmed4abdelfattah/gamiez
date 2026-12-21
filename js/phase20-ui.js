@@ -444,7 +444,7 @@ const lobbyAdapter = {
         players: pgPlayers.map(p => ({ ...p, on: p.removed ? false : rPlayers[p.u] ? rPlayers[p.u].isConnected !== false : true }))
       };
     }
-    const v = { rev:pub.rev || 0,isHost: snap.isHost, sid: snap.sid, set: clampSet(pub.options||pub.set||DEFSET), members, g: gView };
+    const v = { rev:pub.rev || 0,isHost: snap.isHost, localOffline: snap.localOffline, sid: snap.sid, set: clampSet(pub.options||pub.set||DEFSET), members, g: gView };
     const key = JSON.stringify(v);
     if (key === lastKey) return;
     lastKey = key;
@@ -562,7 +562,7 @@ function lobby(v) {
     el('div', { class: 'panel' }, T('h3', `اللاعبين (${n}/${MAXP})`),
       el('div', { class: 'lobby' }, v.members.map((m, i) => el('div', { class: 'guest' + (m.on ? '' : ' off gz-player-offline'), style: `border-color:${PC[i % PC.length]}99` },
         T('div', AV[i % AV.length], 'av2'), T('b', [FB.UI.presenceDotEl(m.on), m.n, FB.UI.offlineBadgeEl(m.on, true)]),
-        T('small', m.host ? '👑 صاحب الطاولة' : m.me ? 'انت' : !m.on ? 'غير متصل' : m.confirmed ? 'جاهز ✓' : 'مستنيين التأكيد'),
+        T('small', m.host ? '👑 صاحب الطاولة' : m.me ? 'انت' : v.localOffline ? 'حالة غير معروفة' : !m.on ? 'غير متصل' : m.confirmed ? 'جاهز ✓' : 'مستنيين التأكيد'),
         H_ && !m.me && bridge.kickButton(m.n,m.u))))),
     el('div', { class: 'panel' }, T('h3', '⚡ الوضع السريع والإعدادات'),
       row('📋 ترتيب المراحل', opt([['seq', 'بالترتيب'], ['any', 'اختيار حر']], s.order, x => upd({ order: x }))),
@@ -916,6 +916,7 @@ function render() {
   if(active && pl.scrollHeight>pl.clientHeight)
     pl.scrollTop=active.getBoundingClientRect().top-pl.getBoundingClientRect().top-5;
   if (sheet) {
+    sheet.querySelector('.sheet').append(bridge.exitButton());
     for (const node of $('view').children) node.inert = node!==sheet;
     sheet.querySelector('button:enabled')?.focus({preventScroll:true});
   }

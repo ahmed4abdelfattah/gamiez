@@ -274,7 +274,7 @@
         const rPlayers = snap.players || {};
         const players = (pub.players || []).map(p => ({ ...p, on: rPlayers[p.id] ? rPlayers[p.id].isConnected !== false : true }));
         const v = {
-          you: snap.sid, ready:pub.ready, review:pub.review, host: pub.host || (snap.meta && snap.meta.hostSessionId), isHost: snap.isHost,
+          you: snap.sid, ready:pub.ready, review:pub.review, host: pub.host || (snap.meta && snap.meta.hostSessionId), isHost: snap.isHost, localOffline: snap.localOffline,
           gid: pub.gid || '', phase: pub.phase || 'lobby', time: pub.time || 30, egy: pub.egy !== false,
           players, word: pub.word || null, turn: pub.turn || null, n: pub.n || 0, msg: pub.msg || '',
           hand: priv.hand || null, reject: priv.reject || null, deck: pub.deck || 0, hist: pub.hist || null, winner: pub.winner || null
@@ -381,7 +381,7 @@
         const n = v.players.filter(p => p.on).length;
         return show(title(), el('div', { class: 'box center' }, P('كود القعدة'), el('div', { class: 'code' }, [...code].map(c => el('span', {}, c))),
           link && B('📨 انسخ لينك الدعوة', e => { const b = e.currentTarget; navigator.clipboard.writeText(link).then(() => (b.textContent = 'اتنسخ ✅'), () => (b.textContent = link)); }, 'ghost sm')),
-          el('h3', {}, `على التربيزة (${n})`), el('div', { class: 'lobby' }, v.players.map(p => el('div', { class: 'guest' + (p.on ? '' : ' off gz-player-offline') }, ava(p.n), el('b', {}, FB.UI.presenceDotEl(p.on), p.n, FB.UI.offlineBadgeEl(p.on, true)), el('small', {}, p.id === v.host ? '⭐ صاحب القعدة' : p.id === v.you ? 'إنت' : p.on ? 'جاهز' : 'غير متصل')))),
+          el('h3', {}, `على التربيزة (${n})`), el('div', { class: 'lobby' }, v.players.map(p => el('div', { class: 'guest' + (p.on ? '' : ' off gz-player-offline') }, ava(p.n), el('b', {}, FB.UI.presenceDotEl(p.on), p.n, FB.UI.offlineBadgeEl(p.on, true)), el('small', {}, p.id === v.host ? '⭐ صاحب القعدة' : p.id === v.you ? 'إنت' : v.localOffline ? 'حالة غير معروفة' : p.on ? 'جاهز' : 'غير متصل')))),
           isH ? [time, dic, B('🎬 يلا نلعب', () => send({ type: 'start' }, { dedupeScope: 'phase' }), 'big', n < 2 || v.ready?.includes(false)), n < 2 && P('محتاجين لاعبين على الأقل')] : [B('أنا جاهز',()=>send({type:'ready'})),P(`وقت الدور ${v.time} ثانية · ${v.egy ? 'فصحى وعامية' : 'فصحى بس'} · مستنيين صاحب القعدة`)], how());
       }
 
@@ -447,6 +447,7 @@
             el('div', { class: 'abc' }, LETTERS.map(l => B(l, () => { joker = l; jokerModalOpen = false; Sound.play('pick'); render(); }, joker === l ? 'on' : '')))));
       }
 
+      if (jokerModal) jokerModal.querySelector('.km-modal').append(bridge.exitButton());
       show(head, el('div', { class: 'bar' }, el('div', { class: 'turn' + (mine ? ' me' : '') }, mine ? 'دورك! 🎯' : 'دور ' + name(v.turn)), timer),
         trail, table(!!mine),
         el('div', { class: 'msg ' + tone, role: 'status' }, v.msg),

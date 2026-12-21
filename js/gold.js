@@ -107,7 +107,7 @@ function opponent(p,i){
  const target=v.duel?.target===i
  const exposed=chosen.length===1 && v.options.some(m=>m.kind==='raid' && m.target===i && m.cards[0]===chosen[0])
  return `<article class="rival ${v.active===i?'active':''} ${target||exposed?'target':''}">
- <b>${i===v.dealer?'♛ ':''}${who(i)}${p.online===false?'<small> · '+t('غير متصل','Offline')+'</small>':''}</b>
+ <b>${i===v.dealer?'♛ ':''}${who(i)}${p.online===false&&!v.localOffline?'<small> · '+t('غير متصل','Offline')+'</small>':''}</b>
  <div class="mini" id="seat${i}">${Array.from({length:p.count},back).join('')} <small>×${p.count}</small></div>
  ${stack(p,i)}</article>`
 }
@@ -316,7 +316,7 @@ function motion(old,before){
 function update(next){
  if(v && next.instance===v.instance && next.rev<v.rev)return
  if(v && next.instance===v.instance && next.rev===v.rev){
-  if(JSON.stringify(v.ready)===JSON.stringify(next.ready)&&next.host===v.host && v.players.every((p,i)=>p.online===next.players[i].online))return
+  if(JSON.stringify(v.ready)===JSON.stringify(next.ready)&&next.host===v.host && v.localOffline===next.localOffline && v.players.every((p,i)=>p.online===next.players[i].online))return
   v=next
   render()
   return

@@ -3,16 +3,34 @@ import {verifiedMatch,turnSeat} from './verified-match.mjs'
 // server view or deck into the Firebase adapter or its host snapshot.
 export function verifiedLobby({update,exit,error,notice},createLobby,settings,hooks={}){
  let snap,ctx,table,locked,claiming
- const game=verifiedMatch({notice,render:value=>{table=value;paint()}})
- const lobby=createLobby({update:next=>update({...next,instance:'lobby'}),exit,error})
+ let status,waiting=false
+ function showStatus(){
+  if(!snap||typeof document==='undefined'||!document.body)return
+  const claimingHost=connected&&snap.isHost&&table?.manager===false&&!['over','lobby'].includes(table.phase)
+  document.body.classList.toggle('gz-unknown-presence',!connected)
+  const text=[!connected&&'اتصالك بالقعدة مقطوع · حالة اللاعبين غير معروفة',
+   claimingHost&&'جاري استلام الإدارة…',waiting&&'بانتظار تأكيد الحركة…'].filter(Boolean).join(' · ')
+  if(!text){status?.remove();status=null;return}
+  if(!status){
+   status=document.createElement('div')
+   status.className='gz-match-status'
+   status.setAttribute('role','status')
+   document.body.append(status)
+  }
+  if(status.textContent!==text)status.textContent=text
+ }
+ const game=verifiedMatch({notice,confirming:value=>{waiting=value;showStatus()},render:value=>{table=value;paint()}})
+ const lobby=createLobby({update:next=>update({...next,instance:'lobby',localOffline:!connected}),exit,error})
  const type=lobby.gameType
  const cardRoom=['eqlib7','phase10','phase20'].includes(type)
- let leaving=false, badgeTimer, rawPlayers
+ let leaving=false, badgeTimer, rawPlayers, connected, retryClaim
  // Only smooth the displayed badge. Keep raw presence for host elections.
  function refreshBadges(force=false){
   if(!snap)return
   const now=room.serverNow()
-  let changed=false
+  const onlineHere=window.GamiezFirebase.isConnected()
+  let changed=onlineHere!==connected
+  connected=onlineHere
   const players={}
   for(const [id,p] of Object.entries(rawPlayers)){
    const online=Number.isFinite(p.lastSeen)?now-p.lastSeen<=15000:p.isOnline===true
@@ -20,7 +38,7 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
    players[id]={...p,isOnline:online,isConnected:online}
   }
   if(!changed&&!force)return
-  snap={...snap,players}
+  snap={...snap,players,localOffline:!connected}
   paint()
  }
  async function removed(){
@@ -35,6 +53,7 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
  }
  const adapter={
   ...lobby,
+  recoverLobbyHost:true,
   restoreState(s,c){
    if(s.phase!=='lobby')throw Error('legacy')
    return s.locked?s:lobby.restoreState(s,c)
@@ -100,10 +119,17 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
   }
  }
  const room=window.GamiezRoomBridge.create(adapter)
+ window.GamiezFirebase.onConnectionChange?.(()=>refreshBadges())
  function clean(){
   clearInterval(badgeTimer)
+  clearTimeout(retryClaim)
+  claiming=retryClaim=connected=null
   badgeTimer=rawPlayers=null
   game.stop()
+  status?.remove()
+  status=null
+  waiting=false
+  document.body?.classList.remove('gz-unknown-presence')
   snap=ctx=table=locked=null
   exit()
  }
@@ -115,29 +141,48 @@ export function verifiedLobby({update,exit,error,notice},createLobby,settings,ho
    return
   }
   const playing=table.phase!=='lobby'
-  if(snap.isHost&&!!snap.publicState.locked!==playing&&locked!==playing){
+  showStatus()
+  // Never change the roster or election data to hide stale controls.
+  const managerReady=!playing||table.phase==='over'||table.manager!==false
+  const view={...snap,isHost:snap.isHost&&connected&&managerReady}
+  if(connected&&snap.isHost&&!!snap.publicState.locked!==playing&&locked!==playing){
    locked=playing
    room.send({type:'lock',locked:playing},{dedupeScope:'unique'}).catch(()=>{locked=null;notice('تعذّر تحديث القعدة')})
   }
-  if(cardRoom && playing && snap.isHost && snap.publicState.locked){
+  if(connected && cardRoom && playing && snap.isHost && snap.publicState.locked){
    const pub=snap.publicState
    const ids=table.players.flatMap((p,i)=>p.removed&&!pub.removedSeats?.includes(i)?[pub.seats[i]]:[])
    if(ids.length)room.send({type:'removedSeats',ids},{dedupeScope:'unique'}).catch(()=>notice('تعذّر تحديث الكراسي'))
   }
-  if(!playing){if(!snap.publicState.locked)(hooks.lobby||lobby.onSnapshot)(snap,ctx);return}
-  if(table.manager===false&&snap.isHost&&playing&&table.phase!=='over'&&!claiming){
-   claiming=true
-   game.move({kind:'moderate'}).catch(()=>notice('تعذّر استلام إدارة الجولة')).finally(()=>{claiming=false})
+  if(!playing){if(!snap.publicState.locked)(hooks.lobby||lobby.onSnapshot)(view,ctx);return}
+  if(connected&&table.manager===false&&snap.isHost&&playing&&table.phase!=='over'&&!claiming&&!retryClaim){
+   const attempt=claiming={}
+   game.move({kind:'moderate'}).catch(()=>{
+    if(claiming!==attempt)return
+    notice('تعذّر استلام إدارة الجولة. هنحاول تاني.')
+    retryClaim=setTimeout(()=>{retryClaim=null;paint()},5000)
+   }).finally(()=>{if(claiming===attempt)claiming=null})
   }
   const players=table.players.map((p,i)=>({...p,online:p.bot||ctx.isOnline(snap.publicState.seats[i])}))
   const actor=turnSeat(type,table)
   const away=snap.isHost && table.manager!==false && players[actor]?.online===false && !players[actor].removed
   const target=away&&window.GamiezFirebase.isConnected()?snap.publicState.seats[actor]:null
   game.watchOffline(target,table.rev,rawPlayers[target]?.lastSeen)
-  update({...table,players,code:snap.roomCode,host:snap.isHost,instance:'verified'},snap)
+  const shown={...table,players,code:snap.roomCode,host:view.isHost,instance:'verified',localOffline:!connected}
+  if(!view.isHost&&shown.manager===true)shown.manager=false
+  update(shown,view)
  }
  return {...room,
   async send(a,opts){
+   const kind=a.kind||a.type
+   // A team lead may force a reveal in dmaghna-wahda. Village
+   // discussion skips and vote confirmations are individual decisions.
+   if(['kick','start','again','abort','removeOffline','hostKick','hostSetTimer','hostAdjustRole','hostSyncVillagers','hostToggleCustomRoles','hostExtendVote'].includes(kind)||
+      (kind==='force'&&type!=='dmaghna-wahda')||
+      (table?.phase==='lobby'&&['set','settings','bot','remove','mode','rounds'].includes(kind))){
+    if(!snap?.isHost||!window.GamiezFirebase.isConnected()||
+       (table?.manager===false&&!['over','lobby'].includes(table.phase)))throw Error('manager')
+   }
    if(cardRoom && a.type==='kick'){
     if(!snap?.isHost || !table || a.uid===snap.sid || !snap.publicState.seats.includes(a.uid))return
     if(table.phase==='lobby')return room.send({...a,t:a.uid,rev:snap.publicState.rev,match:'lobby'},opts)
@@ -305,7 +350,19 @@ export function verifiedTable(base,options,commands,renderTable){
   }
   return panel
  }
- return {...room,kickButton,kickPanel,
+ function exitButton(){
+  const button=document.createElement('button')
+  button.type='button'
+  button.className='btn ghost gz-sheet-exit'
+  button.textContent='خروج من القعدة'
+  button.onclick=()=>{
+   if(window.confirm('تخرج من القعدة؟ تقدر ترجع بنفس الحساب لو الماتش لسه شغّال.')){
+    document.getElementById('gz-leave-btn').click()
+   }
+  }
+  return button
+ }
+ return {...room,kickButton,kickPanel,exitButton,
   remainingMs:()=>Math.max(0,deadline-room.serverNow()),
   async send(a,opts){
    try{
@@ -314,7 +371,7 @@ export function verifiedTable(base,options,commands,renderTable){
      return await room.send({...a,type:base.gameType,kind:a.type==='lobby'?'again':a.type,rev:revision},opts)
     }
     return await room.send(a,opts)
-   }catch{notice('الحركة ما اتسجلتش. راجع الدور وتأكيد اللاعبين وحاول تاني.')}
+   }catch{notice('تعذّر تأكيد الحركة. راجع اللعبة والدور قبل المحاولة تاني.')}
   }
  }
 }
@@ -374,6 +431,6 @@ export function verifiedSeats(base,{options,commands,lobbyActions,render,notice}
     if(cmd.target<0&&!['skip','decoy'].includes(a.targetId))throw Error('target')
    }
    return await room.send(cmd,opts)
-  }catch{notice('الحركة ما اتسجّلتش. راجع الدور وجاهزية اللاعبين وحاول تاني.')}
+  }catch{notice('تعذّر تأكيد الحركة. راجع اللعبة والدور قبل المحاولة تاني.')}
  }}
 }
