@@ -1,0 +1,474 @@
+/* ============================================================================
+   GPU-Accelerated 3D Animation Effects & Motion Design (60fps Mobile-First)
+   Strictly animates transform & opacity + honors prefers-reduced-motion.
+   ============================================================================ */
+
+/* 3D Perspective Stage & Screen Transitions */
+.ms-stage-perspective {
+  perspective: var(--persp);
+  transform-style: preserve-3d;
+}
+
+.ms-screen {
+  animation: msScreenEnter 320ms var(--ease-spring) both;
+}
+
+@keyframes msScreenEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(-24px, 6px, -24px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 3D Stacked Question Card Deck & Perspective Flip */
+.ms-card-stack-wrap {
+  position: relative;
+  perspective: var(--persp);
+  padding-bottom: 18px;
+}
+
+.ms-peek-card {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  bottom: 18px;
+  border-radius: 22px;
+  background: var(--surface-slate);
+  border: 1.5px solid var(--border-slate);
+  pointer-events: none;
+  transition: transform 280ms var(--ease-spring), opacity 280ms ease;
+}
+
+.ms-peek-1 {
+  transform: translate3d(0, 8px, -22px) scale(0.95);
+  opacity: 0.55;
+  z-index: 1;
+}
+
+.ms-peek-2 {
+  transform: translate3d(0, 15px, -44px) scale(0.9);
+  opacity: 0.28;
+  z-index: 0;
+}
+
+.ms-flip-scene {
+  position: relative;
+  z-index: 3;
+  perspective: var(--persp);
+}
+
+.ms-flip-card {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 420ms var(--ease-spring);
+}
+
+.ms-flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.ms-flip-card.is-entering {
+  animation: msCardFlipIn 360ms var(--ease-spring) both;
+}
+
+.ms-flip-card.is-exiting {
+  animation: msCardFlipOut 190ms var(--ease-exit) both;
+}
+
+@keyframes msCardFlipIn {
+  0% {
+    opacity: 0;
+    transform: rotateY(88deg) scale(0.96);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes msCardFlipOut {
+  0% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotateY(-88deg) scale(0.95);
+  }
+}
+
+.ms-card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: var(--r-card);
+  background: var(--surface-slate);
+  border: 1.5px solid var(--border-slate);
+  box-shadow: var(--shadow-l2);
+  padding: 20px 20px 22px;
+  min-height: 210px;
+}
+
+.ms-card-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  overflow-y: auto;
+  background: linear-gradient(155deg, #162238 0%, #111b2e 100%);
+}
+
+/* 3D Tilt & Specular Sheen Media Card */
+.ms-tilt-media {
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transition: transform 240ms var(--ease-press), box-shadow 240ms ease;
+  will-change: transform;
+  --sx: 50%;
+  --sy: 30%;
+}
+
+.ms-tilt-media.is-tilting {
+  transition: transform 60ms linear;
+}
+
+.ms-tilt-media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--sx) var(--sy),
+    rgba(248, 250, 252, 0.22) 0%,
+    rgba(56, 189, 248, 0.08) 28%,
+    transparent 62%
+  );
+  opacity: 0.7;
+  mix-blend-mode: screen;
+}
+
+/* Tactile Extruded 3D Buttons & Answer Tiles */
+.ms-btn-3d {
+  position: relative;
+  border: 0;
+  border-radius: var(--r-tile);
+  background: var(--cyan);
+  color: var(--bg-navy);
+  font-family: var(--font-ar);
+  font-weight: 800;
+  font-size: 17px;
+  min-height: 52px;
+  padding: 12px 22px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 6px 0 var(--cyan-lip), var(--shadow-cta-glow);
+  transform: translate3d(0, 0, 0);
+  transition: transform 100ms var(--ease-press), box-shadow 100ms var(--ease-press), background 140ms ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ms-btn-3d:hover:not(:disabled) {
+  background: var(--cyan-hover);
+  transform: translate3d(0, -1px, 0);
+  box-shadow: 0 7px 0 var(--cyan-lip), var(--shadow-cta-glow);
+}
+
+.ms-btn-3d:active:not(:disabled) {
+  transform: translate3d(0, 6px, 0);
+  box-shadow: 0 0 0 var(--cyan-lip), 0 2px 6px rgba(11, 17, 32, 0.55);
+}
+
+.ms-btn-3d:disabled {
+  background: var(--border-slate);
+  color: var(--text-secondary);
+  box-shadow: 0 4px 0 #111827;
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.ms-btn-3d.is-secondary {
+  background: var(--surface-slate);
+  color: var(--text-primary);
+  border: 1.5px solid var(--border-slate);
+  box-shadow: 0 4px 0 var(--border-lip), var(--shadow-l1);
+}
+
+.ms-btn-3d.is-secondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.ms-btn-3d.is-secondary:active:not(:disabled) {
+  transform: translate3d(0, 4px, 0);
+  box-shadow: 0 0 0 var(--border-lip), 0 2px 6px rgba(11, 17, 32, 0.45);
+}
+
+.ms-btn-3d.is-gold {
+  background: var(--gold);
+  color: var(--bg-navy);
+  box-shadow: 0 6px 0 var(--gold-lip), var(--shadow-gold-glow);
+}
+
+.ms-btn-3d.is-gold:active:not(:disabled) {
+  transform: translate3d(0, 6px, 0);
+  box-shadow: 0 0 0 var(--gold-lip);
+}
+
+/* Correct Pop & Incorrect Damped 3D Wobble */
+.ms-opt.is-correct {
+  background: color-mix(in srgb, var(--emerald) 16%, var(--surface-slate));
+  border-color: var(--emerald);
+  box-shadow: 0 4px 0 var(--emerald-lip), var(--shadow-correct-glow);
+  animation: msCorrectPop 320ms var(--ease-spring) both;
+}
+
+@keyframes msCorrectPop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  45% {
+    transform: translate3d(0, -2px, 16px) scale(1.04);
+  }
+  100% {
+    transform: translate3d(0, 0, 4px) scale(1.01);
+  }
+}
+
+.ms-opt.is-reveal {
+  background: color-mix(in srgb, var(--emerald) 9%, var(--surface-slate));
+  border-color: rgba(52, 211, 153, 0.8);
+  box-shadow: 0 4px 0 rgba(5, 150, 105, 0.78), var(--shadow-l1);
+}
+
+.ms-opt.is-wrong {
+  background: color-mix(in srgb, var(--rose) 14%, var(--surface-slate));
+  border-color: var(--rose);
+  box-shadow: 0 4px 0 var(--rose-lip), var(--shadow-rose-glow);
+  animation: msWrongWobble 260ms var(--ease-press) both;
+}
+
+@keyframes msWrongWobble {
+  0% { transform: perspective(900px) rotateY(0deg) translate3d(0, 0, 0); }
+  20% { transform: perspective(900px) rotateY(6deg) translate3d(6px, 0, 0); }
+  45% { transform: perspective(900px) rotateY(-6deg) translate3d(-6px, 0, 0); }
+  68% { transform: perspective(900px) rotateY(3deg) translate3d(3px, 0, 0); }
+  86% { transform: perspective(900px) rotateY(-1.5deg) translate3d(-1.5px, 0, 0); }
+  100% { transform: perspective(900px) rotateY(0deg) translate3d(0, 0, 0); }
+}
+
+/* Answer Stagger Entry */
+.ms-opt-enter {
+  animation: msOptSlideUp 280ms var(--ease-press) both;
+}
+
+@keyframes msOptSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Streak 3D Crystal Spin & Sheen */
+.ms-streak-crystal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+}
+
+.ms-streak-crystal.is-milestone {
+  animation: msCrystalSpin 420ms var(--ease-spring) both;
+}
+
+@keyframes msCrystalSpin {
+  0% { transform: perspective(800px) rotateY(0deg) scale(1); }
+  50% { transform: perspective(800px) rotateY(180deg) scale(1.26); }
+  100% { transform: perspective(800px) rotateY(360deg) scale(1); }
+}
+
+/* Score HUD Bump */
+.is-score-bump {
+  animation: msScoreBump 280ms var(--ease-spring) both;
+}
+
+@keyframes msScoreBump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+/* Floating 3D Score Burst Flying to Scoreboard */
+.ms-float-burst {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--emerald);
+  color: var(--bg-navy);
+  font-weight: 800;
+  box-shadow: var(--shadow-correct-glow);
+  opacity: 0;
+  transform: translate3d(-50%, 0, 0) rotateX(-14deg) scale(0.8);
+  transition: transform 340ms var(--ease-spring), opacity 220ms ease;
+}
+
+.ms-float-burst.is-flying {
+  transition: transform 520ms var(--ease-exit), opacity 480ms ease;
+}
+
+.ms-float-burst.is-gold {
+  background: var(--gold);
+  box-shadow: var(--shadow-gold-glow);
+}
+
+.ms-float-main {
+  font-size: 16px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-float-sub {
+  font-size: 10px;
+  line-height: 1.1;
+  opacity: 0.9;
+}
+
+/* 3D Stage Intro Banner */
+.ms-stage-banner {
+  perspective: 900px;
+  text-align: center;
+}
+
+.ms-stage-banner-card {
+  animation: msBannerDrop 520ms var(--ease-spring) both;
+}
+
+@keyframes msBannerDrop {
+  0% {
+    opacity: 0;
+    transform: rotateX(28deg) translate3d(0, 32px, -40px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateX(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 3D Final Podium & Rotating Trophy */
+.ms-trophy-3d {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: msTrophyFloat 3.6s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+@keyframes msTrophyFloat {
+  0%, 100% { transform: perspective(800px) rotateY(-12deg) translate3d(0, 0, 0); }
+  50% { transform: perspective(800px) rotateY(12deg) translate3d(0, -8px, 14px); }
+}
+
+.ms-results-hero {
+  animation: msResultsTilt 380ms var(--ease-spring) both;
+}
+
+@keyframes msResultsTilt {
+  0% {
+    opacity: 0;
+    transform: perspective(950px) rotateX(12deg) translate3d(0, 22px, -16px);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(950px) rotateX(0deg) translate3d(0, 0, 0);
+  }
+}
+
+.ms-podium-col {
+  transform-style: preserve-3d;
+  animation: msPodiumRise 520ms var(--ease-spring) both;
+}
+
+@keyframes msPodiumRise {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) rotateX(18deg) translate3d(0, 42px, -24px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* 3D Animated Audio Equalizer Bars */
+.ms-eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+}
+
+.ms-eq-bar {
+  width: 5px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, var(--cyan) 0%, var(--emerald) 100%);
+  height: 10px;
+  transform-origin: bottom;
+  transition: transform 150ms ease;
+}
+
+.ms-eq-bars.is-playing .ms-eq-bar {
+  animation: msEqPulse 680ms ease-in-out infinite alternate;
+}
+
+.ms-eq-bars.is-playing .ms-eq-bar:nth-child(2) { animation-delay: 110ms; }
+.ms-eq-bars.is-playing .ms-eq-bar:nth-child(3) { animation-delay: 240ms; }
+.ms-eq-bars.is-playing .ms-eq-bar:nth-child(4) { animation-delay: 70ms; }
+.ms-eq-bars.is-playing .ms-eq-bar:nth-child(5) { animation-delay: 300ms; }
+.ms-eq-bars.is-playing .ms-eq-bar:nth-child(6) { animation-delay: 170ms; }
+.ms-eq-bars.is-playing .ms-eq-bar:nth-child(7) { animation-delay: 360ms; }
+
+@keyframes msEqPulse {
+  0% { transform: scaleY(0.4); opacity: 0.65; }
+  100% { transform: scaleY(3.1); opacity: 1; }
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .ms-flip-card.is-flipped {
+    transform: rotateY(180deg);
+  }
+}

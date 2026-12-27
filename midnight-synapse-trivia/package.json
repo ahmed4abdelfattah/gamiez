@@ -1,0 +1,29 @@
+{
+  "name": "midnight-synapse-trivia",
+  "version": "1.0.0",
+  "description": "Arabic (RTL) mobile-first 3D multiplayer trivia & party game featuring Solo & 2-Team scoring engine, 18 multimedia catalogs, and PostgreSQL/Supabase schema.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "dev": "node scripts/dev_server.js",
+    "start": "node scripts/dev_server.js",
+    "validate": "node scripts/seed_and_validate.js",
+    "seed": "node scripts/seed_and_validate.js --write-sql",
+    "verify-media": "node scripts/verify_media.js",
+    "fetch-tmdb": "node scripts/fetch_tmdb_portraits.js",
+    "test": "node --test tests/scoring_and_data.test.mjs"
+  },
+  "keywords": [
+    "trivia",
+    "arabic",
+    "rtl",
+    "party-game",
+    "3d-css",
+    "postgresql",
+    "supabase"
+  ],
+  "license": "MIT"
+}

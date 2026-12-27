@@ -1,0 +1,82 @@
+/* ============================================================================
+   Midnight Synapse Design System Tokens
+   Strictly matched to the approved UI/UX & 3D Motion Specification
+   ============================================================================ */
+
+:root {
+  /* Core Palette — Dark Mode */
+  --bg-navy: #0B1120;
+  --surface-slate: #162032;
+  --surface-hover: #1C2A42;
+  --surface-pressed: #1A273D;
+  --border-slate: #24344D;
+  --border-lip: #1B283C;
+
+  /* Semantic Accents & 3D Lips (15–20% darker) */
+  --cyan: #38BDF8;
+  --cyan-hover: #53C8FA;
+  --cyan-lip: #0284C7;
+  --cyan-tint: rgba(56, 189, 248, 0.12);
+
+  --gold: #FBBF24;
+  --gold-lip: #B45309;
+  --gold-tint: rgba(251, 191, 36, 0.14);
+
+  --emerald: #34D399;
+  --emerald-lip: #059669;
+  --emerald-tint: rgba(52, 211, 153, 0.16);
+
+  --rose: #FB7185;
+  --rose-lip: #BE123C;
+  --rose-tint: rgba(251, 113, 133, 0.14);
+
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+
+  /* Typography */
+  --font-ar: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+
+  /* Spacing Scale (8pt base) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 28px;
+  --sp-8: 32px;
+
+  /* Radius Scale */
+  --r-key: 10px;
+  --r-tile: 16px;
+  --r-card: 24px;
+  --r-pill: 999px;
+
+  /* Multi-layered Navy Elevation Shadows (Zero pure black) */
+  --shadow-l1:
+    0 8px 18px -4px rgba(11, 17, 32, 0.55),
+    inset 0 1px 0 rgba(248, 250, 252, 0.06);
+  --shadow-l2:
+    0 16px 36px rgba(11, 17, 32, 0.55),
+    0 4px 10px rgba(11, 17, 32, 0.4),
+    inset 0 1px 0 rgba(248, 250, 252, 0.08);
+  --shadow-cta-glow:
+    0 12px 28px rgba(11, 17, 32, 0.5),
+    0 8px 24px rgba(56, 189, 248, 0.24),
+    inset 0 1px 0 rgba(248, 250, 252, 0.3);
+  --shadow-correct-glow:
+    0 14px 30px rgba(11, 17, 32, 0.5),
+    0 6px 22px rgba(52, 211, 153, 0.3);
+  --shadow-rose-glow:
+    0 12px 26px rgba(11, 17, 32, 0.48),
+    0 6px 20px rgba(251, 113, 133, 0.24);
+  --shadow-gold-glow:
+    0 12px 28px rgba(11, 17, 32, 0.48),
+    0 6px 24px rgba(251, 191, 36, 0.28);
+
+  /* Motion Timing & Perspective */
+  --persp: 900px;
+  --ease-press: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
+}
