@@ -58,7 +58,7 @@
     banner.hidden = !offline && !sdkFailed && !cacheFailed;
     if (banner.hidden) return;
     banner.innerHTML = offline
-      ? 'الاتصال مقطوع. للعب على جهاز واحد اختار <a href="huroof.html">حروف وثواني</a> أو <a href="gold.html">دار الدهب</a>'
+      ? 'الاتصال مقطوع. للعب على جهاز واحد اختار <a href="huroof.html">حروف وثواني</a> أو <a href="gold.html">دار الدهب</a> أو <a href="midnight-synapse-trivia/index.html">نبض المعرفة</a>'
       : sdkFailed ? 'تعذّر تحميل خدمات اللعب أونلاين.' : 'تعذّر حفظ الألعاب للاستخدام بدون إنترنت.';
     const retry = document.createElement('button');
     retry.textContent = 'إعادة المحاولة';
@@ -70,7 +70,7 @@
   window.addEventListener('pageshow', update);
   update();
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register('./sw.js').then(registration => {
+    navigator.serviceWorker.register(new URL('../sw.js', document.currentScript.src)).then(registration => {
       const worker = registration.installing;
       if (worker) worker.addEventListener('statechange', () => {
         if (worker.state === 'redundant' && !registration.active) {

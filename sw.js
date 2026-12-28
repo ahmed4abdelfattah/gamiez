@@ -2,8 +2,24 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '36';
+const version = prefix + '38';
 const assets = [
+  'trivia.html', 'css/trivia.css', 'js/trivia.mjs', 'js/trivia-room.mjs',
+  ...[
+    'index.html',
+    'data/questions_db.json',
+    'styles/animations-3d.css',
+    'styles/app.css',
+    'styles/tokens.css',
+    'src/app.js',
+    'src/components/category_wheel.js',
+    'src/components/question_renderer.js',
+    'src/engine/audio_sfx.js',
+    'src/engine/game_state.js',
+    'src/engine/mental_math_gen.js',
+    'src/engine/scoring.js',
+    'src/engine/tilt_and_fx.js',
+  ].map(path => 'midnight-synapse-trivia/' + path),
   'phase20.html','js/phase20-engine.js','js/phase20-expansion.js','js/phase20-sfx.js','js/phase20-ui.js','css/themes/phase20.css',
   'js/phase10-expansion.js', 'js/phase10-ui.js', 'css/themes/phase10.css',
   'marsad.html', 'css/marsad.css', 'js/marsad.js', 'js/marsad-config.js',

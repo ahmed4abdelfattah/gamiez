@@ -19,6 +19,7 @@ function esc(str) {
 }
 
 export function renderQuestionCard({
+  onUnavailable,
   hostEl,
   question,
   category,
@@ -35,26 +36,26 @@ export function renderQuestionCard({
   if (cardType === 'flag') {
     mediaMarkup = `
       <div class="ms-media-box is-flag ms-tilt-media" data-tilt="1">
-        <img src="${esc(question.media_url)}" alt="${esc(question.media_fallback_label || 'علم دولة')}" referrerpolicy="no-referrer" loading="eager">
+        <img src="${esc(question.media_url)}" alt="صورة السؤال" referrerpolicy="no-referrer" loading="eager">
       </div>
     `;
   } else if (cardType === 'photo') {
     mediaMarkup = `
       <div class="ms-media-box is-photo ms-tilt-media" data-tilt="1">
-        <img src="${esc(question.media_url)}" alt="${esc(question.media_fallback_label || 'صورة السؤال')}" referrerpolicy="no-referrer" loading="eager">
+        <img src="${esc(question.media_url)}" alt="صورة السؤال" referrerpolicy="no-referrer" loading="eager">
       </div>
     `;
   } else if (cardType === 'brand') {
     const bg = (question.metadata && question.metadata.brand_bg) || '#0F172A';
     mediaMarkup = `
       <div class="ms-media-box is-brand ms-tilt-media" data-tilt="1" style="background:${esc(bg)}">
-        <img src="${esc(question.media_url)}" alt="${esc(question.media_fallback_label || 'شعار العلامة التجارية')}" referrerpolicy="no-referrer" loading="eager">
+        <img src="${esc(question.media_url)}" alt="صورة السؤال" referrerpolicy="no-referrer" loading="eager">
       </div>
     `;
   } else if (cardType === 'character') {
     mediaMarkup = `
       <div class="ms-media-box is-character ms-tilt-media" data-tilt="1">
-        <img src="${esc(question.media_url)}" alt="${esc(question.media_fallback_label || 'شخصية فنية')}" referrerpolicy="no-referrer" loading="eager">
+        <img src="${esc(question.media_url)}" alt="صورة السؤال" referrerpolicy="no-referrer" loading="eager">
       </div>
     `;
   } else if (cardType === 'audio') {
@@ -109,13 +110,22 @@ export function renderQuestionCard({
 
   // Graceful fallback on broken image loads (zero broken-icon boxes!)
   hostEl.querySelectorAll('img').forEach((img) => {
-    const onErr = () => {
-      const box = img.parentElement;
-      if (box) {
-        box.innerHTML = `<div class="ms-media-fallback">🖼️ ${esc(question.media_fallback_label || 'تعذّر تحميل الصورة مؤقتاً')}</div>`;
-      }
+    const fail = () => {
+      if (img.isConnected) onUnavailable();
     };
-    img.addEventListener('error', onErr, { once: true });
+    const timeout = setTimeout(fail, 4500);
+    const loaded = () => clearTimeout(timeout);
+    img.addEventListener('error', fail, {once:true});
+    img.addEventListener('load', loaded, {once:true});
+    if (img.complete) {
+      loaded();
+      if (!img.naturalWidth) queueMicrotask(fail);
+    }
+    cleanups.push(() => {
+      loaded();
+      img.removeEventListener('error', fail);
+      img.removeEventListener('load', loaded);
+    });
   });
 
   // Attach 3D tilt parallax & specular sheen on visual media cards
@@ -136,6 +146,8 @@ export function renderQuestionCard({
       sfx.playClick();
       speechPlayer.play(question, ({ playing }) => {
         if (eq) eq.classList.toggle('is-playing', Boolean(playing));
+      }).then(result => {
+        if (!result.ok && playBtn.isConnected) onUnavailable();
       });
     };
 
@@ -183,10 +195,8 @@ export function renderQuestionCard({
         card.classList.remove('is-flipped', 'is-entering');
         card.classList.add('is-exiting');
       }
-      setTimeout(() => {
-        cleanups.forEach((fn) => fn());
-        cb();
-      }, 190);
+      const exitTimer = setTimeout(cb, 190);
+      cleanups.push(() => clearTimeout(exitTimer));
     },
     cleanup() {
       cleanups.forEach((fn) => fn());

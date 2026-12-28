@@ -25,11 +25,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const DB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'questions_db.json'), 'utf8'));
 
-test('questions_db.json passes exhaustive validation (18 categories, 180+ Arabic questions, zero placeholder URLs)', () => {
+test('questions_db.json passes exhaustive validation (18 categories, 1080 Arabic questions, zero placeholder URLs)', () => {
   const res = validateDatabase(DB);
   assert.equal(res.valid, true, `Validation errors: ${res.errors.join('; ')}`);
   assert.equal(res.summary.categories, 18);
-  assert.ok(res.summary.questions >= 180);
+  assert.equal(res.summary.questions, 1080);
 
   const sql = generateSeedSql(DB);
   assert.ok(sql.includes('INSERT INTO categories'));

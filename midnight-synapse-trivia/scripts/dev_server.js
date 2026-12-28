@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(__dirname, '../..');
 const PORT = Number(process.env.PORT || 5173);
 const HOST = process.env.HOST || '127.0.0.1';
 
@@ -14,6 +14,8 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -28,10 +30,16 @@ const MIME = {
 const server = http.createServer((req, res) => {
   const reqUrl = new URL(req.url || '/', `http://${HOST}:${PORT}`);
   let relPath = decodeURIComponent(reqUrl.pathname);
-  if (relPath === '/') relPath = '/index.html';
+  if (relPath === '/') {
+    res.writeHead(302, {Location: '/midnight-synapse-trivia/index.html'});
+    res.end();
+    return;
+  }
 
   const safePath = path.resolve(ROOT, '.' + path.normalize('/' + relPath));
-  if (!safePath.startsWith(ROOT)) {
+  // Only serve the hub's public assets, never repository metadata or backend files.
+  const file = path.relative(ROOT, safePath).split(path.sep).join('/');
+  if (!/^(?:[\w-]+\.(?:html|png)|manifest\.webmanifest|sw\.js|(?:css|fonts|js|midnight-synapse-trivia)\/[\w./-]+\.(?:css|woff2|m?js|html|json))$/.test(file)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;

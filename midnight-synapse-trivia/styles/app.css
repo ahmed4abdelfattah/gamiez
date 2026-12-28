@@ -1284,3 +1284,45 @@ body {
   background: rgba(11, 17, 32, 0.55);
   border: 1px solid var(--border-slate);
 }
+
+/* Shared العابنا typeface and touch spacing. */
+@font-face {
+  font-family: Cairo;
+  src: url('../../fonts/cairo.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+}
+.ms-app {
+  padding-inline: max(clamp(12px, 4vw, 20px), env(safe-area-inset-right)) max(clamp(12px, 4vw, 20px), env(safe-area-inset-left));
+}
+.ms-screen { min-width: 0; overflow-wrap: anywhere; }
+.ms-hub { overflow: hidden; border-color: #ac8438; background: #04060f; }
+.ms-hero { padding: 8px 0 12px; }
+.ms-hero .ms-title { font-size: clamp(30px, 7vw, 40px); color: #ffcf70; }
+.ms-guide { margin-top: 24px; padding: 0 16px; font-size: 14px; }
+.ms-guide summary { cursor: pointer; font-weight: 800; line-height: 48px; }
+.ms-topics { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 16px; }
+.ms-topics .ms-pill { font-size: 12px; }
+.ms-seg-btn, .ms-mini-btn, #msExitGameBtn { min-height: 44px !important; }
+#msExitGameBtn { min-width: 44px; }
+.ms-turn-banner, .ms-q-meta, .ms-audio-controls { flex-wrap: wrap; }
+.ms-app .ms-input { min-width: 0; min-height: 44px; font-size: 16px; }
+.ms-segmented { max-width: 100%; }
+.ms-opt, .ms-select-card { min-width: 0; }
+@media(max-width: 480px) {
+  .ms-grid-2.ms-teams { grid-template-columns: 1fr; }
+  .ms-toggle-row { flex-wrap: wrap; gap: 8px; }
+  .ms-toggle-row .ms-segmented { width: 100% !important; }
+  .ms-panel { padding-inline: 12px; }
+  .ms-hud { gap: 4px; }
+  .ms-topbar .ms-pill { padding: 6px 9px; font-size: 12px; }
+  .ms-topbar { gap: 4px; }
+}
+@media(max-width: 359px) {
+  .ms-topbar .ms-pill [aria-hidden], #msPlayerScorePill small { display: none; }
+  .ms-seg-btn { padding-inline: 3px; font-size: 12px; }
+  .ms-cat-chips-grid { grid-template-columns: 1fr; }
+}
+@media(prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-delay: 0s !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

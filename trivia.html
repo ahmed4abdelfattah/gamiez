@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0B1120">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>نبض المعرفة أونلاين · العابنا</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
+  <link rel="stylesheet" href="midnight-synapse-trivia/styles/tokens.css">
+  <link rel="stylesheet" href="midnight-synapse-trivia/styles/animations-3d.css">
+  <link rel="stylesheet" href="midnight-synapse-trivia/styles/app.css">
+  <link rel="stylesheet" href="css/pwa.css">
+  <link rel="stylesheet" href="css/trivia.css">
+  <script defer src="js/pwa.js"></script>
+</head>
+<body>
+  <main class="ms-app">
+    <header class="ms-topbar">
+      <a href="index.html" class="ms-icon-btn ms-hub" aria-label="العابنا"><img src="icon-192.png" width="36" alt=""></a>
+      <b>نبض المعرفة</b>
+      <span id="network" class="ms-pill"></span>
+      <button id="mute" class="ms-icon-btn" aria-label="صوت اللعبة">🔊</button>
+      <button id="leave" class="ms-mini-btn" hidden>خروج</button>
+    </header>
+    <div id="gameLoading" hidden role="status">بنجهّز القعدة…</div>
+    <div id="notice" role="status"></div>
+    <div id="table"></div>
+    <noscript>فعّل جافاسكريبت لتشغيل المسابقة.</noscript>
+  </main>
+  <div id="gz-toast-host"></div>
+  <script type="module" src="js/trivia.mjs"></script>
+</body>
+</html>

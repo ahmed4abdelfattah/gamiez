@@ -116,8 +116,8 @@ export function mountCategorySelector({ container, categories, usedCategories, v
 
   container.innerHTML = `
     <div class="ms-segmented" style="margin-bottom:14px">
-      <button type="button" class="ms-seg-btn${viewMode === 'wheel' ? ' is-active' : ''}" data-view="wheel">🎡 عجلة الحظ 3D</button>
-      <button type="button" class="ms-seg-btn${viewMode === 'carousel' ? ' is-active' : ''}" data-view="carousel">🎠 كاروسيل 3D</button>
+      <button type="button" class="ms-seg-btn${viewMode === 'wheel' ? ' is-active' : ''}" data-view="wheel">🎡 عجلة الحظ</button>
+      <button type="button" class="ms-seg-btn${viewMode === 'carousel' ? ' is-active' : ''}" data-view="carousel">🎠 بطاقات</button>
     </div>
 
     <div class="ms-wheel-stage">
@@ -152,8 +152,8 @@ export function mountCategorySelector({ container, categories, usedCategories, v
       </button>
 
       <div class="ms-section-head" style="width:100%;margin-top:8px">
-        <h2>أو اختر الفئة مباشرة (18 كتالوج)</h2>
-        <span class="ms-section-hint">14 أساسية + 4 إضافية</span>
+        <h2>أو اختار بنفسك</h2>
+        <span class="ms-section-hint">${categories.length} فئة</span>
       </div>
       <div class="ms-cat-chips-grid" id="msCatChips">${renderChips()}</div>
     </div>

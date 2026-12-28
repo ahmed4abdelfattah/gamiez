@@ -8,7 +8,7 @@ const keys = createRemoteJWKSet(
 const root = "https://village-gamez-default-rtdb.firebaseio.com";
 // One registration per verified game. Keep room limits in step with gamiez_bind.
 const seatLimits = new Map<string,number>([
-  ["gold",6], ["moon",6], ["liarsbar",8], ["atrash",10], ["kelma",8],
+  ["trivia",12], ["gold",6], ["moon",6], ["liarsbar",8], ["atrash",10], ["kelma",8],
   ["khalia",21], ["aila",20], ["huroof",10], ["domino",4], ["muamara",16],
   ["village",24], ["marsad",16], ["phase10",8], ["phase20",8], ["eqlib7",18], ["dmaghna-wahda",20],
 ]);

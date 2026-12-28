@@ -5,6 +5,7 @@ import {db,admin,login,one,uuid,state,move,engine,bind} from './gold-db.mjs'
 await db.exec(readFileSync(new URL('../supabase/migrations/202701010002_verified.sql',import.meta.url),'utf8'))
 await db.exec(readFileSync(new URL('../supabase/migrations/202701010003_disconnect.sql',import.meta.url),'utf8'))
 await db.exec(readFileSync(new URL('../supabase/migrations/202701010004_presence_grace.sql',import.meta.url),'utf8'))
+for(const file of ['202701010005_trivia','202701010006_trivia_bank'])await db.exec(readFileSync(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'))
 const seat=(i,op='join',rev=0,id='moon',roster=['a','b','c'])=>one(
  "select gamiez_bind($1,$2,$2,$3,$3,now()+interval '45 min',$4,$5,false,$6,1,'moon','25')",
  [id,uuid(i),'abc'[i],op,JSON.stringify(roster),rev])
@@ -1337,3 +1338,64 @@ for(const [title,n,opts] of [
   assert.notEqual(await one('select gold.offline_actor($1,$2)',[title,JSON.stringify(next)]),i)
  })
 }
+
+test('Trivia: 18 × 60, private picks, 3 teams, rejoin, simultaneous moves, expiry, scoring, rematch',async()=>{
+ await admin()
+ assert.equal(await one("select count(*)::int from (select category from gold.trivia_bank group by category having count(*)=60) c"),18)
+ const roster=['ta','tb','tc','td']
+ const opts=[2,15,3,'football',[0,1,2,2]]
+ const join=(i,op='join',rev=0,options=opts)=>one(
+  "select gamiez_bind('trivia-test',$1,$1,$2,$2,now()+interval '45 min',$3,$4,false,$5,1,'trivia',$6)",
+  [uuid(i+950),roster[i],op,JSON.stringify(roster),rev,JSON.stringify(options)])
+ const room=await join(0)
+ for(const i of [1,2,3]){await join(i);await join(i,'ready')}
+ await join(0,'start')
+ let s=await engine(room)
+ assert.equal(s.deck.length,2)
+ const answer=(i,idx,rev=1)=>login(i+950).then(()=>move(room,rev,{kind:'answer',index:idx}))
+ await login(950)
+ await assert.rejects(one('select correct from gold.trivia_bank'),/permission denied/)
+ const v=await state(room)
+ for(const field of ['correct','explanation','deck','answers'])assert.ok(!(field in v))
+ await assert.rejects(move(room,1,{kind:'answer',index:0,score:999}),/illegal/)
+ await assert.rejects(move(room,1,{kind:'expire'}),/illegal/)
+ await assert.rejects(answer(0,4),/illegal/)
+ assert.equal((await answer(0,s.correct)).mine,s.correct)
+ await assert.rejects(answer(0,s.correct),/illegal/)
+ await login(951)
+ assert.equal((await state(room)).players[0].score,0)
+ await admin();await join(0,'leave');await join(0);await login(950)
+ assert.equal((await state(room)).mine,s.correct)
+ for(const i of [1,2,3])await answer(i,(s.correct+1)%4)
+ const result=await state(room)
+ assert.equal(result.phase,'reveal')
+ assert.equal(result.correct,s.correct)
+ await admin()
+ async function expire(rev){
+  await admin()
+  await one("update gold.rooms set s=s||'{\"deadline\":1}' where id=$1 returning id",[room])
+  await login(951)
+  return move(room,rev,{kind:'expire'})
+ }
+ assert.equal((await expire(2)).index,1)
+ await assert.rejects(answer(0,0,1),/stale/)
+ const over=await expire(3)
+ assert.equal(over.phase,'over')
+ assert.deepEqual(over.winners,[0])
+ await assert.rejects(move(room,4,{kind:'expire'}),/illegal/)
+ await admin()
+ assert.equal(await one("select count(*)::int from gold.totals where title='trivia' and played=1"),4)
+ await join(1,'again',4)
+ assert.equal((await engine(room)).phase,'lobby')
+})
+test('Trivia: 60 questions, 4 teams or individual, invalid lobby rejection',async()=>{
+ await admin()
+ const players=Array.from({length:12},(_,i)=>({uid:'p'+i,name:'p'+i,bot:false}))
+ const create=(count,teams,groupIds)=>one('select gold.trivia_start($1,$2,1)',[JSON.stringify(players),JSON.stringify([count,20,teams,'all',groupIds])])
+ const ids=players.map((_,i)=>i%4)
+ assert.equal(new Set((await create(60,4,ids)).deck).size,60)
+ assert.equal((await create(1,0,ids.map(()=>0))).players[11].team,11)
+ await assert.rejects(create(61,4,ids),/illegal/)
+ await assert.rejects(create(0,4,ids),/illegal/)
+ await assert.rejects(create(10,4,ids.map(()=>0)),/teams/)
+})

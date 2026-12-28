@@ -150,13 +150,13 @@ export function validateDatabase(db) {
   }
 
   for (const reqSlug of REQUIRED_CATEGORIES) {
-    if ((counts[reqSlug] || 0) < 10) {
-      errors.push(`Category ${reqSlug} has only ${counts[reqSlug] || 0} questions (minimum 10 required)`);
+    if ((counts[reqSlug] || 0) !== 60) {
+      errors.push(`Category ${reqSlug} has only ${counts[reqSlug] || 0} questions (exactly 60 required)`);
     }
   }
 
-  if (questions.length < 180) {
-    errors.push(`Total questions ${questions.length} is below required 180`);
+  if (questions.length !== 1080) {
+    errors.push(`Total questions ${questions.length} must be 1080`);
   }
 
   return {

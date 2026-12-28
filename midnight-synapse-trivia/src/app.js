@@ -27,6 +27,13 @@ const appEl = document.getElementById('app');
 const confettiCanvas = document.getElementById('confettiCanvas');
 
 let DB = null;
+const hubLink = `<a class="ms-icon-btn ms-hub" href="../index.html" aria-label="الرجوع إلى العابنا"><img src="../icon-192.png" width="34" height="34" alt=""></a>`;
+try { sfx.setMuted(localStorage.getItem('nabd-muted') === '1'); } catch {}
+
+function textVersion(q) {
+  return {...q, card_type:'text', question_ar:q.text_prompt || q.question_ar, hint_ar:q.spoken_text || q.hint_ar};
+}
+
 let state = null;
 let wheelViewMode = 'wheel';
 let activeTimerId = null;
@@ -40,6 +47,7 @@ let lastRenderedScore = { A: 0, B: 0, solo: 0 };
 
 // Draft config on Home/Setup screens
 const setupDraft = {
+  questionsPerStage: 5,
   mode: 'team',
   turnMode: 'alternating',
   difficulty: 'medium',
@@ -126,6 +134,7 @@ function topBarHtml({ showBack = false, backAction = 'home' } = {}) {
   return `
     <header class="ms-topbar">
       <div style="display:flex;align-items:center;gap:8px">
+        ${hubLink}
         ${showBack ? `<button type="button" class="ms-icon-btn" id="msBackBtn" data-back="${backAction}" aria-label="رجوع">→</button>` : ''}
         <button type="button" class="ms-icon-btn" id="msMuteBtn" aria-label="كتم أو تشغيل الصوت">${sfx.muted ? '🔇' : '🔊'}</button>
       </div>
@@ -142,17 +151,26 @@ function bindTopBar() {
   if (muteBtn) {
     muteBtn.addEventListener('click', () => {
       sfx.setMuted(!sfx.muted);
+      try { localStorage.setItem('nabd-muted', sfx.muted ? '1' : '0'); } catch {}
       muteBtn.textContent = sfx.muted ? '🔇' : '🔊';
       if (!sfx.muted) sfx.playClick();
     });
   }
+  appEl.querySelector('.ms-hub')?.addEventListener('click', event => {
+    if (state && state.currentStageNumber && state.screen !== 'podium' &&
+        !confirm('ترجع للّوبي؟ هتنتهي المسابقة الحالية.')) event.preventDefault();
+  });
   const backBtn = appEl.querySelector('#msBackBtn');
   if (backBtn) {
     backBtn.addEventListener('click', () => {
       sfx.playClick();
       clearTimers();
       const target = backBtn.dataset.back;
-      if (target === 'setup') renderSetup();
+      if (target === 'setup') {
+        if (state?.currentStageNumber && !confirm('ترجع للإعدادات وتبدأ مسابقة جديدة؟')) return;
+        renderSetup();
+        window.scrollTo(0, 0);
+      }
       else renderHome();
     });
   }
@@ -161,6 +179,8 @@ function bindTopBar() {
 /* ──────────────── 1. HOME SCREEN ──────────────── */
 function renderHome() {
   clearTimers();
+  state = null;
+  window.scrollTo(0, 0);
   appEl.classList.remove('is-play-mode');
 
   appEl.innerHTML = `
@@ -176,11 +196,12 @@ function renderHome() {
           </svg>
         </div>
         <h1 class="ms-title">نبض المعرفة</h1>
-        <p class="ms-subtitle">اختبر سرعة بديهتك وتنشيط ذاكرتك عبر 18 كتالوج وسائط متعددة بتجربة 3D</p>
+        <p class="ms-subtitle">١٨ فئة • ٦٠ سؤال في كل فئة</p>
       </div>
 
+      <a class="ms-btn-3d is-gold" style="text-decoration:none" href="../trivia.html">العب أونلاين • أفراد أو فرق</a>
       <div class="ms-section-head">
-        <h2>اختر نمط اللعب</h2>
+        <h2>على جهاز واحد</h2>
         <span class="ms-section-hint">${DB.questions.length} سؤال جاهز</span>
       </div>
 
@@ -189,20 +210,20 @@ function renderHome() {
           ${setupDraft.mode === 'team' ? '<span class="ms-check-dot">✓</span>' : ''}
           <span class="ms-card-ico" aria-hidden="true">⚔️</span>
           <b>تحدي فريقين</b>
-          <small>الفريق أ ضد الفريق ب + تطبيع العدالة و MVP</small>
+          <small>كوّنوا فريقين وشوفوا مين هيكسب</small>
         </button>
 
         <button type="button" class="ms-select-card${setupDraft.mode === 'solo' ? ' is-selected' : ''}" data-mode="solo">
           ${setupDraft.mode === 'solo' ? '<span class="ms-check-dot">✓</span>' : ''}
           <span class="ms-card-ico" style="background:rgba(251,191,36,0.14)" aria-hidden="true">🏆</span>
-          <b>فردي / منافسة حرة</b>
-          <small>من 2 إلى 8 لاعبين بتبادل الأدوار</small>
+          <b>كل واحد لنفسه</b>
+          <small>من ٢ لـ٨ لاعبين على نفس الجهاز</small>
         </button>
       </div>
 
       <div class="ms-section-head">
-        <h2>مستوى السرعة</h2>
-        <span class="ms-section-hint">مدة كل سؤال</span>
+        <h2>وقت الإجابة</h2>
+        <span class="ms-section-hint">لكل سؤال</span>
       </div>
 
       <div class="ms-segmented" role="group" aria-label="مستوى الصعوبة">
@@ -211,26 +232,18 @@ function renderHome() {
         <button type="button" class="ms-seg-btn${setupDraft.difficulty === 'hard' ? ' is-active' : ''}" data-diff="hard" data-sec="12">عبقري (12 ث)</button>
       </div>
 
-      <div class="ms-section-head">
-        <h2>المحتوى المضمّن</h2>
-        <span class="ms-section-hint">14 أساسية + 4 إضافية</span>
-      </div>
-      <div class="ms-panel" style="padding:14px">
-        <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">
-          ${DB.categories
-            .slice(0, 12)
-            .map((c) => `<span class="ms-pill" style="font-size:12px;padding:4px 10px">${CATEGORY_ICONS[c.icon_key] || '✨'} ${esc(c.name_ar)}</span>`)
-            .join('')}
-          <span class="ms-pill is-cyan" style="font-size:12px;padding:4px 10px">+6 كتالوجات إضافية</span>
-        </div>
-      </div>
-
       <div class="ms-action-stack">
-        <button type="button" class="ms-btn-3d" id="msGoSetupBtn">
-          <span>ابدأ اللعب</span>
-          <span aria-hidden="true">⚡</span>
-        </button>
+        <button type="button" class="ms-btn-3d is-gold" id="msGoSetupBtn">جهّز اللاعبين ←</button>
       </div>
+      <details class="ms-guide ms-panel">
+        <summary>إزاي نلعب؟</summary>
+        <p>اكتبوا الأسماء واختاروا من مرحلة لأربع مراحل. لفّوا العجلة أو اختاروا الفئة بنفسكم.</p>
+        <p>في التبادل، كل سؤال للاعب واحد. في الوضع المتزامن، مرّروا الموبايل عشان كل واحد يجاوب نفس السؤال قبل ظهور الحل.</p>
+        <p>الإجابة الصح بتكسب نقاط، والسرعة والإجابات الصح المتتالية بتزوّدها. النتيجة محفوظة على الجهاز بس.</p>
+        <div class="ms-topics">${DB.categories.map(c =>
+          `<span class="ms-pill">${CATEGORY_ICONS[c.icon_key] || '✨'} ${esc(c.name_ar)}</span>`
+        ).join('')}</div>
+      </details>
     </section>
   `;
 
@@ -256,11 +269,13 @@ function renderHome() {
   appEl.querySelector('#msGoSetupBtn').addEventListener('click', () => {
     sfx.playClick();
     renderSetup();
+    window.scrollTo(0, 0);
   });
 }
 
 /* ──────────────── 2. MODE & TEAM SETUP ──────────────── */
 function renderSetup() {
+  state = null;
   clearTimers();
   appEl.classList.remove('is-play-mode');
 
@@ -271,14 +286,14 @@ function renderSetup() {
       ${topBarHtml({ showBack: true, backAction: 'home' })}
 
       <div style="margin-bottom:14px">
-        <h1 class="ms-title" style="font-size:24px">${isTeam ? 'إعداد معركة الفريقين' : 'إعداد اللاعبين (فردي)'}</h1>
-        <p class="ms-subtitle" style="margin:0;text-align:right">خصص الأسماء وعدد المراحل (5 أسئلة في كل مرحلة)</p>
+        <h1 class="ms-title" style="font-size:24px">${isTeam ? 'جهّز الفريقين' : 'إعداد اللاعبين (فردي)'}</h1>
+        <p class="ms-subtitle" style="margin:0;text-align:right">اختاروا الأسماء وعدد المراحل والأسئلة</p>
       </div>
 
       ${
         isTeam
           ? `
-        <div class="ms-grid-2" style="margin-bottom:14px">
+        <div class="ms-grid-2 ms-teams" style="margin-bottom:14px">
           <div class="ms-team-box" style="border-color:${esc(setupDraft.teamAColor)}66">
             <div class="ms-team-header">
               <input type="color" class="ms-color-swatch" id="msTeamAColor" value="${esc(setupDraft.teamAColor)}" aria-label="لون الفريق أ">
@@ -340,10 +355,16 @@ function renderSetup() {
       }
 
       <div class="ms-panel">
+        <label class="ms-toggle-row">
+          <b>عدد الأسئلة لكل مرحلة</b>
+          <select id="msQuestionsPerStage" class="ms-input" style="width:90px">
+            ${Array.from({length:60},(_,i)=>`<option${setupDraft.questionsPerStage===i+1?' selected':''}>${i+1}</option>`).join('')}
+          </select>
+        </label>
         <div class="ms-toggle-row">
           <div>
             <b style="font-size:14px">عدد المراحل</b>
-            <div style="font-size:12px;color:var(--text-secondary)">كل مرحلة = 5 أسئلة من فئة مختارة</div>
+            <div style="font-size:12px;color:var(--text-secondary)">كل مرحلة من فئة تختاروها</div>
           </div>
           <div class="ms-segmented" style="width:168px;min-height:44px">
             ${[1, 2, 3, 4].map((n) => `<button type="button" class="ms-seg-btn${setupDraft.stagesCount === n ? ' is-active' : ''}" data-stages="${n}" style="min-height:36px">${n}</button>`).join('')}
@@ -367,7 +388,7 @@ function renderSetup() {
           <div class="ms-toggle-row">
             <div>
               <b style="font-size:14px">عدالة الفرق غير المتساوية</b>
-              <div style="font-size:12px;color:var(--text-secondary)">تطبيع نقاط الفريق الأقل عدداً بالمتوسط × حجم الفريق الأكبر</div>
+              <div style="font-size:12px;color:var(--text-secondary)">بنحسب متوسط نقاط الفريق الأصغر ونضربه في عدد لاعبي الفريق الأكبر</div>
             </div>
             <label class="ms-switch">
               <input type="checkbox" id="msFairnessToggle"${setupDraft.fairnessNormalization ? ' checked' : ''}>
@@ -381,7 +402,7 @@ function renderSetup() {
 
       <div class="ms-action-stack">
         <button type="button" class="ms-btn-3d" id="msLaunchWheelBtn">
-          <span>اختيار أول فئة بالعجلة 3D</span>
+          <span>اختار فئة الأسئلة</span>
           <span aria-hidden="true">🎡</span>
         </button>
       </div>
@@ -390,6 +411,7 @@ function renderSetup() {
 
   bindTopBar();
 
+  appEl.querySelector('#msQuestionsPerStage').onchange = e => { setupDraft.questionsPerStage = Number(e.target.value); };
   const syncTeamInputs = () => {
     const aName = appEl.querySelector('#msTeamAName');
     const bName = appEl.querySelector('#msTeamBName');
@@ -518,7 +540,7 @@ function renderSetup() {
       mode: setupDraft.mode,
       turnMode: setupDraft.turnMode,
       stagesCount: setupDraft.stagesCount,
-      questionsPerStage: 5,
+      questionsPerStage: setupDraft.questionsPerStage,
       timerSeconds: setupDraft.timerSeconds,
       fairnessNormalization: setupDraft.fairnessNormalization,
       difficulty: setupDraft.difficulty,
@@ -535,6 +557,7 @@ function renderSetup() {
 
 /* ──────────────── 3. 3D CATEGORY WHEEL / CAROUSEL ──────────────── */
 function renderWheel() {
+  window.scrollTo(0, 0);
   clearTimers();
   appEl.classList.remove('is-play-mode');
   state.screen = 'wheel';
@@ -545,8 +568,8 @@ function renderWheel() {
       ${topBarHtml({ showBack: true, backAction: 'setup' })}
       <div style="text-align:center;margin-bottom:12px">
         <span class="ms-pill is-cyan" style="margin-bottom:6px">المرحلة ${nextStageNum} من ${state.stagesCount}</span>
-        <h1 class="ms-title" style="font-size:23px">اختر كتالوج المرحلة</h1>
-        <p class="ms-subtitle">لف العجلة 3D أو بدّل للكاروسيل أو اضغط على أي فئة مباشرة</p>
+        <h1 class="ms-title" style="font-size:23px">اختار فئة المرحلة</h1>
+        <p class="ms-subtitle">${navigator.onLine ? 'لفّ العجلة أو اختار فئة من القائمة' : 'من غير إنترنت • الصور والصوت ليهم بديل مكتوب'}</p>
       </div>
       <div id="msWheelMount"></div>
     </section>
@@ -563,7 +586,12 @@ function renderWheel() {
       renderWheel();
     },
     onPick: (slug) => {
+      if (!DB.categories.some(c => c.slug === slug)) {
+        renderWheel();
+        return;
+      }
       startStage(state, DB, slug);
+      if (!navigator.onLine) state.stageQuestions = state.stageQuestions.map(textVersion);
       renderStageIntro();
     }
   });
@@ -571,6 +599,7 @@ function renderWheel() {
 
 /* ──────────────── 4. 3D STAGE INTRO BANNER ──────────────── */
 function renderStageIntro() {
+  window.scrollTo(0, 0);
   clearTimers();
   sfx.playStageIntro();
   appEl.classList.add('is-play-mode');
@@ -602,16 +631,19 @@ function renderStageIntro() {
 
 /* ──────────────── 5. GAMEPLAY SCREEN (3D DECK + HUD + TIMER) ──────────────── */
 function renderGameplay() {
+  window.scrollTo(0, 0);
   clearTimers();
   appEl.classList.add('is-play-mode');
   answerLocked = false;
 
   const isTieBreaker = state.screen === 'tie_breaker';
   const question = isTieBreaker ? state.tieBreakerQuestion : state.stageQuestions[state.questionIndex];
-  const cat = isTieBreaker
+  const cat = isTieBreaker || question.category_slug !== state.selectedCategory.slug
     ? DB.categories.find((c) => c.slug === question.category_slug) || state.selectedCategory
     : state.selectedCategory;
-  const activePlayer = getActivePlayer(state);
+  const activePlayer = isTieBreaker && state.mode === 'solo'
+    ? state.players.find(p => p.id === state.finalists[state.tieBreakerStep])
+    : getActivePlayer(state);
   const totalQ = isTieBreaker ? 1 : state.stageQuestions.length;
   const curIdx = isTieBreaker ? 0 : state.questionIndex;
   const remainingStack = Math.max(0, totalQ - curIdx - 1);
@@ -643,7 +675,7 @@ function renderGameplay() {
 
       <div class="ms-hud">
         <div class="ms-hud-right">
-          <button type="button" class="ms-icon-btn" id="msExitGameBtn" aria-label="خروج للرئيسية" style="width:40px;height:40px">✕</button>
+          <button type="button" class="ms-icon-btn" id="msExitGameBtn" aria-label="إنهاء المسابقة">✕</button>
           <div class="ms-pill" id="msPlayerScorePill">
             <span aria-hidden="true">${esc(activePlayer.avatar)}</span>
             <span id="liveSoloScore">${activePlayer.totalPoints}</span>
@@ -673,7 +705,7 @@ function renderGameplay() {
         isTieBreaker
           ? `<div class="ms-turn-banner"><span class="ms-pill is-gold">⚡ سؤال كسر التعادل الحاسم — الدور: ${esc(activePlayer.name)}</span></div>`
           : `
-        <div class="ms-step-bar" aria-label="تقدم المرحلة">
+        <div class="ms-step-bar" style="grid-template-columns:repeat(${totalQ},minmax(0,1fr));gap:${totalQ>24?1:4}px" aria-label="تقدم المرحلة">
           ${Array.from({ length: totalQ }, (_, i) => `<div class="ms-step-seg${i < curIdx ? ' is-done' : i === curIdx ? ' is-active' : ''}"></div>`).join('')}
         </div>
         <div class="ms-turn-banner">
@@ -714,17 +746,18 @@ function renderGameplay() {
   if (state.mode === 'team') {
     const aEl = appEl.querySelector('#liveTeamAScore');
     const bEl = appEl.querySelector('#liveTeamBScore');
-    if (lastRenderedScore.A !== state.teams.A.cumulativeScore) {
+    if (!state.simultaneousQueueIdx && lastRenderedScore.A !== state.teams.A.cumulativeScore) {
       animateCountUp(aEl, lastRenderedScore.A, state.teams.A.cumulativeScore, 420);
       lastRenderedScore.A = state.teams.A.cumulativeScore;
     }
-    if (lastRenderedScore.B !== state.teams.B.cumulativeScore) {
+    if (!state.simultaneousQueueIdx && lastRenderedScore.B !== state.teams.B.cumulativeScore) {
       animateCountUp(bEl, lastRenderedScore.B, state.teams.B.cumulativeScore, 420);
       lastRenderedScore.B = state.teams.B.cumulativeScore;
     }
   }
 
   appEl.querySelector('#msExitGameBtn').addEventListener('click', () => {
+    if (!confirm('تنهي المسابقة وترجع لاختيار طريقة اللعب؟')) return;
     sfx.playClick();
     clearTimers();
     renderHome();
@@ -736,7 +769,14 @@ function renderGameplay() {
     category: cat,
     questionIndex: curIdx,
     questionsTotal: totalQ,
-    remainingStackCount: Math.min(2, remainingStack)
+    remainingStackCount: Math.min(2, remainingStack),
+    onUnavailable() {
+      if (answerLocked || !appEl.querySelector('#msQuestionHost')) return;
+      if (isTieBreaker) state.tieBreakerQuestion = textVersion(question);
+      else state.stageQuestions[state.questionIndex] = textVersion(question);
+      renderGameplay();
+      showStreakToast('الوسائط مش متاحة، كمّل بنص السؤال');
+    }
   });
 
   // Start Countdown Timer Ring
@@ -772,6 +812,8 @@ function renderGameplay() {
 
   const handleAnswer = (selectedIdx, isTimeout = false) => {
     if (answerLocked) return;
+    remainingSec = Math.max(0, totalSec - (performance.now() - startedAt) / 1000);
+    if (!remainingSec) { isTimeout = true; selectedIdx = -1; }
     answerLocked = true;
     clearInterval(activeTimerId);
     activeTimerId = null;
@@ -797,31 +839,32 @@ function renderGameplay() {
       }
       // Last player answered — reveal question back & summary!
       state.simultaneousQueueIdx = 0;
-      const anyCorrect = state.simultaneousResponses.some((r) => r.isCorrect);
+      const correctCount = state.simultaneousResponses.filter(r => r.isCorrect).length;
       const lastRes = state.simultaneousResponses[state.simultaneousResponses.length - 1];
       state.simultaneousResponses = [];
       if (state.mode === 'team') {
         const aEl = appEl.querySelector('#liveTeamAScore');
         const bEl = appEl.querySelector('#liveTeamBScore');
-        if (lastRenderedScore.A !== state.teams.A.cumulativeScore) {
+        if (!state.simultaneousQueueIdx && lastRenderedScore.A !== state.teams.A.cumulativeScore) {
           animateCountUp(aEl, lastRenderedScore.A, state.teams.A.cumulativeScore, 460);
           lastRenderedScore.A = state.teams.A.cumulativeScore;
         }
-        if (lastRenderedScore.B !== state.teams.B.cumulativeScore) {
+        if (!state.simultaneousQueueIdx && lastRenderedScore.B !== state.teams.B.cumulativeScore) {
           animateCountUp(bEl, lastRenderedScore.B, state.teams.B.cumulativeScore, 460);
           lastRenderedScore.B = state.teams.B.cumulativeScore;
         }
       }
       const soloScoreEl = appEl.querySelector('#liveSoloScore');
       if (soloScoreEl) soloScoreEl.textContent = String(activePlayer.totalPoints);
-      activeCardCtrl.flipToAnswer({ isCorrect: anyCorrect, pointsBreakdown: lastRes, isTimeout: false });
+      activeCardCtrl.flipToAnswer({ isCorrect: lastRes.isCorrect, pointsBreakdown: null });
+      appEl.querySelector('#msBackVerdict').textContent = `إجابات صح: ${correctCount} من ${state.players.length}`;
       appEl.querySelectorAll('.ms-opt').forEach((btn, i) => {
         btn.disabled = true;
         if (i === question.correct_index) btn.classList.add('is-correct');
         else btn.classList.add('is-dim');
       });
       appEl.querySelector('#msPostAnswerBar').style.display = 'block';
-      appEl.querySelector('#msNextBtn').addEventListener('click', advanceAfterQuestion);
+      appEl.querySelector('#msNextBtn').addEventListener('click', advanceAfterQuestion, { once: true });
       return;
     }
 
@@ -907,7 +950,7 @@ function renderGameplay() {
     const postBar = appEl.querySelector('#msPostAnswerBar');
     if (postBar) postBar.style.display = 'block';
     const nextBtn = appEl.querySelector('#msNextBtn');
-    if (nextBtn) nextBtn.addEventListener('click', advanceAfterQuestion);
+    if (nextBtn) nextBtn.addEventListener('click', advanceAfterQuestion, { once: true });
   };
 
   appEl.querySelectorAll('.ms-opt').forEach((btn) => {
@@ -958,6 +1001,7 @@ function advanceAfterQuestion() {
 
 /* ──────────────── 6. STAGE RECAP SCOREBOARD ──────────────── */
 function renderStageRecap() {
+  window.scrollTo(0, 0);
   clearTimers();
   appEl.classList.remove('is-play-mode');
   const sum = state.lastStageSummary;
@@ -1003,7 +1047,7 @@ function renderStageRecap() {
 
           ${
             sum.fairnessApplied
-              ? `<div class="ms-pill is-gold" style="width:100%;justify-content:center;font-size:12px">⚖️ تم تفعيل تطبيع العدالة (${sum.countA} ضد ${sum.countB}): خام (${sum.teamARaw}–${sum.teamBRaw}) → مطبّع (${sum.teamANormalized}–${sum.teamBNormalized})</div>`
+              ? `<div class="ms-pill is-gold" style="width:100%;justify-content:center;font-size:12px">⚖️ تم تفعيل موازنة النقاط (${sum.countA} ضد ${sum.countB}): خام (${sum.teamARaw}–${sum.teamBRaw}) → بعد الموازنة (${sum.teamANormalized}–${sum.teamBNormalized})</div>`
               : ''
           }
           ${sum.teamAPerfect || sum.teamBPerfect ? `<div class="ms-meta-note" style="color:var(--emerald)">🌟 تم منح +100 مكافأة المرحلة المثالية!</div>` : ''}
@@ -1029,7 +1073,7 @@ function renderStageRecap() {
 
         <div class="ms-action-stack">
           <button type="button" class="ms-btn-3d" id="msRecapNextBtn">
-            <span>${isFinalStage ? 'عرض التتويج والمنصة النهائية 3D' : `المرحلة التالية (${state.currentStageNumber + 1}/${state.stagesCount})`}</span>
+            <span>${isFinalStage ? 'اعرض النتيجة النهائية' : `المرحلة التالية (${state.currentStageNumber + 1}/${state.stagesCount})`}</span>
             <span aria-hidden="true">${isFinalStage ? '🏆' : '🎡'}</span>
           </button>
         </div>
@@ -1067,7 +1111,7 @@ function renderStageRecap() {
         </div>
         <div class="ms-action-stack">
           <button type="button" class="ms-btn-3d" id="msRecapNextBtn">
-            <span>${isFinalStage ? 'عرض التتويج والمنصة النهائية 3D' : `المرحلة التالية (${state.currentStageNumber + 1}/${state.stagesCount})`}</span>
+            <span>${isFinalStage ? 'اعرض النتيجة النهائية' : `المرحلة التالية (${state.currentStageNumber + 1}/${state.stagesCount})`}</span>
             <span aria-hidden="true">${isFinalStage ? '🏆' : '🎡'}</span>
           </button>
         </div>
@@ -1088,6 +1132,7 @@ function renderStageRecap() {
       const pool = DB.questions.filter((q) => q.card_type === 'text' && !state.usedQuestionIds.includes(q.id));
       state.tieBreakerQuestion =
         pool[Math.floor(Math.random() * pool.length)] || buildStageQuestions(state, DB, 'geography', 1)[0];
+      state.finalists = standings.ranking.slice(0, 2).map(p => p.id);
       state.tieBreakerStep = 0;
       state.tieBreakerResults = [];
       state.screen = 'tie_breaker';
@@ -1100,6 +1145,7 @@ function renderStageRecap() {
 
 /* ──────────────── 7. 3D FINAL PODIUM & TEAM MVP ──────────────── */
 function renderPodium() {
+  window.scrollTo(0, 0);
   clearTimers();
   sfx.playVictory();
   appEl.classList.remove('is-play-mode');
@@ -1112,7 +1158,11 @@ function renderPodium() {
       : (standings.winnerPlayer && standings.winnerPlayer.totalPoints) || 0;
   saveBestScore(topScore);
 
-  const mvp = standings.matchMvp || playerMetrics(state.players[0]);
+  // The two tie-break questions decide the winner even when speed bonuses differ.
+  if (state.mode === 'solo' && state.tieBreakerWinner) {
+    standings.ranking.sort((a,b) => Number(b.id === state.tieBreakerWinner) - Number(a.id === state.tieBreakerWinner));
+  }
+  const mvp = state.mode === 'solo' ? standings.ranking[0] : standings.matchMvp || playerMetrics(state.players[0]);
   const accCirc = 2 * Math.PI * 41;
   const accOffset = accCirc * (1 - (mvp.accuracyPct || 0) / 100);
 
@@ -1239,6 +1289,7 @@ function renderPodium() {
   appEl.querySelector('#msPlayAgainBtn').addEventListener('click', () => {
     sfx.playClick();
     renderSetup();
+    window.scrollTo(0, 0);
   });
   appEl.querySelector('#msChangeCatBtn').addEventListener('click', () => {
     sfx.playClick();
@@ -1247,21 +1298,33 @@ function renderPodium() {
 }
 
 async function boot() {
-  appEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;min-height:80dvh;font-weight:700;color:var(--text-secondary)">جاري تحميل نبض المعرفة...</div>`;
+  appEl.replaceChildren();
+  const loading = setTimeout(() => { appEl.textContent = 'بنجهّز الأسئلة…'; }, 700);
   try {
     const res = await fetch('./data/questions_db.json');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     DB = await res.json();
+    if (!DB?.categories?.length || !DB?.questions?.length) throw Error('empty');
     renderHome();
   } catch (err) {
     appEl.innerHTML = `
       <div class="ms-panel" style="margin:auto;max-width:440px;text-align:center">
         <h2 style="color:var(--rose)">تعذّر تحميل قاعدة الأسئلة</h2>
-        <p style="color:var(--text-secondary)">يرجى تشغيل التطبيق عبر خادم محلي باستخدام <code>npm run dev</code>.</p>
-        <small style="color:var(--text-secondary)">${esc(err.message)}</small>
+        <p>اتأكد من الاتصال وحاول تاني.</p>
+        <button type="button" class="ms-btn-3d" id="msRetry">حاول تاني</button>
+        <p><a href="../index.html" style="color:var(--gold)">ارجع إلى العابنا</a></p>
       </div>
     `;
+    appEl.querySelector('#msRetry').onclick = boot;
+  } finally {
+    clearTimeout(loading);
   }
 }
 
+for (const event of ['online', 'offline']) {
+  window.addEventListener(event, () => {
+    if (appEl.querySelector('#msWheelMount')) renderWheel();
+    else if (appEl.querySelector('#msGoSetupBtn')) renderHome();
+  });
+}
 boot();

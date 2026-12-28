@@ -93,7 +93,7 @@ export function createMatchState({
     mode: cleanMode,
     turnMode: turnMode === 'simultaneous' ? 'simultaneous' : 'alternating',
     stagesCount: Math.max(1, Math.min(6, Number(stagesCount) || 2)),
-    questionsPerStage: Math.max(1, Math.min(10, Number(questionsPerStage) || 5)),
+    questionsPerStage: Math.max(1, Math.min(60, Number(questionsPerStage) || 5)),
     timerSeconds: Math.max(10, Math.min(30, Number(timerSeconds) || 15)),
     fairnessNormalization: Boolean(fairnessNormalization),
     difficulty: ['easy', 'medium', 'hard'].includes(difficulty) ? difficulty : 'medium',
@@ -122,7 +122,14 @@ export function buildStageQuestions(state, db, categorySlug, countOverride = nul
   const pool = db.questions.filter(
     (q) => q.category_slug === categorySlug && !state.usedQuestionIds.includes(q.id)
   );
-  const selected = shuffle(pool).slice(0, count);
+  // Spread alternate formulations of the same fact across long rounds.
+  const facts = new Set(), primary = [], extra = [];
+  for (const q of shuffle(pool)) {
+    const key = q.explanation_ar || q.id;
+    (facts.has(key) ? extra : primary).push(q);
+    facts.add(key);
+  }
+  const selected = primary.concat(extra).slice(0, count);
 
   // Dynamic mental math refill if pool runs low
   if (categorySlug === 'mental_math' && selected.length < count) {

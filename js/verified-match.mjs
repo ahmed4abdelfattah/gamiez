@@ -1,5 +1,6 @@
 const phaseFields=['c', 'src', 'k', 'ph', 'gid', 'end', 'groups', 'mask', 'cards', 'plain', 't', 'number', 'give', 'group', 'wild', 'pick', 'pass', 'other', 'value', 'color']
 const moveFields={
+ trivia:['index'],
  marsad:['word', 'number', 'index'],
  village:['target', 'text'],
  phase10:phaseFields,phase20:phaseFields,
@@ -105,7 +106,7 @@ export function verifiedMatch({render,notice,confirming=()=>{}}) {
    const backup=data.me>0 ? 850 : 0
    const delay=Math.max(0,(data.botsDue||data.deadline)-data.now)+100+350*data.me+backup
    x.timeout=setTimeout(()=>{
-    if(current(x)&&data.rev===x.state.rev)move({kind:'expire'}).catch(()=>{})
+    if(current(x)&&data.rev===x.state.rev)move(x.type==='trivia'?{type:x.type,kind:'expire'}:{kind:'expire'}).catch(()=>{})
    },delay)
   }
  }

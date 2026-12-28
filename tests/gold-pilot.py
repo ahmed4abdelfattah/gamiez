@@ -69,7 +69,15 @@ try:
                       createClient:()=>({
                         auth:{getSession:async()=>({data:{session:null}}),signInAnonymously:async()=>({})},
                         functions:{invoke:(_,o)=>requestSQL(o.body.op,o.body)},
-                        rpc:(k,args)=>({abortSignal:()=>requestSQL(k.slice(7),args)}),
+                        rpc:(k,args)=>({abortSignal:async()=>{
+                          if(window.rejectPick && k==='gamiez_move')return {error:{message:'offline'}}
+                          const result=await requestSQL(k.slice(7),args)
+                          if(window.dropReply && k==='gamiez_move'){
+                            window.dropReply=false
+                            return {error:{message:'lost'}}
+                          }
+                          return result
+                        }}),
                         channel:()=>({on(_,filter,fn){window.change=fn;return this},subscribe(fn){fn('SUBSCRIBED');return this}}),
                         removeChannel(){}
                       })}""")
@@ -77,10 +85,70 @@ try:
             p.route('**/*',remote)
             p.goto(base+title+'.html')
             if title=='huroof':p.click('#tabOnline')
-            p.fill({'marsad':'#nickname','village':'#playerNameInput','eqlib7':'input[placeholder=اسمك]','muamara':'input[placeholder=اسمك]','huroof':'#olName','domino':'input[placeholder=اسمك]','dmaghna-wahda':'input[placeholder=اسمك]','aila':'input[placeholder=اسمك]','kelma':'input[placeholder=اسمك]','khalia':'input[placeholder^=اسمك]','gold':'#nickname','moon':'#name','atrash':'input[placeholder=اسمك]','liarsbar':'input[placeholder=اسمك]'}[title],uid)
+            p.fill({'trivia':'#nickname','marsad':'#nickname','village':'#playerNameInput','eqlib7':'input[placeholder=اسمك]','muamara':'input[placeholder=اسمك]','huroof':'#olName','domino':'input[placeholder=اسمك]','dmaghna-wahda':'input[placeholder=اسمك]','aila':'input[placeholder=اسمك]','kelma':'input[placeholder=اسمك]','khalia':'input[placeholder^=اسمك]','gold':'#nickname','moon':'#name','atrash':'input[placeholder=اسمك]','liarsbar':'input[placeholder=اسمك]'}[title],uid)
             return p
 
-        if title=='marsad':
+        if title=='trivia':
+            a=client('host')
+            a.click('#create')
+            code=a.inner_text('#invite')
+            assert len(code)==6
+            a.select_option('#count','2')
+            a.select_option('#groups','3')
+            a.select_option('#category','mental_math')
+            pages=[a,client('guest'),client('third')]
+            for p in pages[1:]:
+                p.goto(base+'trivia.html#'+code)
+                p.wait_for_function("code=>document.querySelector('#code').value===code",arg=code)
+                p.click('#join')
+                p.wait_for_selector('#ready')
+            for p in pages[1:]:
+                p.wait_for_function("document.querySelectorAll('.member').length===3")
+                assert p.is_disabled('#groups') and p.input_value('#count')=='2'
+                p.click('#ready')
+            assert a.input_value('#count')=='2' and a.input_value('#groups')=='3'
+            a.click('#start')
+            a.wait_for_selector('[data-pick]')
+            for p in pages[1:]:
+                p.evaluate('change({new:{rev:1}})')
+                p.wait_for_selector('[data-pick]')
+            a.evaluate('window.dropReply=true')
+            a.click('[data-pick="0"]')
+            a.wait_for_selector('.chosen')
+            assert not a.inner_text('#notice')
+            a.reload()
+            a.wait_for_selector('.chosen')
+            assert not a.locator('.right').count()
+            pages[1].evaluate('window.rejectPick=true')
+            pages[1].click('[data-pick="1"]')
+            pages[1].wait_for_selector('#notice[data-kind=answer]')
+            pages[1].evaluate('window.rejectPick=false')
+            pages[1].click('[data-pick="1"]')
+            pages[1].wait_for_selector('.chosen')
+            assert not pages[1].inner_text('#notice')
+            pages[2].click('[data-pick="2"]')
+            pages[2].wait_for_selector('.right')
+            for p in pages[:2]:
+                p.evaluate('change({new:{rev:2}})')
+                p.wait_for_selector('.right')
+            a.wait_for_selector('[data-pick]:enabled')
+            for p in pages[1:]:
+                p.evaluate('change({new:{rev:3}})')
+                p.wait_for_selector('[data-pick]:enabled')
+            for p in pages:
+                p.click('[data-pick="0"]')
+                p.wait_for_selector('.chosen, .rank')
+            pages[2].wait_for_selector('.rank')
+            for p in pages[:2]:
+                p.evaluate('change({new:{rev:4}})')
+                p.wait_for_selector('.rank')
+                assert p.locator('.right').count()==1
+            a.click('#again')
+            a.wait_for_selector('#start')
+            assert not errors,errors
+            browser.close()
+            print('Trivia: 3 teams, consent, private answers, host refresh, reveal, results, lobby return passed')
+        elif title=='marsad':
             a=client('host')
             a.click('#btnCreate')
             a.wait_for_selector('#lobbyCode')

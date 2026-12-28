@@ -4,6 +4,7 @@ import {db,login,admin,bind,state,move,one,uuid} from './gold-db.mjs'
 await db.exec(readFileSync('supabase/migrations/202701010002_verified.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202701010003_disconnect.sql','utf8'))
 await db.exec(readFileSync('supabase/migrations/202701010004_presence_grace.sql','utf8'))
+for(const file of ['202701010005_trivia','202701010006_trivia_bank'])await db.exec(readFileSync(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'))
 // SQL-only browser fixtures. Rearrange the existing physical deck after the
 // verified start, never exposing a test seed or override in production RPCs.
 async function arrangePhase20(room){
@@ -35,7 +36,7 @@ for await(const line of createInterface({input:process.stdin})){
   }else if(op==='state'||op==='move'){
    await login(i)
    data=op==='state'?await state(args.r):await move(args.r,args.expected,args.cmd)
-  }else if(['eqlib7','marsad','village','phase20','phase10'].includes(process.argv[2])){
+  }else if(['trivia','eqlib7','marsad','village','phase20','phase10'].includes(process.argv[2])){
    const [roster,options]=op==='kick'?[[],args.selection]:(args.selection??[[],null])
    const room=await one("select gamiez_bind($1,$2,$2,$3,$3,now()+interval '45 min',$4,$5,false,$6,$7,$9,$8)",
     [args.code+'-'+args.instance,uuid(i),args.user,op,JSON.stringify(roster),args.rev,args.version??0,JSON.stringify(options),process.argv[2]])
