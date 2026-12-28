@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>الإقتراحات 💡 | العابنا</title>
+  <meta name="description" content="ابعت اقتراحك أو بلّغ عن مشكلة في منصة العابنا.">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
+  <style>
+    :root{--bg:#070b18;--surface:#11182c;--surface2:#18233f;--border:rgba(255,255,255,.14);
+      --text:#f8fafc;--muted:#a6b4d0;--accent:#f5b731;--accent-ink:#0f172a}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);
+      font-family:'Cairo','Tajawal',Tahoma,system-ui,sans-serif}
+    .shell{max-width:640px;margin:0 auto;padding:18px 16px 60px}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .home{color:var(--text);text-decoration:none;font-weight:800;border:1px solid var(--border);
+      border-radius:999px;padding:10px 18px;background:var(--surface);min-height:44px;
+      display:inline-flex;align-items:center}
+    .hero{text-align:center;padding:26px 0 8px}
+    .hero .icon{font-size:3.2rem;line-height:1}
+    .hero h1{margin:10px 0 4px;font-size:clamp(1.7rem,6vw,2.4rem);font-weight:900}
+    .hero p{margin:0;color:var(--muted)}
+    form{background:var(--surface);border:1px solid var(--border);border-radius:20px;
+      padding:20px;margin-top:20px;display:grid;gap:14px}
+    label{font-weight:800;display:grid;gap:6px}
+    label .opt{color:var(--muted);font-weight:400;font-size:.85rem}
+    input,select,textarea{font:inherit;color:var(--text);background:var(--surface2);
+      border:1px solid var(--border);border-radius:12px;padding:12px 14px;min-height:48px;width:100%}
+    textarea{min-height:130px;resize:vertical}
+    input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
+    button{font:inherit;font-weight:900;background:var(--accent);color:var(--accent-ink);
+      border:0;border-radius:999px;padding:14px 22px;min-height:52px;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}
+    .sug-status{min-height:1.4em;font-weight:700;text-align:center}
+    .sug-status.ok{color:#4ade80}.sug-status.error{color:#f87171}
+    .foot{text-align:center;color:var(--muted);font-size:.85rem;margin-top:22px}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="top">
+      <a class="home" href="index.html">🏠 كل الألعاب</a>
+      <span>العابنا 🎮</span>
+    </div>
+    <div class="hero">
+      <div class="icon" aria-hidden="true">💡</div>
+      <h1>الإقتراحات</h1>
+      <p>عندك فكرة لعبة جديدة، تعديل، أو مشكلة قابلتك؟ اكتبلنا وهيوصلنا على طول.</p>
+    </div>
+    <form id="sug-form" novalidate>
+      <label>الاسم <span class="opt">(اختياري)</span>
+        <input id="sug-name" type="text" maxlength="40" autocomplete="name" placeholder="اسمك">
+      </label>
+      <label>التصنيف / اللعبة
+        <select id="sug-category">
+          <option value="general">عام</option>
+          <option value="bug">مشكلة / خطأ</option>
+          <option value="new-game">فكرة لعبة جديدة</option>
+          <option value="village">أهل القرية</option>
+          <option value="huroof">حروف وثواني</option>
+          <option value="muamara">المؤامرة</option>
+          <option value="marsad">Code names</option>
+          <option value="atrash">الأطرش</option>
+          <option value="dmaghna-wahda">دماغنا واحدة</option>
+          <option value="kelma">حرف بحرف</option>
+          <option value="khalia">خلية الحروف</option>
+          <option value="aila">عيلة</option>
+          <option value="eqlib7">اقلب ٧</option>
+          <option value="liarsbar">Liar's Bar</option>
+          <option value="domino">دومنة المحاربين</option>
+          <option value="phase10">المراحل العشر</option>
+          <option value="gold">دار الدهب</option>
+          <option value="moon">نقش القمر</option>
+          <option value="phase20">المراحل العشرين</option>
+          <option value="trivia">تعفن دماغي</option>
+        </select>
+      </label>
+      <label>اقتراحك
+        <textarea id="sug-message" maxlength="1000" required
+          placeholder="اكتب اقتراحك هنا…"></textarea>
+      </label>
+      <label>وسيلة تواصل <span class="opt">(اختياري — إيميل أو رقم لو تحب نرد عليك)</span>
+        <input id="sug-contact" type="text" maxlength="80" placeholder="اختياري">
+      </label>
+      <button id="sug-submit" type="submit">ابعت الاقتراح 💡</button>
+      <div id="sug-status" class="sug-status" role="status"></div>
+    </form>
+    <p class="foot">العابنا © منصة ألعاب الجلسات واللمة</p>
+  </div>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/gamiez-auth.js"></script>
+  <script src="js/suggestions.js"></script>
+  <script src="js/pwa.js"></script>
+</body>
+</html>

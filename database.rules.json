@@ -295,6 +295,17 @@
           ".validate": false
         }
       }
+    },
+    "suggestions": {
+      ".read": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
+      ".write": "(auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email === 'gamiez02@gmail.com' && auth.token.email_verified === true)",
+      "$id": {
+        ".write": "(auth != null && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'anonymous')) && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren(['name','category','message','contact','uid','provider','createdAt']) && newData.child('name').isString() && newData.child('name').val().length <= 40 && newData.child('category').isString() && (newData.child('category').val() === 'general' || newData.child('category').val() === 'bug' || newData.child('category').val() === 'new-game' || newData.child('category').val() === 'village' || newData.child('category').val() === 'huroof' || newData.child('category').val() === 'muamara' || newData.child('category').val() === 'marsad' || newData.child('category').val() === 'atrash' || newData.child('category').val() === 'dmaghna-wahda' || newData.child('category').val() === 'kelma' || newData.child('category').val() === 'khalia' || newData.child('category').val() === 'aila' || newData.child('category').val() === 'eqlib7' || newData.child('category').val() === 'liarsbar' || newData.child('category').val() === 'domino' || newData.child('category').val() === 'phase10' || newData.child('category').val() === 'gold' || newData.child('category').val() === 'moon' || newData.child('category').val() === 'phase20' || newData.child('category').val() === 'trivia') && newData.child('message').isString() && newData.child('message').val().length >= 3 && newData.child('message').val().length <= 1000 && newData.child('contact').isString() && newData.child('contact').val().length <= 80 && newData.child('uid').isString() && newData.child('uid').val() === auth.uid && newData.child('provider').isString() && newData.child('provider').val() === auth.token.firebase.sign_in_provider && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 86400000",
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

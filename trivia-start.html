@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0A0E27">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>تعفن دماغي · العابنا</title>
+  <meta name="description" content="مسابقة معلومات عامة: العب أونلاين مع صحابك أو أوفلاين على جهاز واحد.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="css/gamiez-auth.css">
+  <link rel="stylesheet" href="midnight-synapse-trivia/styles/tokens.css">
+  <link rel="stylesheet" href="midnight-synapse-trivia/styles/animations-3d.css">
+  <link rel="stylesheet" href="midnight-synapse-trivia/styles/app.css">
+  <link rel="stylesheet" href="css/pwa.css">
+  <link rel="stylesheet" href="css/trivia.css">
+  <script defer src="js/pwa.js"></script>
+  <style>
+    .start-wrap{position:relative;z-index:2;max-width:640px;margin:0 auto;padding:0 16px 60px}
+    .choices{display:grid;gap:16px;margin-top:10px}
+    .choice{display:grid;gap:6px;text-decoration:none;text-align:center;
+      background:linear-gradient(180deg,var(--show-card2),var(--show-card));
+      border:1px solid rgba(232,179,61,.4);border-radius:22px;padding:26px 18px;
+      box-shadow:0 14px 34px rgba(0,0,0,.45);animation:popIn .45s var(--ease-back) both;
+      min-height:44px;color:#F8FAFC}
+    .choice:nth-child(2){animation-delay:.12s}
+    .choice .big{font-size:2.6rem;line-height:1}
+    .choice b{font-size:clamp(22px,6vw,30px);color:var(--show-gold)}
+    .choice span{color:var(--show-muted-fg);font-size:15px}
+    .choice:active{transform:scale(.98)}
+    @media (prefers-reduced-motion:reduce){.choice{animation:none}}
+  </style>
+</head>
+<body>
+  <div class="stage" aria-hidden="true"><div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div><div class="dust"></div></div>
+  <main class="ms-app">
+    <header class="ms-topbar">
+      <a href="index.html" class="ms-icon-btn ms-hub" aria-label="العابنا"><img src="icon-192.png" width="36" alt=""></a>
+      <span class="brand">العابنا</span><b>🧠 تعفن دماغي</b>
+    </header>
+    <div class="start-wrap">
+      <div class="hero">
+        <span class="bolt" aria-hidden="true">🧠</span>
+        <h1>تعفن دماغي</h1>
+        <p>مسابقة معلومات عامة بسرعة وسلسلة إجابات 🔥<br>تحب تلعب إزاي؟</p>
+      </div>
+      <nav class="choices" aria-label="طريقة اللعب">
+        <a class="choice" href="trivia.html">
+          <span class="big" aria-hidden="true">🌐</span>
+          <b>العب أونلاين</b>
+          <span>قعدة مع صحابك من أجهزة مختلفة — فردي أو فرق، 2–12 لاعب، ولوحة «🏅 موثّق»</span>
+        </a>
+        <a class="choice" href="midnight-synapse-trivia/index.html">
+          <span class="big" aria-hidden="true">📴</span>
+          <b>العب أوفلاين</b>
+          <span>على جهاز واحد من غير نت — مرّر الجهاز بينكم والعبوا</span>
+        </a>
+      </nav>
+    </div>
+  </main>
+</body>
+</html>

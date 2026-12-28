@@ -2,7 +2,7 @@
 // immediately (skipWaiting + clients.claim) so updates show right away.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '42';
+const version = prefix + '43';
 const assets = [
   'trivia.html', 'css/trivia.css', 'js/trivia.mjs', 'js/trivia-room.mjs', 'js/trivia-show.mjs',
   ...[
@@ -26,6 +26,7 @@ const assets = [
   'moon.html', 'css/moon.css', 'fonts/cairo.woff2', 'js/moon.js', 'js/moon-art.js', 'js/moon-engine.mjs', 'js/moon-room.mjs', 'js/moon-proof.mjs', 'js/moon-fx.js',
   'gold.html', 'css/gold.css', 'js/gold.js', 'js/gold-art.js', 'js/gold-engine.mjs', 'js/gold-room.mjs', 'js/gold-pilot.mjs', 'js/verified-match.mjs', 'js/verified-lobby.mjs',
   'index.html', 'offline.html', 'install.html', 'leaderboard.html', 'huroof.html',
+  'suggestions.html', 'js/suggestions.js', 'trivia-start.html',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'css/pwa.css', 'css/gamiez-auth.css', 'css/platform-base.css',
   'css/themes/huroof.css', 'css/themes/eqlib7.css',
