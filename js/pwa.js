@@ -70,7 +70,16 @@
   window.addEventListener('pageshow', update);
   update();
   if ('serviceWorker' in navigator && window.isSecureContext) {
+    // A new worker activates immediately; reload once so the update shows now.
+    // Skip the reload on first install (no previous controller).
+    if (navigator.serviceWorker.controller) {
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!reloading) { reloading = true; location.reload(); }
+      });
+    }
     navigator.serviceWorker.register(new URL('../sw.js', document.currentScript.src)).then(registration => {
+      registration.update().catch(() => {});
       const worker = registration.installing;
       if (worker) worker.addEventListener('statechange', () => {
         if (worker.state === 'redundant' && !registration.active) {

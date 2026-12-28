@@ -1,8 +1,8 @@
-// Bump the version when the offline bundle changes. Let active games finish
-// before the next worker takes over.
+// Bump the version when the offline bundle changes. New workers activate
+// immediately (skipWaiting + clients.claim) so updates show right away.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '40';
+const version = prefix + '41';
 const assets = [
   'trivia.html', 'css/trivia.css', 'js/trivia.mjs', 'js/trivia-room.mjs', 'js/trivia-show.mjs',
   ...[
@@ -41,7 +41,7 @@ const onlineGames = ['aila', 'atrash', 'dmaghna-wahda', 'domino', 'eqlib7',
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(version).then(cache => cache.addAll(
     assets.map(url => new Request(url, {credentials:'omit', cache:'reload', redirect:'error'}))
-  )));
+  )).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {

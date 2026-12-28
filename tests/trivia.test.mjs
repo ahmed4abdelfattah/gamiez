@@ -60,7 +60,7 @@ test('Timer ring fraction and reveal gain come from server state',()=>{
  assert.equal(gainedPoints(null,after),null)
 })
 
-test('Redesign assets: stage, confetti, reduced-motion, mute persisted, SW v40',()=>{
+test('Redesign assets: stage, confetti, reduced-motion, mute persisted, SW v41',()=>{
  const css=readFileSync('css/trivia.css','utf8')
  const html=readFileSync('trivia.html','utf8')
  const js=readFileSync('js/trivia.mjs','utf8')
@@ -68,6 +68,6 @@ test('Redesign assets: stage, confetti, reduced-motion, mute persisted, SW v40',
  for(const s of ['.beam','.podium','@keyframes shake','prefers-reduced-motion'])assert.ok(css.includes(s),s)
  for(const s of ['class="stage"','id="confetti"','العابنا','تعفن دماغي'])assert.ok(html.includes(s),s)
  for(const s of ['finalScreen','countdown','confetti','applause','nabd-muted','ringFraction'])assert.ok(js.includes(s),s)
- assert.ok(sw.includes("prefix + '40'")&&sw.includes('js/trivia-show.mjs'))
+ assert.ok(sw.includes("prefix + '41'")&&sw.includes('js/trivia-show.mjs'))
  assert.ok(!html.includes('نبض المعرفة')&&!js.includes('نبض المعرفة'))
 })

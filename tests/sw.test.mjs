@@ -6,8 +6,9 @@ import vm from 'node:vm';
 const scope = 'https://example.org/gamiez/';
 const listeners = {};
 let bundle;
+let skipped = false;
 vm.runInNewContext(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), {
-  self: {registration: {scope}, addEventListener: (type, handler) => listeners[type] = handler},
+  self: {registration: {scope}, skipWaiting: async () => { skipped = true; }, addEventListener: (type, handler) => listeners[type] = handler},
   URL, Request, fetch: async () => new Response(),
   caches: {open: async () => ({addAll: requests => { bundle = requests; }})}
 });
@@ -16,6 +17,7 @@ test('offline bundle only contains existing, credential-free static files within
   let ready;
   listeners.install({waitUntil: promise => ready = promise});
   await ready;
+  assert.ok(skipped, 'new worker must skipWaiting so updates activate immediately');
   const paths = bundle.map(request => request.url.slice(scope.length));
   assert.ok(paths.includes('js/gold-engine.mjs') && paths.includes('js/gold-room.mjs'));
   assert.ok(['marsad.html', 'css/marsad.css', 'js/marsad.js', 'js/marsad-config.js'].every(path => paths.includes(path)));
