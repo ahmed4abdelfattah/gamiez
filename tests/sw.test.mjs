@@ -45,3 +45,12 @@ test('bypass auth, database, API and non-static requests', () => {
   assert.equal(intercept('index.html', {method:'POST'}), false);
   assert.equal(intercept('index.html', {headers:{Authorization:'example'}}), false);
 });
+
+test('Hub footer: version + 8-bit credit',()=>{
+ const html=readFileSync('index.html','utf8')
+ const sw=readFileSync('sw.js','utf8')
+ const v=sw.match(/prefix \+ '(\d+)'/)[1]
+ assert.ok(html.includes(`id="appVersion">v${v}<`))
+ assert.ok(html.includes('made with ❤️‍🔥 by GamieZ &amp; Min3m'))
+ assert.ok(html.includes("'Press Start 2P'"))
+})
