@@ -195,7 +195,7 @@ function renderHome() {
             <circle cx="21" cy="30" r="2.6" fill="#34D399"/>
           </svg>
         </div>
-        <h1 class="ms-title">نبض المعرفة</h1>
+        <h1 class="ms-title">تعفن دماغي</h1>
         <p class="ms-subtitle">١٨ فئة • ٦٠ سؤال في كل فئة</p>
       </div>
 

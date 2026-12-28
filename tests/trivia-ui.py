@@ -25,7 +25,7 @@ with ThreadingHTTPServer(('127.0.0.1',0), partial(Quiet,directory=str(root))) as
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.goto(base)
-    page.fill('#gameSearch','نبض المعرفة')
+    page.fill('#gameSearch','تعفن دماغي')
     assert page.locator('.game-card:visible').count()==1
     page.tap('[data-filter=local]')
     page.tap('[data-id=trivia]')

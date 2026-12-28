@@ -1,5 +1,5 @@
 -- =============================================================================
--- Midnight Synapse Trivia (نبض المعرفة) — PostgreSQL / Supabase Schema
+-- Midnight Synapse Trivia (تعفن دماغي) — PostgreSQL / Supabase Schema
 -- Compatible with PostgreSQL 14+ and Supabase Postgres
 -- =============================================================================
 

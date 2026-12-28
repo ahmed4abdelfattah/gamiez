@@ -127,7 +127,7 @@ function home(){
   $('table').innerHTML=`
     <div class="hero">
       <svg viewBox="0 0 150 74" aria-hidden="true"><path d="M4 38H44L59 10 78 64 95 23 106 38H146" stroke="#38bdf8" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" fill="none"/><circle cx="59" cy="10" r="7" fill="#fbbf24"/><circle cx="78" cy="64" r="7" fill="#34d399"/></svg>
-      <h1>نبض المعرفة</h1><p>كل واحد من موبايله • من ٢ لـ١٢ لاعب</p>
+      <h1>تعفن دماغي</h1><p>كل واحد من موبايله • من ٢ لـ١٢ لاعب</p>
     </div>
     <section class="ms-panel">
       <label>اسمك<input id="nickname" class="ms-input" maxlength="18" autocomplete="nickname" placeholder="اسمك"></label>

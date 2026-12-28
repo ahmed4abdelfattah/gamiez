@@ -1,4 +1,4 @@
-# نبض المعرفة — Midnight Synapse 3D Arabic Trivia & Party Game
+# تعفن دماغي — Midnight Synapse 3D Arabic Trivia & Party Game
 
 لعبة مسابقات وتحديات جماعية عربية (**RTL**) بتصميم **Midnight Synapse** الداكن، مع تأثيرات **3D** مسرّعة بـ GPU (60fps)، ونظام حساب نقاط شامل للّعب **الفردي (Solo / FFA)** و**معركة الفريقين (Team A vs Team B)**، وقاعدة بيانات متعددة الوسائط تضم **18 كتالوجاً (14 أساسية + 4 إضافية) و1080 سؤالاً عربياً جاهزاً**.
 

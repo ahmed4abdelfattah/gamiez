@@ -7,7 +7,7 @@ export function triviaRoom({update,exit}, categories) {
     return true
   }
   return {
-    gameType:'trivia',gameTitle:'نبض المعرفة',roomCodeLength:6,customTopBar:true,
+    gameType:'trivia',gameTitle:'تعفن دماغي',roomCodeLength:6,customTopBar:true,
     createInitialState(uid,name) {
       return {phase:'lobby',rev:1,players:[player(uid,name)],rejected:{},settings:[10,20,0,'all']}
     },

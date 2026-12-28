@@ -2,7 +2,7 @@
 // before the next worker takes over.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '38';
+const version = prefix + '39';
 const assets = [
   'trivia.html', 'css/trivia.css', 'js/trivia.mjs', 'js/trivia-room.mjs',
   ...[
