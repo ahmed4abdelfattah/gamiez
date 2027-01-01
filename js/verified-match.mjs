@@ -1,3 +1,6 @@
+// Old in-app WebViews lack AbortSignal.timeout; without this every engine
+// call throws before it starts and the player only sees "engine unavailable".
+const timeoutSignal=ms=>typeof AbortSignal.timeout==='function'?AbortSignal.timeout(ms):(()=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return c.signal})()
 const phaseFields=['c', 'src', 'k', 'ph', 'gid', 'end', 'groups', 'mask', 'cards', 'plain', 't', 'number', 'give', 'group', 'wild', 'pick', 'pass', 'other', 'value', 'color']
 const moveFields={
  trivia:['index'],
@@ -84,14 +87,14 @@ export function verifiedMatch({render,notice,confirming=()=>{}}) {
   const token=await window.firebase.auth().currentUser.getIdToken(op==='join')
   const {data,error}=await db.functions.invoke('gamiez',{
    headers:{'x-firebase':token},body:{op,code:x.code,instance:x.instance,rev:x.state?.rev??0,...consent},
-   signal:AbortSignal.timeout(15000)
+   signal:timeoutSignal(15000)
   })
   if(error?.context?.status===409)throw Error('changed')
   if(error||!data||!current(x))throw Error('service')
   return data
  }
  async function rpc(x,name,args={}){
-  const {data,error}=await db.rpc('gamiez_'+name,{r:x.room,...args}).abortSignal(AbortSignal.timeout(12000))
+  const {data,error}=await db.rpc('gamiez_'+name,{r:x.room,...args}).abortSignal(timeoutSignal(12000))
   if(error)throw Error(['illegal','stale'].includes(error.message)?error.message:'service')
   if(data.phase!=='removed'&&data.phase!=='cancelled')refreshPresence(x)
   if(!current(x)||data.rev<(x.state?.rev??0))return
@@ -118,7 +121,7 @@ export function verifiedMatch({render,notice,confirming=()=>{}}) {
  async function answerProbe(x,rev,attempt=0){
   if(!current(x)||x.leaving||x.state?.rev!==rev||document.hidden)return
   try{
-   const {data,error}=await db.rpc('gamiez_here',{r:x.room,expected:rev}).abortSignal(AbortSignal.timeout(4000))
+   const {data,error}=await db.rpc('gamiez_here',{r:x.room,expected:rev}).abortSignal(timeoutSignal(4000))
    if(!error){
     if(data)refreshPresence(x)
     return

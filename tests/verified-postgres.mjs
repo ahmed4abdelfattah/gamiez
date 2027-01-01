@@ -115,6 +115,36 @@ test('Liars Bar: masked bullet, hidden bluff, challenge, authenticated timeout a
  assert.equal(await one("select count(*)::int from gold.totals where title='liarsbar' and wins=1"),1)
  assert.equal(await one("select count(*)::int from gold.totals where title='moon'"),3)
 })
+test('Liars Bar: 5 and 8 players start, play and challenge; 9 rejected',async()=>{
+ for(const n of [5,8]){
+  await admin()
+  const ids=[...'abcdefgh'].slice(0,n)
+  const bind=(i,op)=>one("select gamiez_bind($1,$2,$2,$3,$3,now()+interval '45 min',$4,$5,false,0,1,'liarsbar','[3,45,6,5]')",
+   ['bar'+n,uuid(i),ids[i],op,JSON.stringify(ids)])
+  let room
+  for(let i=0;i<n;i++){room=await bind(i,'join');if(i)await bind(i,'ready')}
+  await bind(0,'start')
+  for(let i=0;i<n;i++){
+   await login(i)
+   const v=await state(room)
+   assert.equal(v.players.length,n)
+   assert.equal(v.hand.length,5)
+   assert.ok(v.players.every(p=>!('bullet' in p)&&!('hand' in p)))
+  }
+  await login(0)
+  let v=await state(room)
+  await login(v.turn);v=await move(room,v.rev,{kind:'play',i:[0,1]})
+  await login(v.turn);v=await move(room,v.rev,{kind:'liar'})
+  assert.equal(v.phase,'reveal')
+  assert.equal(v.reveal.cards.length,2)
+ }
+ await admin()
+ const ids9=[...'abcdefghi']
+ const bind9=(i,op)=>one("select gamiez_bind('bar9',$1,$1,$2,$2,now()+interval '45 min',$3,$4,false,0,1,'liarsbar','[3,45,6,5]')",
+  [uuid(i),ids9[i],op,JSON.stringify(ids9)])
+ for(let i=0;i<9;i++){await bind9(i,'join');if(i)await bind9(i,'ready')}
+ await assert.rejects(bind9(0,'start'),/illegal/)
+})
 test('Atrash: private questions, hidden votes, promoted moderator, co-wins',async()=>{
  await admin()
  const join=(i,op,rev=0)=>one("select gamiez_bind('questions',$1,$1,$2,$2,now()+interval '45 min',$3,'[\"a\",\"b\",\"c\"]',false,$4,1,'atrash','3')",[uuid(i),'abc'[i],op,rev])

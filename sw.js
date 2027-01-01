@@ -2,7 +2,7 @@
 // immediately (skipWaiting + clients.claim) so updates show right away.
 const base = self.registration.scope;
 const prefix = 'gamiez-static:' + base + ':';
-const version = prefix + '43';
+const version = prefix + '44';
 const assets = [
   'trivia.html', 'css/trivia.css', 'js/trivia.mjs', 'js/trivia-room.mjs', 'js/trivia-show.mjs',
   ...[

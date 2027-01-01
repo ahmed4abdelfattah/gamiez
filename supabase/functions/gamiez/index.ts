@@ -19,6 +19,7 @@ const env = (k: string) => {
 };
 const origins = [
   "https://gamiez.vercel.app",
+  "https://gamiez-w6q8.vercel.app",
   "https://ahmed4abdelfattah.github.io",
 ];
 async function request(url: string, options: RequestInit = {}) {
