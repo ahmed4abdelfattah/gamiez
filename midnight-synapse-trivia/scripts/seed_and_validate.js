@@ -150,13 +150,15 @@ export function validateDatabase(db) {
   }
 
   for (const reqSlug of REQUIRED_CATEGORIES) {
-    if ((counts[reqSlug] || 0) !== 60) {
-      errors.push(`Category ${reqSlug} has only ${counts[reqSlug] || 0} questions (exactly 60 required)`);
+    if ((counts[reqSlug] || 0) !== 80) {
+      errors.push(`Category ${reqSlug} has only ${counts[reqSlug] || 0} questions (exactly 80 required)`);
     }
+    const hard = questions.filter((q) => q.category_slug === reqSlug && q.difficulty === 'hard').length;
+    if (hard < 20) errors.push(`Category ${reqSlug} has only ${hard} hard questions (at least 20 required)`);
   }
 
-  if (questions.length !== 1080) {
-    errors.push(`Total questions ${questions.length} must be 1080`);
+  if (questions.length !== 1440) {
+    errors.push(`Total questions ${questions.length} must be 1440`);
   }
 
   return {

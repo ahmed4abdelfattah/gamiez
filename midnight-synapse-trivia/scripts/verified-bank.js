@@ -5,7 +5,8 @@ const db=JSON.parse(readFileSync(new URL('../data/questions_db.json',import.meta
 const {valid,errors}=validateDatabase(db);
 if(!valid)throw Error(errors.join('; '));
 const quote=value=>"'"+String(value).replaceAll("'","''")+"'";
-const rows=db.questions.map(q=>{
+// 006 is the original bank; hard questions ship in 007_trivia_hard.sql.
+const rows=db.questions.filter(q=>!q.id.includes('_hard_')).map(q=>{
   if(q.media_url&&!q.text_prompt)throw Error('Missing fallback '+q.id);
   const prompt={text:q.text_prompt||q.question_ar,options:q.options_ar,category:q.category_slug};
   if(q.spoken_text)Object.assign(prompt,{speech:q.spoken_text,lang:q.lang_code});

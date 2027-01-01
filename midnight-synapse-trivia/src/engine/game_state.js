@@ -129,7 +129,18 @@ export function buildStageQuestions(state, db, categorySlug, countOverride = nul
     (facts.has(key) ? extra : primary).push(q);
     facts.add(key);
   }
-  const selected = primary.concat(extra).slice(0, count);
+  // Ahmed's rule: 30% of served questions are hard (3 of 10), rest existing.
+  const hardCount = Math.round(count * 0.3);
+  const ordered = primary.concat(extra);
+  const hard = ordered.filter((q) => q.difficulty === 'hard').slice(0, hardCount);
+  const rest = ordered.filter((q) => q.difficulty !== 'hard').slice(0, count - hard.length);
+  const selected = shuffle(hard.concat(rest));
+  if (selected.length < count) {
+    for (const q of ordered) {
+      if (selected.length >= count) break;
+      if (!selected.some((s) => s.id === q.id)) selected.push(q);
+    }
+  }
 
   // Dynamic mental math refill if pool runs low
   if (categorySlug === 'mental_math' && selected.length < count) {
